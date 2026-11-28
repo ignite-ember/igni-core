@@ -823,11 +823,13 @@ def test_an_iwork_bundle_outside_the_project_is_refused(project, tmp_path):
     )
 
 
-def test_a_pem_key_named_dot_key_shows_none_of_its_content(project):
+def test_a_pem_key_named_dot_key_is_refused_as_a_secret(project):
     path = project / "server.key"
     path.write_text("-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END PRIVATE KEY-----\n")
 
-    assert _read(project, "server.key") == f"[No text could be extracted from {path}.]"
+    assert _read(project, "server.key") == (
+        f"[Could not read {path}: it holds credentials, keys or igni's own settings.]"
+    )
 
 
 # ── hostile packages ────────────────────────────────────────────────
