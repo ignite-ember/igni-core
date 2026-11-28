@@ -101,11 +101,60 @@ class RunHistory:
         rejected call, ``note(tool_name)`` its content, and the run is
         completed, so the history holds the turn. ``True`` when closed now.
         """
+        return await self._close(
+            session_id, run_id, note, tool_role=tool_role, statuses=(RunStatus.paused,)
+        )
+
+    async def close_unfinished(
+        self,
+        session_id: str,
+        run_id: str,
+        note: Callable[[str], str],
+        *,
+        tool_role: str = "tool",
+    ) -> bool:
+        """End the stored run ``run_id`` that did not finish, so its turn stays in the history.
+
+        A run that did not finish is left out of the history Agno builds — its
+        status is ``cancelled``, ``paused`` or ``error`` — so the message that
+        follows it was read as if the turn had never happened. Closing it the
+        way an abandoned pause is closed keeps the turn in the conversation:
+        the calls with no result are declined and the run is completed, so the
+        next message is read after the question and the work it ends.
+        ``True`` when the turn is in the history — closed now, or closed
+        already.
+        """
+        closed = await self._close(
+            session_id,
+            run_id,
+            note,
+            tool_role=tool_role,
+            statuses=(RunStatus.paused, RunStatus.cancelled, RunStatus.error),
+        )
+        if closed:
+            return True
+        # Already closed by an earlier turn: the turn is in the history.
+        stored = await self._db.get_session(session_id=session_id, session_type=SessionType.AGENT)
+        run = next((r for r in (stored.runs if stored else None) or [] if r.run_id == run_id), None)
+        return run is not None and run.status == RunStatus.completed
+
+    async def _close(
+        self,
+        session_id: str,
+        run_id: str,
+        note: Callable[[str], str],
+        *,
+        tool_role: str,
+        statuses: tuple[RunStatus, ...],
+    ) -> bool:
+        """End the stored run ``run_id``, one of ``statuses``, with its unanswered calls declined."""
         stored = await self._db.get_session(session_id=session_id, session_type=SessionType.AGENT)
         if stored is None:
             return False
         run = next((r for r in stored.runs or [] if r.run_id == run_id), None)
-        if run is None or run.status != RunStatus.paused:
+        if run is None:
+            return False
+        if run.status not in statuses:
             return False
         messages = list(run.messages or [])
         answered = {m.tool_call_id for m in messages if m.role == tool_role and m.tool_call_id}

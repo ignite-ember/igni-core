@@ -53,9 +53,11 @@ from igni_core.backend.schemas_run import CancelAgentRunResult, RunPhase
 from igni_core.backend.session_checkpointer import SessionCheckpointer
 from igni_core.backend.stream_event_dispatcher import StreamEventDispatcher
 from igni_core.core.activity import BusyKind, background
+from igni_core.core.approvals.declined import declined_note
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.run_context import run_session
 from igni_core.core.session.pending_messages import InterruptedReason
+from igni_core.core.session.persistence.run_history import RunHistory
 from igni_core.core.session.queued_messages import DurableMessageQueue
 from igni_core.core.session.schemas import StopHookPayload
 from igni_core.core.tools.process_supervisor import ProcessSupervisor
@@ -101,6 +103,13 @@ class RunController:
     #: The pending message of a run that paused for a person: the run has
     #: not finished, so the row stays pending until its resume ends it.
     _paused_pending_id: str | None = None
+    #: The run this session is on: its id, once the stream says it.
+    _run_id: str = ""
+    #: The run that did not finish — the person stopped it, or its model
+    #: call failed — with the chat it ran in. Its turn is closed in the
+    #: history before the next turn reads what the model is shown — see
+    #: :meth:`_close_unfinished_run`.
+    _unfinished_run: tuple[str, str] | None = None
     #: Drops the approvals the session's runs left waiting; returns how
     #: many. A cancel calls it, so no later answer continues a run the
     #: person stopped (:meth:`HitlController.drop_waiting`).
@@ -429,6 +438,42 @@ class RunController:
                 tasks.discard(task)
                 self._cancelled_by_person.discard(task)
 
+    async def _close_unfinished_run(self) -> None:
+        """The turn that did not finish stays in the conversation the model is shown.
+
+        A run that did not finish is left out of the history Agno builds — its
+        status is ``cancelled``, ``paused`` or ``error`` — so the message that
+        follows it was read as if the turn had never happened, and the
+        interrupted-run recap quoted the unfinished request back at the model,
+        which then took it up again instead of answering the new message.
+
+        Closing it the way an abandoned pause is closed keeps the turn in the
+        conversation: the calls with no result are declined and the run is
+        completed, so the next message is read after the question and the work
+        it ends.
+        """
+        unfinished = self._unfinished_run
+        if unfinished is None:
+            return
+        self._unfinished_run = None
+        chat, run_id = unfinished
+        db = self._session.main_team.db
+        if db is None:
+            return
+        role = getattr(self._session.main_team.model, "tool_message_role", "tool")
+        history = RunHistory(db)
+        # The run is written a moment after it ends: wait for it, so the turn
+        # is closed before the message that follows it is read.
+        for _ in range(40):
+            try:
+                closed = await history.close_unfinished(chat, run_id, declined_note, tool_role=role)
+            except Exception as exc:  # noqa: BLE001 — the next message still runs
+                logger.warning("The unfinished run %s stays out of the history: %s", run_id, exc)
+                return
+            if closed:
+                return
+            await asyncio.sleep(0.05)
+
     async def _close_abandoned_pause(self) -> None:
         """A new message while a run stands paused: the person moved on from
         that run, so its message is closed as completed, as it was before a
@@ -537,10 +582,20 @@ class RunController:
             self._cancelled_by_person.add(task)
             task.cancel()
         if live:
+            # The run the person stopped: its turn is closed in the history
+            # before the next turn reads what the model is shown.
+            self._remember_unfinished_run()
             return True
         if ended_a_pause:
+            self._remember_unfinished_run()
             self._end_cancelled_pause()
         return ended_a_pause
+
+    def _remember_unfinished_run(self) -> None:
+        """The run that did not finish, with the chat it ran in."""
+        if not self._run_id:
+            return
+        self._unfinished_run = (self._run_session_id or self._session.session_id, self._run_id)
 
     @staticmethod
     def cancelled_info() -> msg.Info:
@@ -825,6 +880,10 @@ class RunController:
         if gate.text is not None:
             text = gate.text
 
+        # The turn that did not finish stays in the conversation, so the
+        # message below is read after it and not as a repeat of it.
+        await self._close_unfinished_run()
+
         # Consume the one-shot interrupted-summary — a message the hook
         # blocked leaves it for the next — and drain the ids
         # detect_interrupted_run queued.
@@ -886,6 +945,10 @@ class RunController:
             async for proto in self._stream_factory(
                 team.arun(message, stream=True, **media_kwargs)
             ):
+                if isinstance(proto, msg.RunStarted) and proto.run_id:
+                    # Before the yield: a cancel that lands on this frame
+                    # must still know which run it stopped.
+                    self._run_id = proto.run_id
                 yield proto
                 await self._dispatcher.handle(proto, team)
                 stream_failure = self._failure_text(proto) or stream_failure
@@ -905,6 +968,7 @@ class RunController:
                 await self._pending_journal.mark_interrupted(
                     pending_id, "errored", last_error=stream_failure
                 )
+                self._remember_unfinished_run()
                 self._transition_to(RunPhase.errored)
                 return
             if paused:
@@ -928,6 +992,7 @@ class RunController:
             # WS handler aborts on the exception.
             self._pending_id_for_cancel = None
             await self._pending_journal.mark_interrupted(pending_id, "errored", last_error=str(exc))
+            self._remember_unfinished_run()
             self._transition_to(RunPhase.errored)
             raise
         finally:
