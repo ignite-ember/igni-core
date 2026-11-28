@@ -191,6 +191,8 @@ class BackendServer:
         self._workspace_trust = WorkspaceTrustController(session.project_dir)
         # A new dialogue should pick up an admin's change.
         session.on_new_dialogue = controllers.group_policy.revalidate_for_new_dialogue
+        # Leaving a chat ends a turn paused there, as a new message would.
+        session.on_leave_dialogue = controllers.runs.end_paused_turn
 
     # ── Runtime + session identity ────────────────────────────────
 
@@ -260,6 +262,11 @@ class BackendServer:
     @property
     def processing(self) -> bool:
         return self.controllers.runs.is_processing()
+
+    @property
+    def turn_in_progress(self) -> bool:
+        """A streamed turn is working, so a new message is queued for it."""
+        return self.controllers.runs.turn_in_progress
 
     def activity(self) -> SessionActivity:
         """Running, waiting on a person, or idle (``backend/activity.py``)."""
