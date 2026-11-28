@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from agno.agent import Agent
 from agno.team import Team
 
+from igni_core.backend.interrupted_turn_recall import InterruptedTurnRecall
 from igni_core.backend.model_http_client_manager import ModelHttpClientManager
 from igni_core.backend.pending_message_journal import PendingMessageJournal
 from igni_core.backend.prompt_builder import PromptBuilder
@@ -106,7 +107,7 @@ class RunController:
     _drop_approvals: Callable[[], int] | None = None
     #: Drops them for a new message, and keeps each paused run's turn in
     #: the history with its calls declined (:meth:`HitlController.abandon_waiting`).
-    _abandon_approvals: Callable[[], Awaitable[int]] | None = None
+    _abandon_approvals: Callable[[], Awaitable[list[str]]] | None = None
     #: Sends a message to every client of the session: where the stream of
     #: a run a cancel ended paused gets its end (:meth:`stream_to`).
     _send: Callable[[msg.Message], Awaitable[None]] | None = None
@@ -121,7 +122,7 @@ class RunController:
         gate: RunGate,
         http_client_manager: ModelHttpClientManager | None = None,
         drop_approvals: Callable[[], int] | None = None,
-        abandon_approvals: Callable[[], Awaitable[int]] | None = None,
+        abandon_approvals: Callable[[], Awaitable[list[str]]] | None = None,
     ) -> None:
         self._session = session
         self._drop_approvals = drop_approvals
@@ -138,6 +139,9 @@ class RunController:
         self._dispatcher = StreamEventDispatcher(session, self.checkpoint)
         self._phase = RunPhase.idle
         self._interrupted_summary: InterruptedRunSummary | None = None
+        self._recall = InterruptedTurnRecall(session, pending_store)
+        # The cancel's stamps still being written: the next message's recap reads them.
+        self._stamps: set[asyncio.Future[None]] = set()
         # Serialisation + cancellation state — single owner (Pattern 1).
         self._run_lock = asyncio.Lock()
         # Every task running one of the session's runs: a turn, a resumed
@@ -234,6 +238,15 @@ class RunController:
         if summary is not None:
             self._pending_journal.queue_drops(summary.pending_ids_to_drop)
 
+    async def _recall_interrupted_turns(self) -> list[str]:
+        """With no crash recap waiting, recap the turns a cancel or a failure cut off; the rows it names."""
+        if self._interrupted_summary is not None:
+            return []
+        if self._stamps:
+            await asyncio.gather(*self._stamps, return_exceptions=True)
+        self._interrupted_summary = await self._recall.take()
+        return self._interrupted_summary.pending_ids_to_drop if self._interrupted_summary else []
+
     def _consume_interrupted_note(self, text: str | None) -> str | None:
         """Render the one-shot interrupted-run note for *this* delivery, or
         ``None`` when the previous shutdown was clean.
@@ -306,25 +319,28 @@ class RunController:
         parent run still holds the lock, passes through: the parent is the
         session's run already.
         """
-        if self._run_tasks and not self._stream_ended_paused:
-            relay = self._relay(stream, self._passengers)
-            async with contextlib.aclosing(relay) as frames:
-                async for proto in frames:
-                    yield proto
-            return
-        # A run that paused may still be closing (its checkpoint, its model
-        # client) when a quick answer arrives: the lock waits for it to let go.
-        async with self._run_lock:
-            self._stream_ended_paused = False
-            self._turn_working = True
-            try:
-                self._transition_to(RunPhase.streaming)
-                relay = self._relay(self._continued(stream), self._run_tasks)
+        # The chat of the run that paused, though New chat may have moved
+        # the session on since: what it streams is that chat's.
+        with run_session(self._run_session_id or self._session.session_id):
+            if self._run_tasks and not self._stream_ended_paused:
+                relay = self._relay(stream, self._passengers)
                 async with contextlib.aclosing(relay) as frames:
                     async for proto in frames:
                         yield proto
-            finally:
-                self._turn_working = False
+                return
+            # A run that paused may still be closing (its checkpoint, its model
+            # client) when a quick answer arrives: the lock waits for it to let go.
+            async with self._run_lock:
+                self._stream_ended_paused = False
+                self._turn_working = True
+                try:
+                    self._transition_to(RunPhase.streaming)
+                    relay = self._relay(self._continued(stream), self._run_tasks)
+                    async with contextlib.aclosing(relay) as frames:
+                        async for proto in frames:
+                            yield proto
+                finally:
+                    self._turn_working = False
 
     async def _continued(
         self, stream: AsyncIterator[msg.Message]
@@ -423,10 +439,13 @@ class RunController:
         its tool in the middle of the new conversation. That includes the
         ones a previous backend left, which no paused message here names.
         Each paused run's turn stays in the history, its waiting calls
-        declined, so the new message is read after it.
+        declined, so the new message is read after it, and every window
+        withdraws their dialogs.
         """
         if self._abandon_approvals is not None:
-            dropped = await self._abandon_approvals()
+            withdrawn = await self._abandon_approvals()
+            await self._withdraw(withdrawn)
+            dropped = len(withdrawn)
         else:
             dropped = self._drop_approvals() if self._drop_approvals is not None else 0
         if dropped:
@@ -438,6 +457,23 @@ class RunController:
         if self._pending_id_for_cancel == pending_id:
             self._pending_id_for_cancel = None
         await self._pending_journal.mark_completed(pending_id)
+
+    async def _withdraw(self, requirement_ids: list[str]) -> None:
+        """Tell every window of the paused run's chat that these approvals are gone."""
+        send = self._send
+        if send is None:
+            return
+        chat = self._run_session_id or self._session.session_id
+        for requirement_id in requirement_ids:
+            await send(msg.RequirementResolved(requirement_id=requirement_id, session_id=chat))
+
+    async def end_paused_turn(self) -> None:
+        """The session moves off its chat (``/clear``, ``/fork``): a turn paused
+        on the person ends there as a new message ends it; a working turn goes on."""
+        if self._run_lock.locked() and not self._stream_ended_paused:
+            return
+        async with self._run_lock:
+            await self._close_abandoned_pause()
 
     async def run_unstreamed(self, work: Callable[[], Awaitable[_T]]) -> _T:
         """Work on the session's team outside a streamed turn — a scheduled
@@ -612,12 +648,14 @@ class RunController:
         pending_id = self._pending_id_for_cancel
         if pending_id is None:
             return
-        background.start(
+        stamp = background.start(
             self._pending_journal.mark_interrupted(pending_id, reason, last_error),
             holder="run",
             reason="recording an interrupted run",
             name=f"mark_interrupted:{reason}:{pending_id[:8]}",
         )
+        self._stamps.add(stamp)
+        stamp.add_done_callback(self._stamps.discard)
 
     def cancel_agent_run(self, run_id: str) -> CancelAgentRunResult:
         """Cancel a specific sub-agent run by its Agno ``run_id``.
@@ -771,10 +809,8 @@ class RunController:
 
         team = self._session.main_team
 
-        # Consume the one-shot interrupted-summary + drain any
-        # pending-message ids queued during detect_interrupted_run.
-        interrupted_summary_text = self._consume_interrupted_note(text)
-        await self._pending_journal.drain_queued_drops()
+        # A paused run the person moved on from completes first: its turn
+        # is in the history, so the recap below does not repeat it.
         await self._close_abandoned_pause()
 
         # Fire UserPromptSubmit hook, before the prompt is built from
@@ -788,6 +824,13 @@ class RunController:
             return
         if gate.text is not None:
             text = gate.text
+
+        # Consume the one-shot interrupted-summary — a message the hook
+        # blocked leaves it for the next — and drain the ids
+        # detect_interrupted_run queued.
+        recalled_ids = await self._recall_interrupted_turns()
+        interrupted_summary_text = self._consume_interrupted_note(text)
+        await self._pending_journal.drain_queued_drops()
 
         # Pre-run prompt assembly: mentions, media, URL, learnings,
         # timestamp + interrupted-run note.
@@ -822,7 +865,7 @@ class RunController:
         # Pre-persist the user message so a kill mid-stream doesn't
         # lose it. On success the row is marked completed; on crash
         # it stays pending and the next --continue boot surfaces it.
-        pending_id = await self._pending_journal.record(text)
+        pending_id = await self._pending_journal.record(text, carrying=recalled_ids)
         # Stash on the instance so the sync ``cancel_run`` can
         # stamp the row as interrupted without an async hop. Cleared
         # below on natural completion + in the error branch so a

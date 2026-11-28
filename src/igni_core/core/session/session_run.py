@@ -32,6 +32,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 
 from igni_core.core.config.settings import Settings
+from igni_core.core.documents.attached import AttachedDocumentText
 from igni_core.core.hooks.events import HookEvent
 from igni_core.core.session.core import Session
 from igni_core.core.session.schemas import MessageMedia, SessionLifecyclePayload
@@ -141,6 +142,7 @@ class SessionRun(ABC):
         session.media_guard.begin_turn(notices.unseen.files, notices.unattached.files)
         for line in notices.user_notices(models.default):
             display.print_info(line)
+        message = AttachedDocumentText.collect(resolution.attachable).wrap(message)
 
         media: MessageMedia | None = None
         if attachments is not None:
