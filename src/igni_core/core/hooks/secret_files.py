@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import posixpath
 import re
 import shlex
 from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import ClassVar
+
+from igni_core.core.paths import CONFIG_DIR, LEGACY_CONFIG_DIR
 
 
 class SecretFiles:
@@ -202,6 +205,18 @@ class SecretFiles:
     SYSTEM_FILES: ClassVar[tuple[str, ...]] = ("/etc/shadow", "/etc/gshadow", "/etc/master.passwd")
     """The system's password hashes, with their backups (``/etc/shadow-``)."""
 
+    OWN_FOLDERS: ClassVar[tuple[str, ...]] = (CONFIG_DIR, LEGACY_CONFIG_DIR)
+    """igni's own folders in the home, by today's name and the one before it."""
+
+    OWN_STORES: ClassVar[tuple[str, ...]] = ("config.yaml*", "config.yml*", "credentials.json*")
+    """igni's own key stores in those folders (API keys, the cloud sign-in token), with their backups."""
+
+    _HOME_PREFIX: ClassVar[re.Pattern[str]] = re.compile(r"^(~|\$home|\$\{home\})")
+    """How a path or a command spells the home folder."""
+
+    _GLOB: ClassVar[re.Pattern[str]] = re.compile(r"[*?\[]")
+    """A shell glob, which may expand to any file in its folder."""
+
     CHROMIUM_PROFILE: ClassVar[re.Pattern[str]] = re.compile(
         r"/(google/chrome[^/]*|google-chrome[^/]*|chromium|microsoft edge[^/]*|microsoft/edge[^/]*"
         r"|microsoft-edge[^/]*|bravesoftware/brave-browser[^/]*|vivaldi|opera software"
@@ -247,6 +262,7 @@ class SecretFiles:
             "openssl",
             "grep",
             "egrep",
+            "fgrep",
             "rg",
             "ag",
             "ack",
@@ -284,10 +300,34 @@ class SecretFiles:
     )
     """Commands that print, copy or pack a file's bytes: enough to lift a secret."""
 
+    LISTERS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "ls",
+            "stat",
+            "du",
+            "df",
+            "file",
+            "find",
+            "which",
+            "basename",
+            "dirname",
+            "realpath",
+            "readlink",
+            "pwd",
+            "whoami",
+            "uname",
+            "echo",
+            "printf",
+            "wc",
+        }
+    )
+    """Read-only commands that report on a file without printing what is in it."""
+
     PATTERN_FIRST: ClassVar[frozenset[str]] = frozenset(
         {
             "grep",
             "egrep",
+            "fgrep",
             "rg",
             "ag",
             "ack",
@@ -375,6 +415,7 @@ class SecretFiles:
             or any(secret_folder in folder for secret_folder in cls.FOLDERS)
             or cls._at_place(full)
             or cls._holds_place(folder)
+            or cls._igni_own(lowered)
         )
 
     @classmethod
@@ -426,14 +467,46 @@ class SecretFiles:
         return any(folder.endswith(place.rsplit("/", 1)[0] + "/") for place in cls.PLACES)
 
     @classmethod
+    def printed_by(cls, command: str) -> bool:
+        """True when one command, whatever it is, prints a secret file it names; a lister never does."""
+        words = cls._words(command)
+        if not words:
+            return False
+        tool = cls._tool(words[0])
+        return tool not in cls.LISTERS and cls._reads_secret(tool, words[1:])
+
+    @classmethod
+    def _igni_own(cls, lowered: str) -> bool:
+        """True for igni's own key stores in the home, a glob over them, or the folder holding them."""
+        home = str(Path.home()).replace("\\", "/").lower().rstrip("/")
+        path = posixpath.normpath(cls._HOME_PREFIX.sub(lambda _: home, lowered))
+        parent, _, name = path.rpartition("/")
+        stored = cls._GLOB.search(name) is not None or any(
+            fnmatchcase(name, glob) for glob in cls.OWN_STORES
+        )
+        return any(
+            path == f"{home}/{own}" or (parent == f"{home}/{own}" and stored)
+            for own in cls.OWN_FOLDERS
+        )
+
+    @classmethod
     def _segment_reads(cls, segment: str) -> bool:
         words = cls._words(segment)
         for index, word in enumerate(words):
-            tool = word.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].lower()
+            tool = cls._tool(word)
             if tool in cls.READERS:
-                operands = cls._read_operands(tool, words[index + 1 :])
-                return any(cls._secret(operand, bare=False) for operand in operands)
+                return cls._reads_secret(tool, words[index + 1 :])
         return False
+
+    @staticmethod
+    def _tool(word: str) -> str:
+        """A command's name, without the folder it was run from."""
+        return word.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].lower()
+
+    @classmethod
+    def _reads_secret(cls, tool: str, words: list[str]) -> bool:
+        operands = cls._read_operands(tool, words)
+        return any(cls._secret(operand, bare=False) for operand in operands)
 
     @classmethod
     def _words(cls, segment: str) -> list[str]:

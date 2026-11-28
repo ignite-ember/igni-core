@@ -23,6 +23,7 @@ import re
 import shlex
 from pathlib import Path
 
+from igni_core.core.config.permission_eval.read_only_shell import command_segments, is_read_only
 from igni_core.core.hooks.secret_files import SecretFiles
 
 
@@ -38,6 +39,16 @@ def flag_file_read(path: str) -> str | None:
     otherwise waves through — reading ``~/.ssh/id_rsa`` is not the ordinary
     read those exemptions were written for."""
     return "reads a credential or secret file" if _is_secret_file(path) else None
+
+
+def flag_shell_read(command: str) -> str | None:
+    """:func:`flag_file_read` for a read-only shell command that prints a file's contents."""
+    segments = command_segments(command)
+    if segments is None or not all(is_read_only(part) for _joiner, part in segments):
+        return None
+    if any(SecretFiles.printed_by(part) for _joiner, part in segments):
+        return "reads a credential or secret file"
+    return None
 
 
 class _SecretRead:
