@@ -712,6 +712,7 @@ OWN_STORE_EXAMPLES = [
     ("config.yaml*", "config.yaml.bak-before-m3.1-flash"),
     ("config.yml*", "config.yml"),
     ("credentials.json*", "credentials.json.bak"),
+    ("settings*.json*", "settings.local.json"),
 ]
 
 

@@ -208,8 +208,13 @@ class SecretFiles:
     OWN_FOLDERS: ClassVar[tuple[str, ...]] = (CONFIG_DIR, LEGACY_CONFIG_DIR)
     """igni's own folders in the home, by today's name and the one before it."""
 
-    OWN_STORES: ClassVar[tuple[str, ...]] = ("config.yaml*", "config.yml*", "credentials.json*")
-    """igni's own key stores in those folders (API keys, the cloud sign-in token), with their backups."""
+    OWN_STORES: ClassVar[tuple[str, ...]] = (
+        "config.yaml*",
+        "config.yml*",
+        "credentials.json*",
+        "settings*.json*",
+    )
+    """igni's own config, credentials and settings in those folders, with their backups."""
 
     _HOME_PREFIX: ClassVar[re.Pattern[str]] = re.compile(r"^(~|\$home|\$\{home\})")
     """How a path or a command spells the home folder."""
@@ -477,7 +482,7 @@ class SecretFiles:
 
     @classmethod
     def _igni_own(cls, lowered: str) -> bool:
-        """True for igni's own key stores in the home, a glob over them, or the folder holding them."""
+        """True for igni's own config, credentials or settings in the home, a glob over them, or the folder."""
         home = str(Path.home()).replace("\\", "/").lower().rstrip("/")
         path = posixpath.normpath(cls._HOME_PREFIX.sub(lambda _: home, lowered))
         parent, _, name = path.rpartition("/")
