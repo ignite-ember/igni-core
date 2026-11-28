@@ -18,7 +18,7 @@ import pytest
 
 from igni_core.core.config.schemas.safety import BypassGuardConfig
 from igni_core.core.hooks.bypass_guard import NOT_RUN, BypassGuard
-from igni_core.core.hooks.bypass_rules import flag_file_read, flag_shell
+from igni_core.core.hooks.bypass_rules import flag_file_read, flag_shell, flag_shell_read
 from igni_core.core.hooks.secret_files import SecretFiles
 from igni_core.core.mcp.hints import ToolHintsRegistry
 
@@ -704,3 +704,125 @@ def test_only_a_key_suffix_gets_the_keynote_look(tmp_path) -> None:
 
     assert flag_file_read(str(zipped)) == REASON
     assert flag_file_read(str(folder)) == REASON
+
+
+# ── igni's own key stores in the home ───────────────────────────────
+
+OWN_STORE_EXAMPLES = [
+    ("config.yaml*", "config.yaml.bak-before-m3.1-flash"),
+    ("config.yml*", "config.yml"),
+    ("credentials.json*", "credentials.json.bak"),
+    ("settings*.json*", "settings.local.json"),
+]
+
+
+def test_every_own_store_has_an_example_here() -> None:
+    assert [glob for glob, _ in OWN_STORE_EXAMPLES] == list(SecretFiles.OWN_STORES)
+
+
+@pytest.mark.parametrize("folder", [".igni", ".ember"])
+@pytest.mark.parametrize(("glob", "name"), OWN_STORE_EXAMPLES)
+def test_an_own_store_is_caught_in_either_folder_and_only_by_its_entry(folder, glob, name) -> None:
+    assert [g for g in SecretFiles.OWN_STORES if fnmatchcase(name, g)] == [glob]
+    for home in ("~", "$HOME", "${HOME}", str(Path.home())):
+        assert flag_file_read(f"{home}/{folder}/{name}") == REASON, home
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["~/.igni", "~/.igni/", "~/.ember", "~/.igni/*.yaml", "~/.igni/config*", "~/.igni/?onfig.yml"],
+)
+def test_igni_s_folder_or_a_glob_in_it_reads_its_stores(path) -> None:
+    assert flag_file_read(path) == REASON
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".igni/config.yaml",
+        "proj/.igni/credentials.yaml",
+        "~/proj/.igni/config.yaml",
+        "~/.igni/logs/backend.log",
+        "~/.igni/agents",
+        "~/.igni/agents/config.yaml",
+        "~/config.yaml",
+        "~/.igniter/config.yaml",
+        "$HOMEWORK/.igni/config.yaml",
+        "/srv/.igni/*.yaml",
+    ],
+)
+def test_a_project_s_igni_folder_and_the_rest_of_the_home_one_are_ordinary(path) -> None:
+    assert flag_file_read(path) is None
+
+
+def test_a_home_spelt_with_capitals_still_holds_igni_s_stores(tmp_path, monkeypatch) -> None:
+    home = tmp_path / "Users" / "Ada"
+    monkeypatch.setattr("pathlib.Path.home", lambda: home)
+
+    assert flag_file_read(f"{home}/.igni/config.yaml") == REASON
+    assert flag_shell("cat ~/.igni/credentials.json", None) == REASON
+
+
+def test_a_dotted_detour_still_lands_on_an_igni_store() -> None:
+    assert flag_file_read("~/.igni/logs/../config.yaml") == REASON
+
+
+# ── a read-only command prints what it names, unless it only lists ──
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git blame .env",
+        "git diff --no-index .env .env.example",
+        "fgrep KEY .env",
+        "cut -d= -f2 .env",
+        "sort ~/.igni/credentials.json",
+        "cat notes.md | grep -r token ~/.igni",
+    ],
+)
+def test_a_read_only_command_printing_a_secret_is_a_secret_read(command) -> None:
+    assert flag_shell_read(command) == REASON
+
+
+LISTERS = [
+    "ls",
+    "stat",
+    "du",
+    "df",
+    "file",
+    "find",
+    "which",
+    "basename",
+    "dirname",
+    "realpath",
+    "readlink",
+    "pwd",
+    "whoami",
+    "uname",
+    "echo",
+    "printf",
+    "wc",
+]
+
+
+@pytest.mark.parametrize("lister", LISTERS)
+def test_a_lister_naming_a_secret_prints_none_of_it(lister) -> None:
+    assert not SecretFiles.printed_by(f"{lister} ~/.ssh/id_rsa")
+
+
+def test_a_secret_s_name_as_the_command_is_no_file_it_prints() -> None:
+    assert not SecretFiles.printed_by("id_rsa notes.md")
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["fgrep -r password src", "grep -e .env src", "git log -S password", "cat .env.example", ""],
+)
+def test_a_read_only_command_on_ordinary_files_is_no_secret_read(command) -> None:
+    assert flag_shell_read(command) is None
+
+
+def test_fgrep_reads_like_grep() -> None:
+    assert "fgrep" in SecretFiles.READERS and "fgrep" in SecretFiles.PATTERN_FIRST
+    assert flag_shell("fgrep KEY ~/.netrc", None) == REASON

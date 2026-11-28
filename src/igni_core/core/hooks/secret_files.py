@@ -219,6 +219,9 @@ class SecretFiles:
     _HOME_PREFIX: ClassVar[re.Pattern[str]] = re.compile(r"^(~|\$home|\$\{home\})")
     """How a path or a command spells the home folder."""
 
+    _GLOB: ClassVar[re.Pattern[str]] = re.compile(r"[*?\[]")
+    """A shell glob, which may expand to any file in its folder."""
+
     CHROMIUM_PROFILE: ClassVar[re.Pattern[str]] = re.compile(
         r"/(google/chrome[^/]*|google-chrome[^/]*|chromium|microsoft edge[^/]*|microsoft/edge[^/]*"
         r"|microsoft-edge[^/]*|bravesoftware/brave-browser[^/]*|vivaldi|opera software"
@@ -264,6 +267,7 @@ class SecretFiles:
             "openssl",
             "grep",
             "egrep",
+            "fgrep",
             "rg",
             "ag",
             "ack",
@@ -301,10 +305,34 @@ class SecretFiles:
     )
     """Commands that print, copy or pack a file's bytes: enough to lift a secret."""
 
+    LISTERS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "ls",
+            "stat",
+            "du",
+            "df",
+            "file",
+            "find",
+            "which",
+            "basename",
+            "dirname",
+            "realpath",
+            "readlink",
+            "pwd",
+            "whoami",
+            "uname",
+            "echo",
+            "printf",
+            "wc",
+        }
+    )
+    """Read-only commands that report on a file without printing what is in it."""
+
     PATTERN_FIRST: ClassVar[frozenset[str]] = frozenset(
         {
             "grep",
             "egrep",
+            "fgrep",
             "rg",
             "ag",
             "ack",
@@ -444,28 +472,46 @@ class SecretFiles:
         return any(folder.endswith(place.rsplit("/", 1)[0] + "/") for place in cls.PLACES)
 
     @classmethod
+    def printed_by(cls, command: str) -> bool:
+        """True when one command, whatever it is, prints a secret file it names; a lister never does."""
+        words = cls._words(command)
+        if not words:
+            return False
+        tool = cls._tool(words[0])
+        return tool not in cls.LISTERS and cls._reads_secret(tool, words[1:])
+
+    @classmethod
     def _igni_own(cls, lowered: str) -> bool:
-        """True for igni's own config, credentials or settings in the home, or the folder holding them."""
+        """True for igni's own config, credentials or settings in the home, a glob over them, or the folder."""
         home = str(Path.home()).replace("\\", "/").lower().rstrip("/")
         path = posixpath.normpath(cls._HOME_PREFIX.sub(lambda _: home, lowered))
         parent, _, name = path.rpartition("/")
-        for own in cls.OWN_FOLDERS:
-            folder = f"{home}/{own}"
-            if path == folder or (
-                parent == folder and any(fnmatchcase(name, glob) for glob in cls.OWN_STORES)
-            ):
-                return True
-        return False
+        stored = cls._GLOB.search(name) is not None or any(
+            fnmatchcase(name, glob) for glob in cls.OWN_STORES
+        )
+        return any(
+            path == f"{home}/{own}" or (parent == f"{home}/{own}" and stored)
+            for own in cls.OWN_FOLDERS
+        )
 
     @classmethod
     def _segment_reads(cls, segment: str) -> bool:
         words = cls._words(segment)
         for index, word in enumerate(words):
-            tool = word.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].lower()
+            tool = cls._tool(word)
             if tool in cls.READERS:
-                operands = cls._read_operands(tool, words[index + 1 :])
-                return any(cls._secret(operand, bare=False) for operand in operands)
+                return cls._reads_secret(tool, words[index + 1 :])
         return False
+
+    @staticmethod
+    def _tool(word: str) -> str:
+        """A command's name, without the folder it was run from."""
+        return word.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].lower()
+
+    @classmethod
+    def _reads_secret(cls, tool: str, words: list[str]) -> bool:
+        operands = cls._read_operands(tool, words)
+        return any(cls._secret(operand, bare=False) for operand in operands)
 
     @classmethod
     def _words(cls, segment: str) -> list[str]:
