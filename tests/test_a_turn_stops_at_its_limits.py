@@ -38,9 +38,13 @@ from igni_core.protocol.schemas.envelope import Standing
 from tests.host_model_helpers import HostRig
 
 #: The line the model is shown when a turn reaches one of its limits.
-STOPPED = (
-    "Stopped: this turn reached its limit of {calls} tool calls.\nAnswer now, in this message only."
-)
+#: The second line of every stop.
+ANSWER_NOW = "Answer now, in this message only."
+#: The line the model is shown for each limit, as the owner approved it.
+STOPPED_CALLS = "Stopped: this turn reached its limit of {n} tool calls.\n" + ANSWER_NOW
+STOPPED_TIME = "Stopped: this turn reached its time limit of {s} seconds.\n" + ANSWER_NOW
+STOPPED_TOKENS = "Stopped: this turn reached its limit of {t} tokens.\n" + ANSWER_NOW
+STOPPED_LOOP = "Stopped: this turn repeated the same call to {tool}.\n" + ANSWER_NOW
 #: What the model answers once it has been told.
 ANSWER = "Here is the answer."
 
@@ -277,7 +281,7 @@ async def test_a_turn_stops_at_its_tool_call_limit_and_the_model_answers(
 
         made = sorted(p.name for p in rig.marker.iterdir())
         assert made == ["1.txt", "2.txt", "3.txt"], "the call that crossed the line did not run"
-        assert brain.shown[-1].has(STOPPED.format(calls=3)), brain.shown[-1].lines
+        assert brain.shown[-1].has(STOPPED_CALLS.format(n=3)), brain.shown[-1].lines
         assert ANSWER in rig.reply(), rig.reply()
         assert rig.backend.activity().state is ActivityState.IDLE
         assert rig.notices() == ["This turn made 3 tool calls and was stopped."], rig.notices()
@@ -293,7 +297,7 @@ async def test_the_model_is_shown_the_line_and_nothing_else(tmp_path: Path, brai
         await rig.send(msg.UserMessage(id="m-1", text="keep going"))
         await rig.settle()
 
-        stopped = STOPPED.format(calls=1)
+        stopped = STOPPED_CALLS.format(n=1)
         results = [
             line for shown in brain.shown for line in shown.lines if line.startswith("tool: ")
         ]
@@ -333,7 +337,9 @@ async def test_the_loop_detector_stops_an_identical_repeat(tmp_path: Path, brain
         await rig.send(msg.UserMessage(id="m-1", text="keep going"))
         await rig.settle()
 
-        assert brain.shown[-1].has(STOPPED.format(calls=40)), brain.shown[-1].lines
+        assert brain.shown[-1].has(STOPPED_LOOP.format(tool="run_shell_command")), brain.shown[
+            -1
+        ].lines
         assert ANSWER in rig.reply(), rig.reply()
         assert rig.notices() == ["This turn repeated the same tool call and was stopped."], (
             rig.notices()
@@ -365,16 +371,16 @@ async def test_a_repeat_with_different_arguments_does_not_stop_the_turn(
 
 async def test_the_token_ceiling_stops_the_turn(tmp_path: Path, brain: Brain) -> None:
     """A turn that costs more than the ceiling is stopped at the call that crosses it."""
-    brain.tokens_per_call = 100
-    rig = await _rig(tmp_path, brain, max_turn_tokens=100)
+    brain.tokens_per_call = 1000
+    rig = await _rig(tmp_path, brain, max_turn_tokens=1000)
     try:
         await rig.send(msg.UserMessage(id="m-1", text="keep going"))
         await rig.settle()
 
         assert list(rig.marker.iterdir()) == [], "the call that crossed the ceiling did not run"
-        assert brain.shown[-1].has(STOPPED.format(calls=40)), brain.shown[-1].lines
+        assert brain.shown[-1].has(STOPPED_TOKENS.format(t="1,000")), brain.shown[-1].lines
         # The turn cost the ceiling and the answer after it: 200 tokens.
-        assert rig.notices() == ["This turn used 200 tokens and was stopped."], rig.notices()
+        assert rig.notices() == ["This turn used 2,000 tokens and was stopped."], rig.notices()
     finally:
         await rig.settle()
         await rig.stop()
@@ -396,7 +402,7 @@ async def test_a_sub_agents_calls_count_against_the_same_budget(
         # The main agent's spawn and the sub-agent's first call ran; the
         # sub-agent's second call crossed the line.
         assert len(list(rig.marker.iterdir())) == 1, sorted(p.name for p in rig.marker.iterdir())
-        assert any(shown.has(STOPPED.format(calls=2)) for shown in brain.shown), [
+        assert any(shown.has(STOPPED_CALLS.format(n=2)) for shown in brain.shown), [
             shown.lines for shown in brain.shown
         ]
         assert rig.notices() == ["This turn made 2 tool calls and was stopped."], rig.notices()
@@ -415,12 +421,12 @@ async def test_a_turn_past_its_clock_is_told_at_its_next_call() -> None:
     assert budget.admit("run_shell_command", {"command": "ls"}).allowed
 
     now[0] = 11.0
-    decision = budget.admit("run_shell_command", {"command": "ls"})
+    decision = budget.admit("run_shell_command", {"command": "pwd"})
 
     assert not decision.allowed
     assert decision.reason is LimitReason.turn_seconds
     assert decision.last_chance
-    assert decision.message == STOPPED.format(calls=40)
+    assert decision.message == STOPPED_TIME.format(s=10)
 
 
 # ── The settings ─────────────────────────────────────────────────
@@ -432,7 +438,8 @@ def test_the_defaults_are_forty_calls_three_hundred_seconds_and_no_ceiling(
     """What a turn runs under when nothing says otherwise."""
     settings = SettingsLoader.load(project_dir=tmp_path)
     assert settings.limits.max_tool_calls == 40
-    assert settings.limits.max_turn_seconds == 300
+    assert settings.limits.max_turn_seconds is None
+    assert settings.limits.effective_turn_seconds == 300
     assert settings.limits.max_turn_tokens == 0
     assert settings.limits.detect_loops is True
 
@@ -448,7 +455,7 @@ def test_each_limit_is_configurable(tmp_path: Path) -> None:
     )
     settings = SettingsLoader.load(project_dir=tmp_path)
     assert settings.limits.max_tool_calls == 7
-    assert settings.limits.max_turn_seconds == 11
+    assert settings.limits.effective_turn_seconds == 11
     assert settings.limits.max_turn_tokens == 13
     assert settings.limits.detect_loops is False
 
@@ -459,7 +466,7 @@ def test_the_model_timeout_still_bounds_a_turn_that_set_no_limits(tmp_path: Path
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text("models:\n  max_run_timeout: 42\n")
     settings = SettingsLoader.load(project_dir=tmp_path)
-    assert settings.limits.max_turn_seconds == 42
+    assert settings.limits.effective_turn_seconds == 42
 
 
 async def test_a_model_that_insists_after_being_told_ends_the_turn(
@@ -473,9 +480,60 @@ async def test_a_model_that_insists_after_being_told_ends_the_turn(
         await rig.send(msg.UserMessage(id="m-1", text="keep going"))
         await asyncio.wait_for(rig.settle(), 30)
 
-        assert brain.shown[-1].has(STOPPED.format(calls=40)), brain.shown[-1].lines
+        assert brain.shown[-1].has(STOPPED_LOOP.format(tool="run_shell_command")), brain.shown[
+            -1
+        ].lines
         assert brain.calls < 10, f"the turn went on: {brain.calls} model calls"
         assert rig.backend.activity().state is ActivityState.IDLE
     finally:
         await rig.settle()
         await rig.stop()
+
+
+def test_an_explicit_wall_clock_wins_over_the_model_timeout(tmp_path: Path) -> None:
+    """Both set: ``limits.max_turn_seconds`` is the wall clock, whatever the timeout says."""
+    config = tmp_path / ".igni" / "config.yaml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text("models:\n  max_run_timeout: 42\nlimits:\n  max_turn_seconds: 300\n")
+    settings = SettingsLoader.load(project_dir=tmp_path)
+    assert settings.limits.effective_turn_seconds == 300
+
+
+@pytest.mark.parametrize(
+    ("limits", "repeat", "tokens", "expected"),
+    [
+        (
+            LimitsConfig(max_tool_calls=1, max_turn_tokens=10, max_turn_seconds=10),
+            True,
+            10,
+            STOPPED_CALLS.format(n=1),
+        ),
+        (
+            LimitsConfig(max_tool_calls=40, max_turn_tokens=10, max_turn_seconds=10),
+            True,
+            10,
+            STOPPED_LOOP.format(tool="grep"),
+        ),
+        (
+            LimitsConfig(max_tool_calls=40, max_turn_tokens=10, max_turn_seconds=10),
+            False,
+            10,
+            STOPPED_TOKENS.format(t="10"),
+        ),
+    ],
+    ids=["calls-over-loop-tokens-time", "loop-over-tokens-time", "tokens-over-time"],
+)
+def test_when_limits_trip_together_the_line_follows_the_precedence(
+    limits: LimitsConfig, repeat: bool, tokens: int, expected: str
+) -> None:
+    """Tool calls win, then the loop, then the tokens, then the time."""
+    now = [0.0]
+    budget = TurnBudget(limits, clock=lambda: now[0])
+    assert budget.admit("grep", {"pattern": "a"}).allowed
+    budget.add_tokens(tokens)
+    now[0] = 11.0
+
+    decision = budget.admit("grep", {"pattern": "a" if repeat else "b"})
+
+    assert not decision.allowed and decision.last_chance
+    assert decision.message == expected

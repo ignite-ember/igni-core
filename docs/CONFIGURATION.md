@@ -471,11 +471,12 @@ orchestration:
 # answer once more in that same turn. The main agent's tool calls and
 # every sub-agent's count against the same budget.
 #
-# max_turn_seconds falls back to models.max_run_timeout, so a config
-# written before this block still bounds its turns.
+# max_turn_seconds, when unset, is models.max_run_timeout (300 by
+# default), so a config written before this block still bounds its
+# turns; when set, it wins over that timeout.
 limits:
   max_tool_calls: 40               # Tool calls one turn may make
-  max_turn_seconds: 300            # Wall clock for one turn (seconds)
+  max_turn_seconds: 300            # Wall clock for one turn (seconds); unset = models.max_run_timeout
   max_turn_tokens: 0               # Token ceiling for one turn; 0 means none
   detect_loops: true               # End a turn that repeats the same call
 

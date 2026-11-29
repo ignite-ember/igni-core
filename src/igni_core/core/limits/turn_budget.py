@@ -16,7 +16,13 @@ from igni_core.core.config.schemas.limits import LimitsConfig
 from igni_core.core.limits.decision import LimitDecision
 from igni_core.core.limits.limit_reason import LimitReason
 from igni_core.core.limits.loop_detector import LoopDetector
-from igni_core.core.limits.messages import STOPPED_AT_LIMIT
+from igni_core.core.limits.messages import (
+    ANSWER_NOW,
+    STOPPED_AT_LOOP,
+    STOPPED_AT_TIME,
+    STOPPED_AT_TOKENS,
+    STOPPED_AT_TOOL_CALLS,
+)
 
 
 class TurnBudget:
@@ -31,6 +37,8 @@ class TurnBudget:
         self._detector = LoopDetector()
         #: The limit the turn reached; ``None`` while it may still run.
         self._reason: LimitReason | None = None
+        #: The tool a loop repeated, as the model called it.
+        self._repeated_tool = ""
 
     # ── What the turn has spent ───────────────────────────────────
 
@@ -63,7 +71,7 @@ class TurnBudget:
         may take — a tenth of the turn's own clock, so a turn that hangs
         is still cut soon.
         """
-        return max(0.0, self._limits.max_turn_seconds // 10)
+        return max(0.0, self._limits.effective_turn_seconds // 10)
 
     @property
     def run_timeout(self) -> float | None:
@@ -79,9 +87,10 @@ class TurnBudget:
     @property
     def remaining_seconds(self) -> float | None:
         """How long the turn may still run; ``None`` when it has no wall clock."""
-        if self._limits.max_turn_seconds <= 0:
+        seconds = self._limits.effective_turn_seconds
+        if seconds <= 0:
             return None
-        return max(0.0, self._limits.max_turn_seconds - self.elapsed_seconds)
+        return max(0.0, seconds - self.elapsed_seconds)
 
     @property
     def reason(self) -> LimitReason | None:
@@ -151,9 +160,9 @@ class TurnBudget:
     def person_text(self) -> str:
         """What the person is told when the turn reached a limit."""
         if self._reason is LimitReason.turn_seconds:
-            return f"This turn ran for {self._limits.max_turn_seconds}s and was stopped."
+            return f"This turn ran for {self._limits.effective_turn_seconds}s and was stopped."
         if self._reason is LimitReason.turn_tokens:
-            return f"This turn used {self._tokens} tokens and was stopped."
+            return f"This turn used {self._tokens:,} tokens and was stopped."
         if self._reason is LimitReason.loop:
             return "This turn repeated the same tool call and was stopped."
         return f"This turn made {self._calls} tool calls and was stopped."
@@ -161,20 +170,32 @@ class TurnBudget:
     # ── Private ───────────────────────────────────────────────────
 
     def _limit_reached(self, tool: str, args: Mapping[str, Any]) -> LimitReason | None:
-        """Which limit this call crosses, if any."""
-        if (
-            self._limits.max_turn_seconds > 0
-            and self.elapsed_seconds >= self._limits.max_turn_seconds
-        ):
-            return LimitReason.turn_seconds
-        if self._limits.max_turn_tokens > 0 and self._tokens >= self._limits.max_turn_tokens:
-            return LimitReason.turn_tokens
-        if self._calls >= self._limits.max_tool_calls:
-            return LimitReason.tool_calls
-        if self._limits.detect_loops and self._detector.repeat(tool, args):
-            return LimitReason.loop
-        return None
+        """Which limit this call crosses, if any.
+
+        When several trip on the same call the tool-call limit wins, then
+        the loop, then the tokens, then the time.
+        """
+        limits = self._limits
+        seconds = limits.effective_turn_seconds
+        tripped = {
+            LimitReason.tool_calls: self._calls >= limits.max_tool_calls,
+            LimitReason.loop: limits.detect_loops and self._detector.repeat(tool, args),
+            LimitReason.turn_tokens: 0 < limits.max_turn_tokens <= self._tokens,
+            LimitReason.turn_seconds: seconds > 0 and self.elapsed_seconds >= seconds,
+        }
+        if tripped[LimitReason.loop]:
+            self._repeated_tool = tool
+        return next((reason for reason, hit in tripped.items() if hit), None)
 
     def _message(self) -> str:
-        """The line the model is shown."""
-        return STOPPED_AT_LIMIT.format(limit=self._limits.max_tool_calls)
+        """The line the model is shown: the one for the limit that tripped."""
+        limits = self._limits
+        if self._reason is LimitReason.loop:
+            first = STOPPED_AT_LOOP.format(tool=self._repeated_tool)
+        elif self._reason is LimitReason.turn_tokens:
+            first = STOPPED_AT_TOKENS.format(limit=f"{limits.max_turn_tokens:,}")
+        elif self._reason is LimitReason.turn_seconds:
+            first = STOPPED_AT_TIME.format(limit=limits.effective_turn_seconds)
+        else:
+            first = STOPPED_AT_TOOL_CALLS.format(limit=limits.max_tool_calls)
+        return f"{first}\n{ANSWER_NOW}"

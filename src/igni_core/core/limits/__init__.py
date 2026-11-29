@@ -19,12 +19,10 @@ from igni_core.core.limits.current_turn import current, turn
 from igni_core.core.limits.decision import LimitDecision
 from igni_core.core.limits.limit_reason import LimitReason
 from igni_core.core.limits.loop_detector import LoopDetector
-from igni_core.core.limits.messages import STOPPED_AT_LIMIT
 from igni_core.core.limits.tool_gate import ToolLimitGate
 from igni_core.core.limits.turn_budget import TurnBudget
 
 __all__ = [
-    "STOPPED_AT_LIMIT",
     "LimitDecision",
     "LimitReason",
     "LoopDetector",

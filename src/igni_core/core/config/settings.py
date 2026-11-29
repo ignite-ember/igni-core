@@ -116,19 +116,8 @@ class Settings(BaseModel):
 
     @model_validator(mode="after")
     def _wall_clock_falls_back_to_the_model_timeout(self) -> Settings:
-        """Take the turn's wall clock from ``models.max_run_timeout``.
-
-        The limits block is new; the model timeout is not. A config
-        written before the block set ``models.max_run_timeout`` and
-        nothing else, and it must still bound its turns — so the
-        timeout is the fallback for an unset ``max_turn_seconds``.
-        Compared against the schema default rather than
-        ``model_fields_set`` because the settings loader populates
-        every field.
-        """
-        default = LimitsConfig.model_fields["max_turn_seconds"].default
-        if self.limits.max_turn_seconds == default:
-            self.limits.max_turn_seconds = self.models.max_run_timeout
+        """Hand ``models.max_run_timeout`` to the limits block as its fallback wall clock."""
+        self.limits.set_fallback_seconds(self.models.max_run_timeout)
         return self
 
     @model_validator(mode="after")
