@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 from agno.metrics import MessageMetrics
 from agno.models.base import Model
 from agno.models.message import Message
@@ -26,6 +27,7 @@ from igni_core.backend.session_pool import SessionRuntime
 from igni_core.backend.session_runtime_factory import BootRuntime
 from igni_core.core.config.permission_eval.mode_policy import ModePolicy
 from igni_core.core.config.settings_loader import SettingsLoader
+from igni_core.core.hooks.bypass_judge import HarmJudge, HarmScore
 from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
 from igni_core.core.scheduler.run_mode import TaskRunMode
 from igni_core.core.scheduler.run_outcome import RunOutcome
@@ -43,6 +45,15 @@ from tests.host_model_helpers import CapturingTransport
 from tests.shared_tables import SharedTables
 
 REPORT = "Report: all green."
+
+
+async def _calm(self: HarmJudge, text: str) -> HarmScore:
+    return HarmScore(probability=0.0, question="destructive")
+
+
+def calm_safety_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bypass's safety model, as one that finds nothing harmful: Auto's runs are the rules' alone."""
+    monkeypatch.setattr(HarmJudge, "score", _calm)
 
 
 class Brain:

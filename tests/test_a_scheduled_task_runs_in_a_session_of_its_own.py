@@ -35,7 +35,14 @@ from igni_core.core.scheduler.run_record import ScheduledRun
 from igni_core.core.session.event_log_schema import VisualizationDeltaPayload
 from igni_core.protocol import messages as msg
 from igni_core.protocol.schemas.enums import PushChannel
-from tests.scheduled_run_rig import REPORT, Brain, Rig, ScriptedModel, eventually
+from tests.scheduled_run_rig import (
+    REPORT,
+    Brain,
+    Rig,
+    ScriptedModel,
+    calm_safety_model,
+    eventually,
+)
 
 
 @pytest.fixture
@@ -43,6 +50,7 @@ def brain(monkeypatch) -> Brain:
     brain = Brain()
     monkeypatch.setattr(ModelRegistry, "get_model", lambda self, name=None: ScriptedModel(brain))
     monkeypatch.setattr(ModelRegistry, "get_context_window", lambda self, name=None: 200_000)
+    calm_safety_model(monkeypatch)
     return brain
 
 
