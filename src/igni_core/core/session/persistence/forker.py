@@ -17,6 +17,7 @@ import uuid
 
 from agno.db.base import SessionType
 
+from igni_core.core.approvals.declined import declined_note
 from igni_core.core.session.persistence.db_protocol import AgnoSessionDb
 from igni_core.core.session.persistence.run_history import RunHistory
 from igni_core.core.session.schemas import ForkResult
@@ -82,6 +83,11 @@ class SessionForker:
         source.runs = RunHistory.copied(list(source.runs or []))
         for run in source.runs:
             run.session_id = new_id
+        # A fork carries the turn that was in flight ended: a run that did not
+        # finish is left out of the history Agno builds, so the fork's copy of
+        # it would lose the turn. Closing the copy the way an unfinished run is
+        # closed keeps the turn in the fork's conversation.
+        RunHistory.close_unfinished_copies(source.runs, declined_note)
         try:
             await RunHistory(self._db).save(source)
         except Exception as exc:

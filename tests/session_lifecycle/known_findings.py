@@ -33,34 +33,19 @@ class KnownFindings(BaseModel):
         return cls(finding_ids=list(ids), invariants=invariants, strict=strict)
 
 
-FINDINGS: dict[str, Finding] = {
-    f.finding_id: f
-    for f in [
-        Finding.of("F11", "/fork during a turn leaves that turn out of the fork", "history"),
-        Finding.of(
-            "F12",
-            "after a restart the interrupted-run note repeats a turn the model already sees",
-            "history",
-            racy=True,
-        ),
-    ]
-}
+FINDINGS: dict[str, Finding] = {}
+"""The findings the matrix still exposes. Every one main has found is fixed:
+F01, F02, F03, F09 and F10 by #74 and #76, F04 and F05 by #86, F06 by #86,
+F13 and F17 by #85, the main agent's part of F07 and igni's credentials in F14
+by #63 and #65, F14 itself by #77 — Bypass keeps every secret file from a read
+— F15 by the turn limits: a turn that keeps calling tools reaches one of its
+limits and ends, F07, F08 and F16 by the token accounting: a run's usage is
+counted once, and a run that never ended keeps what the calls that finished
+used, and F11 and F12 by the history findings: a fork carries the turn that
+was in flight, and the recap leaves out a turn the model already sees.
+"""
 
 # cell id (``state.action``, or a scenario's id) -> the findings that turn it red.
-# The findings that main has fixed are gone from this map: F01, F02, F03, F09 and F10
-# by #74 and #76, F04 and F05 by #86, F06 by #86, F13 and F17 by #85, the main
-# agent's part of F07 and igni's credentials in F14 by #63 and #65, F14 itself
-# by #77 — Bypass keeps every secret file from a read — F15 by the turn
-# limits: a turn that keeps calling tools reaches one of its limits and ends,
-# and F07, F08 and F16 by the token accounting: a run's usage is counted once,
-# and a run that never ended keeps what the calls that finished used.
-#
 # A cell whose findings are all races (or masked by one) is a non-strict xfail: Linux CI
 # and macOS land the same save at different moments. Every other cell is strict.
-CELLS: dict[str, tuple[str, ...]] = {
-    "cancelled.fork": ("F11",),
-    "continuing.fork": ("F11",),
-    "errored.fork": ("F11",),
-    "paused.restart": ("F12",),
-    "tool.fork": ("F11",),
-}
+CELLS: dict[str, tuple[str, ...]] = {}
