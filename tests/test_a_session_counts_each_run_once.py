@@ -173,7 +173,9 @@ def test_a_run_that_paused_keeps_what_its_calls_used():
 @pytest.mark.usefixtures("composed")
 def test_the_calls_of_a_run_are_counted_as_they_finish(tmp_path):
     """A run's calls are counted as they finish, so a run that never ends still counts."""
-    store = SessionUsageStore(SessionDataService(AsyncSqliteDb(db_file=str(tmp_path / "s.db")), "s"))
+    store = SessionUsageStore(
+        SessionDataService(AsyncSqliteDb(db_file=str(tmp_path / "s.db")), "s")
+    )
 
     async def call_twice() -> dict[str, Any]:
         await store.record("r", PROMPT_TOKENS, COMPLETION_TOKENS)

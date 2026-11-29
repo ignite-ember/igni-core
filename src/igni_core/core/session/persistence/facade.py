@@ -238,7 +238,9 @@ class SessionPersistence:
 
     # ── Token usage ──────────────────────────────────────────
 
-    async def record_usage(self, run_id: str, input_tokens: int, output_tokens: int) -> PersistResult:
+    async def record_usage(
+        self, run_id: str, input_tokens: int, output_tokens: int
+    ) -> PersistResult:
         """Add what a model call used to its run's entry in the session's ledger.
 
         A run that ends reports its own usage, but a run that is
