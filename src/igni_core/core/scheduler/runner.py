@@ -22,6 +22,7 @@ from igni_core.core.scheduler.run_event import ScheduledRunEvent
 from igni_core.core.scheduler.run_handle import ScheduledRunHandle
 from igni_core.core.scheduler.run_outcome import RunOutcome
 from igni_core.core.scheduler.run_record import ScheduledRun
+from igni_core.core.scheduler.signals import SchedulerSignals
 from igni_core.core.scheduler.store import TaskStore
 
 logger = logging.getLogger(__name__)
@@ -155,6 +156,9 @@ class SchedulerRunner:
 
         registry = ActivityRegistry.shared()
         registry.on_rearm(poke)
+        signals = SchedulerSignals.shared()
+        # Runs the host held (a VM waiting for its person's sign-in) run on release.
+        signals.on_release(poke)
         try:
             await self._adopt_unsettled()
             while self._running:
@@ -173,6 +177,7 @@ class SchedulerRunner:
                 poked.clear()
         finally:
             registry.off_rearm(poke)
+            signals.off_release(poke)
 
     #: How long the loop sleeps with nothing pending, unless poked: a task
     #: added in this process pokes it (``TaskStore.add``), and so does a
@@ -190,7 +195,16 @@ class SchedulerRunner:
     async def _check_and_spawn(self) -> None:
         """Find due tasks and spawn them, respecting the concurrency limit."""
         due_tasks = await self._store.get_due_tasks()
-        await self._publish_wake()
+        signals = SchedulerSignals.shared()
+        if signals.held:
+            # Left pending, not failed, and no wake for them: the release
+            # wakes this loop, and they run then.
+            pending = await self._publish_wake(held=True)
+            signals.report(pending=pending, waiting=len(due_tasks))
+            logger.info("Holding %d due scheduled task(s): %s", len(due_tasks), signals.held)
+            return
+        pending = await self._publish_wake()
+        signals.report(pending=pending or bool(due_tasks), waiting=0)
         for task in due_tasks:
             # Mark as running so the next poll doesn't pick it up again
             await self._store.update_status(task.id, TaskStatus.running)
@@ -208,21 +222,23 @@ class SchedulerRunner:
         self._active_tasks.add(task)  # type: ignore[arg-type]
         task.add_done_callback(self._active_tasks.discard)  # type: ignore[arg-type]
 
-    async def _publish_wake(self) -> None:
-        """Tell the activity registry when the next task is due.
+    async def _publish_wake(self, *, held: bool = False) -> bool:
+        """Tell the activity registry when the next task is due; answer whether one is pending.
 
         So a process that is suspended while nothing runs is woken for
         it (``core/activity``). The store answers in UTC; a naive time is
-        read as the machine's local time.
+        read as the machine's local time. While runs are ``held`` there is
+        no wake: what is due waits for the release, not for the clock.
         """
         try:
             due = await self._store.next_pending_at()
         except Exception:
             logger.debug("could not read the next scheduled task", exc_info=True)
-            return
-        at = due.astimezone(UTC) if due is not None else None
+            return False
+        at = due.astimezone(UTC) if due is not None and not held else None
         self._next_due = at
         ActivityRegistry.shared().wake(self._wake_holder, at, "a scheduled task")
+        return due is not None
 
     async def _run_with_semaphore(self, task: ScheduledTask) -> None:
         """Acquire the semaphore, then run the task."""
@@ -303,7 +319,7 @@ class SchedulerRunner:
                 )
 
     async def _finish(self, task: ScheduledTask, run: ScheduledRun, *, reschedule: bool) -> None:
-        """Write the task's outcome, tell the listener, and schedule what comes next."""
+        """Write the task's outcome, tell the listener, say how the run ended, and schedule on."""
         succeeded = run.outcome is RunOutcome.SUCCEEDED
         # ``unless_cancelled``: a cancel issued while the task was running
         # used to be overwritten here, so the user was told the recurring
@@ -332,6 +348,8 @@ class SchedulerRunner:
             "on_task_completed",
             task.id,
         )
+        # How the run ended, for the host that waited for it.
+        SchedulerSignals.shared().ran(succeeded)
         if reschedule:
             # Even after failure — the schedule continues.
             await self._reschedule_if_recurring(task.id)

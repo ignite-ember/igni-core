@@ -168,6 +168,7 @@ async def test_every_exchange_rotates_and_the_new_credential_is_kept(tmp_path: P
     assert vm.igni.grants[-1] == {
         "grant_type": "urn:igni:params:oauth:grant-type:vm-credential",
         "vm_credential": first,
+        "use": "none",
     }
     assert vm.credential.read() == vm.igni.current != first
     assert vm.token.read_text() == "token-2"
@@ -475,7 +476,7 @@ async def test_the_gateway_hands_the_session_over_the_rpc(tmp_path: Path):
     rig = await HostRig(tmp_path).start()
     asked: list[tuple[str, str | None]] = []
 
-    async def sign_in(token: str, organisation: str | None) -> Any:
+    async def sign_in(token: str, organisation: str | None, occasion: str | None = None) -> Any:
         asked.append((token, organisation))
         return StateChange(state=CredentialState.READY)
 
@@ -489,7 +490,12 @@ async def test_the_gateway_hands_the_session_over_the_rpc(tmp_path: Path):
         )
         await rig.orchestrator.dispatch(msg.RPCRequest(id="s2", method="vm_sign_in", args={}))
         answers = {m.id: m for m in rig.windows.of(msg.RPCResponse)}
-        assert answers["s1"].result == {"state": "ready", "message": ""}
+        assert answers["s1"].result == {
+            "state": "ready",
+            "message": "",
+            "scheduled": False,
+            "waiting": 0,
+        }
         assert answers["s2"].error and "session_token" in answers["s2"].error
         assert asked == [(SESSION, "o")]
     finally:

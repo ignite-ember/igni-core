@@ -59,7 +59,7 @@ async def test_in_the_cloud_a_client_cannot_sign_the_vm_in_or_deliver_events(tmp
     rig = await HostRig(tmp_path).start()
     asked: list[str] = []
 
-    async def sign_in(token: str, organisation: str | None) -> Any:
+    async def sign_in(token: str, organisation: str | None, occasion: str | None = None) -> Any:
         asked.append(token)
         return StateChange(state=CredentialState.READY)
 
@@ -76,7 +76,12 @@ async def test_in_the_cloud_a_client_cannot_sign_the_vm_in_or_deliver_events(tmp
         answers = {m.id: m for m in rig.windows.of(msg.RPCResponse)}
         assert "control connection" in (answers["c"].error or "")
         assert "control connection" in (answers["e"].error or "")
-        assert answers["g"].result == {"state": "ready", "message": ""}
+        assert answers["g"].result == {
+            "state": "ready",
+            "message": "",
+            "scheduled": False,
+            "waiting": 0,
+        }
         assert asked == ["s"]
     finally:
         await rig.stop()

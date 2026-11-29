@@ -20,6 +20,7 @@ from igni_core.core.hooks.extension_gate import extension_hook_gate
 from igni_core.core.layer import Layers, layers
 from igni_core.core.paths import CONFIG_DIR
 from igni_core.core.scheduler.person_zone import PersonTimeZone
+from igni_core.core.scheduler.signals import SchedulerSignals
 from tests.egress_guard import EgressGuard, InternalNetwork
 from tests.logging_state import LoggingState
 from tests.root_guard import RootGuard
@@ -237,6 +238,14 @@ def _a_fresh_activity_registry():
     ActivityRegistry.reset_shared()
     yield
     ActivityRegistry.reset_shared()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_scheduler_signals():
+    """A hold on the scheduler is the process's; each test starts with none."""
+    SchedulerSignals.reset_shared()
+    yield
+    SchedulerSignals.reset_shared()
 
 
 @pytest.fixture(autouse=True)

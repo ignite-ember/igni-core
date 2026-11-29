@@ -31,7 +31,9 @@ class VmSignIn(Protocol):
     """Takes a person's session for the VM's own credential (a layer's credential
     keeper); answers its state, as :class:`VmCredentialState` reads it."""
 
-    async def __call__(self, session_token: str, organisation: str | None, /) -> BaseModel: ...
+    async def __call__(
+        self, session_token: str, organisation: str | None, occasion: str | None, /
+    ) -> BaseModel: ...
 
 
 class VmSignInRpc(PoolRpc):
@@ -61,11 +63,17 @@ class VmSignInRpc(PoolRpc):
 
         Made by the platform's gateway when the person signs in through it.
         ``session_token`` is the person's igni server session; ``organisation``
-        the organisation the VM signs in for (``null``: the person's own).
+        the organisation the VM signs in for (``null``: the person's own);
+        ``occasion`` is ``scheduled_task`` when the gateway binds the VM for a
+        scheduled task with the connected person's session (``null``: the
+        person signed in), which igni server never lets undo a revocation
+        somebody chose.
 
         Returns the credential's ``state`` after the exchange (``ready``,
-        ``needs_sign_in``, ``needs_reissue`` or ``unreachable``) and a
-        ``message`` saying what went wrong, if anything. A change of state
+        ``needs_sign_in``, ``needs_reissue`` or ``unreachable``), a
+        ``message`` saying what went wrong, if anything, whether scheduled
+        tasks are pending (``scheduled``) and how many due runs wait for a
+        sign-in (``waiting``). A change of state
         is also pushed as ``vm_credential``, now and whenever the credential
         is renewed later; a client that connects afterwards is sent the
         state last pushed as it attaches.
@@ -75,7 +83,7 @@ class VmSignInRpc(PoolRpc):
         """
         if not args.session_token:
             raise PoolRefusal(self.NO_SESSION, RpcErrorCode.INVALID)
-        change = await self._sign_in(args.session_token, args.organisation)
+        change = await self._sign_in(args.session_token, args.organisation, args.occasion)
         return VmCredentialState.model_validate(change.model_dump(mode="json"))
 
 

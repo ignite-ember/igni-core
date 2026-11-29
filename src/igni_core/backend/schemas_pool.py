@@ -56,13 +56,18 @@ class VmSignInParams(RpcArgs):
         default=None,
         description="The organisation the VM signs in for; `null` for the person's own.",
     )
+    occasion: str | None = Field(
+        default=None,
+        description="Why the VM is signed in: `scheduled_task` when the platform binds it for a "
+        "scheduled task with the connected person's session; `null` when the person signs in.",
+    )
 
     @field_validator("session_token", mode="before")
     @classmethod
     def _token_or_blank(cls, value: Any) -> str:
         return value if isinstance(value, str) else ""
 
-    @field_validator("organisation", mode="before")
+    @field_validator("organisation", "occasion", mode="before")
     @classmethod
     def _organisation_or_none(cls, value: Any) -> str | None:
         return value if isinstance(value, str) else None
@@ -117,6 +122,14 @@ class VmCredentialState(BaseModel):
         "holds until it expires."
     )
     message: str = Field(default="", description="What went wrong; empty when nothing did.")
+    scheduled: bool = Field(
+        default=False,
+        description="Scheduled tasks are pending in this VM: while it needs a sign-in, the "
+        "platform may sign it in with the connected person's own session for them.",
+    )
+    waiting: int = Field(
+        default=0, description="How many due scheduled runs wait for the VM to be signed in."
+    )
 
 
 class ApproverTokenMinted(BaseModel):

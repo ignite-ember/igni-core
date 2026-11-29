@@ -200,7 +200,12 @@ async def test_a_client_that_attaches_after_a_refusal_is_told_it_alone() -> None
     assert isinstance(push, msg.PushNotification)
     assert push.channel == PushChannel.VM_CREDENTIAL
     assert push.to_client == "ws-late"
-    assert push.payload == {"state": "needs_sign_in", "message": "invalid_grant: revoked"}
+    assert push.payload == {
+        "state": "needs_sign_in",
+        "message": "invalid_grant: revoked",
+        "scheduled": False,
+        "waiting": 0,
+    }
 
 
 async def test_nothing_is_sent_on_attach_before_the_keeper_said_anything() -> None:

@@ -152,20 +152,29 @@ async def test_mounting_a_handler_replaces_the_one_that_answered_before() -> Non
         state: str = "ready"
         message: str = ""
 
-    async def keeper(token: str, organisation: str | None, /) -> BaseModel:
+    async def keeper(
+        token: str, organisation: str | None, occasion: str | None = None, /
+    ) -> BaseModel:
         return _Ready()
 
     router.mount(VmSignInRpc(keeper))
     first = await _answer(router, transport, _call(RpcMethod.VM_SIGN_IN, {"session_token": "t"}))
-    assert first.result == {"state": "ready", "message": ""}
+    assert first.result == {"state": "ready", "message": "", "scheduled": False, "waiting": 0}
 
-    async def other(token: str, organisation: str | None, /) -> BaseModel:
+    async def other(
+        token: str, organisation: str | None, occasion: str | None = None, /
+    ) -> BaseModel:
         return _Ready(state="needs_sign_in", message="again")
 
     router.mount(VmSignInRpc(other))
     transport.sent.clear()
     second = await _answer(router, transport, _call(RpcMethod.VM_SIGN_IN, {"session_token": "t"}))
-    assert second.result == {"state": "needs_sign_in", "message": "again"}
+    assert second.result == {
+        "state": "needs_sign_in",
+        "message": "again",
+        "scheduled": False,
+        "waiting": 0,
+    }
 
 
 def test_the_router_exposes_the_replier_it_answers_on() -> None:
@@ -786,7 +795,9 @@ class _Keeper:
         self.state = state
         self.raises: Exception | None = None
 
-    async def __call__(self, session_token: str, organisation: str | None, /) -> BaseModel:
+    async def __call__(
+        self, session_token: str, organisation: str | None, occasion: str | None = None, /
+    ) -> BaseModel:
         self.calls.append((session_token, organisation))
         if self.raises:
             raise self.raises
@@ -804,7 +815,12 @@ async def test_a_vm_signs_in_and_the_keepers_state_is_the_answer() -> None:
         _call(RpcMethod.VM_SIGN_IN, {"session_token": "tok", "organisation": "acme"}),
     )
 
-    assert response.result == {"state": "needs_reissue", "message": "m"}
+    assert response.result == {
+        "state": "needs_reissue",
+        "message": "m",
+        "scheduled": False,
+        "waiting": 0,
+    }
     assert keeper.calls == [("tok", "acme")]
 
 

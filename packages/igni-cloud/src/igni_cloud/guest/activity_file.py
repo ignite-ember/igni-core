@@ -85,12 +85,20 @@ class GuestActivity(BaseModel):
     #: The VM credential: ``ready``, ``needs_sign_in``, ``needs_reissue``,
     #: ``unreachable``; ``None`` where there is none to keep.
     credential: str | None = None
+    #: A person's due scheduled runs held until they sign the VM in again.
+    waiting_on_sign_in: int = 0
     #: When igni wrote it, in Unix milliseconds.
     written_at_ms: int = 0
 
     @classmethod
     def of(
-        cls, activity: Activity, *, clients: int, now: float, credential: str | None = None
+        cls,
+        activity: Activity,
+        *,
+        clients: int,
+        now: float,
+        credential: str | None = None,
+        waiting_on_sign_in: int = 0,
     ) -> GuestActivity:
         return cls(
             state=activity.state,
@@ -102,6 +110,7 @@ class GuestActivity(BaseModel):
             busy=[GuestBusy.of(lease) for lease in activity.busy],
             wake_at=UnixMs.of(activity.wake_at),
             credential=credential,
+            waiting_on_sign_in=waiting_on_sign_in,
             written_at_ms=int(now * 1000),
         )
 
@@ -126,12 +135,14 @@ class ActivityFile:
         activity: Callable[[], Activity],
         clients: Callable[[], int],
         credential: Callable[[], str | None] | None = None,
+        waiting_on_sign_in: Callable[[], int] | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._file = AtomicFile(path)
         self._activity = activity
         self._clients = clients
         self._credential = credential
+        self._waiting_on_sign_in = waiting_on_sign_in
         self._clock = clock
         self._written: GuestActivity | None = None
         self._written_at = 0.0
@@ -155,6 +166,9 @@ class ActivityFile:
                 clients=self._clients(),
                 now=self._clock(),
                 credential=self._credential() if self._credential is not None else None,
+                waiting_on_sign_in=(
+                    self._waiting_on_sign_in() if self._waiting_on_sign_in is not None else 0
+                ),
             )
         except Exception as exc:
             logger.debug("activity file: activity unavailable: %s", exc)
