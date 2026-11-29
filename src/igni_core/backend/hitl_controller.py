@@ -316,6 +316,14 @@ class HitlController:
             tracer=self._tracer,
         )
         async for proto in mux.stream(team_stream):
+            if isinstance(proto, msg.ModelCompleted):
+                # A call that finished is counted before the window hears
+                # of it: a run that is killed before it ends never reports
+                # its own usage, and the tokens the call spent are then
+                # lost.
+                await self._session.record_usage(
+                    proto.run_id, proto.input_tokens, proto.output_tokens
+                )
             yield proto
 
     def sweep_run(self, run_id: str) -> None:

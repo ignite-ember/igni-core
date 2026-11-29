@@ -343,6 +343,20 @@ class Session(SessionSurface):
             hooks.append(MemorySyncHook(mirror))
         return hooks
 
+    # ── Token usage ────────────────────────────────────────────
+
+    async def record_usage(self, run_id: str, input_tokens: int, output_tokens: int) -> None:
+        """Keep what a model call used in the session's ledger.
+
+        A run that ends reports its own usage; a run that is killed
+        before it ends never does, and the tokens its calls spent are
+        then lost. Counting the calls as they finish keeps them
+        either way.
+        """
+        if self.persistence is None:
+            return
+        await self.persistence.record_usage(run_id, input_tokens, output_tokens)
+
     # ── Broadcast facade ───────────────────────────────────────
 
     def register_broadcast_callback(self, subscriber: BroadcastSink) -> None:
