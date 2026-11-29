@@ -49,6 +49,12 @@ FINDINGS: dict[str, Finding] = {
             masks=("F07",),
         ),
         Finding.of(
+            "F11",
+            "/fork during a delegated turn leaves that turn out of the fork",
+            "history",
+            racy=True,
+        ),
+        Finding.of(
             "F16",
             "a cancelled run's model call is counted in the session's tokens, or not, by timing",
             "tokens-lost",
@@ -64,8 +70,10 @@ FINDINGS: dict[str, Finding] = {
 # agent's part of F07 and igni's credentials in F14 by #63 and #65, F14 itself
 # by #77 — Bypass keeps every secret file from a read — F15 by the turn
 # limits: a turn that keeps calling tools reaches one of its limits and ends,
-# and F11 and F12 by the history findings: a fork carries the turn that was in
-# flight, and the recap leaves out a turn the model already sees.
+# and F12 by the history findings: the recap leaves out a turn the model already
+# sees. F11 is not gone: the fork carries the turn that was in flight, but the
+# turn a sub-agent was given is sometimes left out — so it stays, for that one
+# cell, as a race.
 #
 # A cell whose findings are all races (or masked by one) is a non-strict xfail: Linux CI
 # and macOS land the same save at different moments. Every other cell is strict.
@@ -93,6 +101,7 @@ CELLS: dict[str, tuple[str, ...]] = {
     "subagent.deny": ("F07",),
     "subagent.deny_feedback": ("F07",),
     "subagent.follow_up": ("F07",),
+    "subagent.fork": ("F11",),
     "subagent.reconnect": ("F07",),
     "subagent.reload": ("F07",),
     "subagent.restart": ("F08",),
