@@ -228,18 +228,26 @@ class Recurrence(BaseModel):
         # a week is 10k iterations of the naive version.
         return nxt + step * ((not_before - nxt) // step + 1)
 
-    def next_in(self, zone: TaskTimeZone, anchor: datetime, *, now: datetime) -> datetime:
-        """The next wall time after ``anchor`` in ``zone`` that is later than ``now`` (UTC).
+    def next_in(
+        self, zone: TaskTimeZone, anchor: datetime, anchor_due: datetime, *, now: datetime
+    ) -> datetime:
+        """The next occurrence after the one at ``anchor`` (wall, in ``zone``) and
+        ``anchor_due`` (its UTC instant) that is later than ``now``: a UTC instant.
 
-        Minutes and hours are elapsed time, so they step in UTC; days and
-        weeks are the wall clock, so ``daily at 9am`` stays at 9am across a
-        daylight-saving change.
+        Minutes and hours are elapsed time, so they step from the instant;
+        days and weeks are the wall clock, so ``daily at 9am`` stays at 9am
+        across a daylight-saving change.
         """
+        after = now.astimezone(UTC).replace(tzinfo=None)
         if self.unit in (RecurrenceUnit.MINUTES, RecurrenceUnit.HOURS):
-            start = zone.to_utc(anchor).replace(tzinfo=None)
-            after = now.astimezone(UTC).replace(tzinfo=None)
-            return zone.to_wall(self.next_after(start, not_before=after))
-        return self.next_after(anchor, not_before=zone.to_wall(now))
+            start = anchor_due.astimezone(UTC).replace(tzinfo=None)
+            return self.next_after(start, not_before=after).replace(tzinfo=UTC)
+        wall = self.next_after(anchor.replace(fold=0), not_before=zone.to_wall(now))
+        due = zone.to_utc(wall)
+        while due.replace(tzinfo=None) <= after:
+            wall = wall + self.to_delta()
+            due = zone.to_utc(wall)
+        return due
 
     def first_occurrence(self, now: datetime | None = None) -> datetime:
         """The first occurrence relative to ``now`` (default: wall-clock now).

@@ -20,7 +20,7 @@ import base64
 import os
 import subprocess
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -41,7 +41,11 @@ from igni_core.core.db.urls import DatabaseUrl
 from igni_core.core.hooks.memory_sync import MemorySyncHook
 from igni_core.core.loop.models import LoopState
 from igni_core.core.loop.store import LoopProgressStore, LoopStore
-from igni_core.core.scheduler.models import ScheduledTask
+from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
+from igni_core.core.scheduler.run_mode import TaskRunMode
+from igni_core.core.scheduler.run_outcome import RunOutcome
+from igni_core.core.scheduler.run_record import ScheduledRun
+from igni_core.core.scheduler.run_store import RunLog
 from igni_core.core.scheduler.store import TaskStore
 from igni_core.core.session import queued_messages  # noqa: F401 — its table
 from igni_core.core.session.client_state import ClientStateStore
@@ -130,6 +134,76 @@ async def test_scheduled_tasks_are_scoped(database_url: DatabaseUrl):
     assert await TaskStore(db=theirs).get(task.id) is None
     assert await TaskStore(db=theirs).remove(task.id) is False
     assert await TaskStore(db=mine).get(task.id) is not None
+
+
+async def test_a_scheduled_task_keeps_its_mode_zone_and_series(database_url: DatabaseUrl):
+    mine, theirs = Scopes.pair(database_url)
+    store = TaskStore(db=mine)
+    wall = (datetime.now(UTC) - timedelta(minutes=5)).replace(tzinfo=None)
+    task = ScheduledTask.new(
+        "nightly", wall, "every 1 days", time_zone="UTC", permission_mode=TaskRunMode.STRICT
+    )
+    later = ScheduledTask.new("in new york", wall, time_zone="America/New_York")
+    nxt = ScheduledTask.new("nightly", wall + timedelta(days=1), series_id=task.series_id)
+    for one in (task, later, nxt):
+        await store.add(one)
+
+    assert [t.id for t in await store.get_due_tasks()] == [task.id], "due by its own zone"
+    read = await store.get(task.id)
+    assert read is not None
+    assert (read.permission_mode, read.time_zone, read.series_id, read.due_at) == (
+        TaskRunMode.STRICT,
+        "UTC",
+        task.id,
+        task.due_at,
+    )
+    assert await store.next_pending_at() == task.due_at
+
+    changed = await store.set_mode(task.id, TaskRunMode.AUTO)
+    assert changed is not None and changed.permission_mode is TaskRunMode.AUTO
+    assert (await store.get(nxt.id)).permission_mode is TaskRunMode.AUTO  # type: ignore[union-attr]
+    assert (await store.get(later.id)).permission_mode is TaskRunMode.ASK  # type: ignore[union-attr]
+    assert await TaskStore(db=theirs).set_mode(task.id, TaskRunMode.AUTO) is None
+
+    assert await store.cancel(nxt.id) is TaskStatus.pending
+    assert (await store.get(task.id)).status is TaskStatus.cancelled  # type: ignore[union-attr]
+    assert (await store.get(later.id)).status is TaskStatus.pending  # type: ignore[union-attr]
+
+
+async def test_scheduled_runs_are_scoped_and_kept(database_url: DatabaseUrl):
+    mine, theirs = Scopes.pair(database_url)
+    log = RunLog(db=mine)
+    fired = datetime.now(UTC) - timedelta(hours=1)
+    runs = [
+        ScheduledRun.fire(
+            task_id="series",
+            occurrence_id=f"o{i}",
+            session_id=f"s{i}",
+            title=f"run {i}",
+            mode=TaskRunMode.ASK,
+            now=fired + timedelta(minutes=i),
+        )
+        for i in range(4)
+    ]
+    for run in runs[:3]:
+        await log.save(run.ended(RunOutcome.SUCCEEDED, "done"))
+    await log.save(runs[3].model_copy(update={"outcome": RunOutcome.WAITING}))
+
+    listed = await log.for_task("series")
+    assert [r.run_id for r in listed] == [r.run_id for r in reversed(runs)], "newest first"
+    assert listed[1].ended_at is not None and listed[1].fired_at == runs[2].fired_at
+    assert [r.run_id for r in await log.unsettled()] == [runs[3].run_id]
+    assert [r.run_id for r in await log.beyond_kept("series", 2)] == [
+        runs[1].run_id,
+        runs[0].run_id,
+    ]
+    found = await log.for_session("s2")
+    assert found is not None and found.detail == "done"
+
+    await log.save(listed[2].model_copy(update={"session_deleted": True}))
+    assert [r.run_id for r in await log.beyond_kept("series", 2)] == [runs[0].run_id]
+    assert await RunLog(db=theirs).for_task("series") == []
+    assert await RunLog(db=theirs).get(runs[0].run_id) is None
 
 
 async def test_the_active_loop_is_one_row_per_scope(database_url: DatabaseUrl):

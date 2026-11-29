@@ -10,10 +10,10 @@ the sibling ``schemas_loop.py`` views make.
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field, computed_field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from igni_core.core.scheduler.recurrence import Recurrence
 from igni_core.core.scheduler.run_mode import TaskRunMode
@@ -102,19 +102,27 @@ class ScheduledTask(BaseModel):
         """An unknown or empty zone is read as the machine's."""
         return TaskTimeZone.named(value).name
 
+    due_at: datetime | None = Field(
+        default=None,
+        description="When the task is due, as a UTC instant: `scheduled_at` read in `time_zone`.",
+    )
+
     @model_validator(mode="after")
-    def _own_series(self) -> "ScheduledTask":
-        """A task that starts a series is that series."""
+    def _own_series_and_instant(self) -> "ScheduledTask":
+        """A task that starts a series is that series; its instant follows from its wall time."""
         if not self.series_id:
             self.series_id = self.id
+        if self.due_at is None:
+            self.due_at = self.zone.to_utc(self.scheduled_at)
+        elif self.due_at.tzinfo is None:
+            self.due_at = self.due_at.replace(tzinfo=UTC)
         return self
 
-    @computed_field(  # type: ignore[prop-decorator]
-        description="When the task is due, as a UTC instant: `scheduled_at` read in `time_zone`."
-    )
     @property
-    def due_at(self) -> datetime:
-        return self.zone.to_utc(self.scheduled_at)
+    def due(self) -> datetime:
+        """``due_at``, which validation always fills."""
+        assert self.due_at is not None
+        return self.due_at
 
     @property
     def zone(self) -> TaskTimeZone:
@@ -126,13 +134,15 @@ class ScheduledTask(BaseModel):
         recurrence = self.recurrence_obj
         if recurrence is None:
             return None
+        due = recurrence.next_in(self.zone, self.scheduled_at, self.due, now=now)
         return ScheduledTask.new(
             description=self.description,
-            scheduled_at=recurrence.next_in(self.zone, self.scheduled_at, now=now),
+            scheduled_at=self.zone.to_wall(due),
             recurrence=self.recurrence,
             time_zone=self.time_zone,
             permission_mode=self.permission_mode,
             series_id=self.series_id,
+            due_at=due,
         )
 
     @classmethod
@@ -145,6 +155,7 @@ class ScheduledTask(BaseModel):
         time_zone: str = "",
         permission_mode: TaskRunMode = TaskRunMode.ASK,
         series_id: str = "",
+        due_at: datetime | None = None,
     ) -> "ScheduledTask":
         """Construct a fresh task with a generated 8-hex-char id.
 
@@ -166,6 +177,7 @@ class ScheduledTask(BaseModel):
             time_zone=TaskTimeZone.named(time_zone).name,
             permission_mode=permission_mode,
             series_id=series_id,
+            due_at=due_at,
         )
 
     @field_validator("recurrence")

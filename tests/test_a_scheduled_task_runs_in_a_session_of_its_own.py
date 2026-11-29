@@ -19,276 +19,22 @@ database; only the language model is a script:
 from __future__ import annotations
 
 import asyncio
-import json
-from collections.abc import AsyncIterator, Callable
-from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from agno.metrics import MessageMetrics
-from agno.models.base import Model
-from agno.models.message import Message
-from agno.models.response import ModelResponse
 
-from igni_core.backend.login_coordinator import LoginCoordinator
-from igni_core.backend.pool_scheduled_runs import PoolScheduledRuns
-from igni_core.backend.pool_wiring import PoolWiring
-from igni_core.backend.push_bridge import PushNotificationBridge
-from igni_core.backend.rpc_router import RpcRouter
-from igni_core.backend.schemas_pool import ProjectDirs
-from igni_core.backend.server import BackendServer
-from igni_core.backend.session_orchestrator import SessionOrchestrator
-from igni_core.backend.session_pool import SessionRuntime
-from igni_core.backend.session_runtime_factory import BootRuntime
 from igni_core.core.config.models import ModelRegistry
 from igni_core.core.config.permission_eval.mode_policy import ModePolicy
-from igni_core.core.config.settings_loader import SettingsLoader
-from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
+from igni_core.core.scheduler.models import TaskStatus
 from igni_core.core.scheduler.prompt import wrap_scheduled_prompt
 from igni_core.core.scheduler.run_mode import TaskRunMode
 from igni_core.core.scheduler.run_outcome import RunOutcome
 from igni_core.core.scheduler.run_record import ScheduledRun
-from igni_core.core.scheduler.run_store import RunLog
-from igni_core.core.scheduler.store import TaskStore
 from igni_core.core.session.event_log_schema import VisualizationDeltaPayload
-from igni_core.core.tools.process_supervisor_locator import SupervisorLocator
-from igni_core.extensions.registry import ExtensionRegistry
-from igni_core.extensions.rpc import ExtensionRpc
-from igni_core.extensions.store import ExtensionStore
 from igni_core.protocol import messages as msg
 from igni_core.protocol.schemas.enums import PushChannel
-from igni_core.protocol.schemas.envelope import Standing
-from tests.host_model_helpers import CapturingTransport
-from tests.shared_tables import SharedTables
-
-REPORT = "Report: all green."
-
-
-class Brain:
-    """The scripted model: a prompt naming ``deploy`` touches a file through the shell.
-
-    In Ask that call waits on an approval, in Auto it runs, in Strict it is
-    refused. ``hold`` keeps the next scheduled answer until released.
-    """
-
-    def __init__(self) -> None:
-        self.prompts: list[str] = []
-        self.release = asyncio.Event()
-        self.release.set()
-        self.holding = asyncio.Event()
-
-    def hold(self) -> None:
-        self.release.clear()
-        self.holding.clear()
-
-    async def answer(self, messages: list[Message]) -> ModelResponse:
-        last = messages[-1]
-        if last.role == "user" and "Title:" in str(last.content):
-            return ModelResponse(role="assistant", content="A title")
-        if last.role == "user":
-            text = str(last.content)
-            self.prompts.append(text)
-            if "<scheduled-run>" in text and "slowly" in text:
-                self.holding.set()
-                await self.release.wait()
-            if "deploy" in text:
-                return _call("shell-1", "run_shell_command", command="touch deployed.txt")
-            if "<scheduled-run>" in text:
-                return _said(REPORT)
-            return _said("Hello from the chat.")
-        if last.role == "tool" and str(last.content).startswith("Blocked:"):
-            return _said("Not run.")
-        return _said("Deployed.")
-
-
-def _said(text: str) -> ModelResponse:
-    return ModelResponse(
-        role="assistant",
-        content=text,
-        response_usage=MessageMetrics(input_tokens=120, output_tokens=8, total_tokens=128),
-    )
-
-
-def _call(call_id: str, name: str, **arguments: Any) -> ModelResponse:
-    return ModelResponse(
-        role="assistant",
-        tool_calls=[
-            {
-                "id": call_id,
-                "type": "function",
-                "function": {"name": name, "arguments": json.dumps(arguments)},
-            }
-        ],
-        response_usage=MessageMetrics(input_tokens=100, output_tokens=5, total_tokens=105),
-    )
-
-
-class ScriptedModel(Model):
-    def __init__(self, brain: Brain) -> None:
-        super().__init__(id="scripted", provider="test")
-        self._brain = brain
-
-    async def ainvoke_stream(self, *args: Any, **kwargs: Any) -> AsyncIterator[ModelResponse]:
-        yield await self._brain.answer(kwargs["messages"])
-
-    async def ainvoke(self, *args: Any, **kwargs: Any) -> ModelResponse:
-        return await self._brain.answer(kwargs["messages"])
-
-    def invoke(self, *args: Any, **kwargs: Any) -> ModelResponse:  # pragma: no cover
-        raise NotImplementedError
-
-    def invoke_stream(self, *args: Any, **kwargs: Any) -> Any:  # pragma: no cover
-        raise NotImplementedError
-
-    def _parse_provider_response(self, response: Any, **kwargs: Any) -> ModelResponse:
-        return response
-
-    def _parse_provider_response_delta(self, response: Any) -> ModelResponse:
-        return response
-
-
-class Rig:
-    """The app's orchestrator over a real boot session, whose pool makes real sessions."""
-
-    def __init__(self, tmp_path: Path) -> None:
-        self.project = tmp_path / "project"
-        self.project.mkdir(parents=True, exist_ok=True)
-        self.windows = CapturingTransport()
-        self.settings = SettingsLoader.load(project_dir=self.project)
-        self.settings.scheduler.poll_interval = 1
-        self.backend = BackendServer(self.settings, project_dir=self.project)
-        self.policy: ModePolicy | None = None
-        self.orchestrator: SessionOrchestrator | None = None
-        self.tasks = TaskStore(project_dir=self.project)
-        self.log = RunLog(project_dir=self.project)
-
-    async def start(self) -> Rig:
-        queue = self.backend.message_queue
-        assert queue is not None
-        self.backend.wire_queue_hook(queue)
-        loop = asyncio.get_running_loop()
-        push = PushNotificationBridge(transport=self.windows, loop=loop, queue=queue)
-        login = LoginCoordinator(backend=self.backend, push_bridge=push)
-        extensions = ExtensionRpc(ExtensionRegistry())
-        store = ExtensionStore()
-        router = RpcRouter(
-            backend=self.backend,
-            login=login,
-            push=push,
-            extensions=extensions,
-            extension_store=store,
-        )
-        tables = SharedTables(extensions=extensions)
-        self.orchestrator = SessionOrchestrator.start(
-            boot=BootRuntime(
-                backend=self.backend, rpc_table=router.build_table(), router=router, queue=queue
-            ),
-            wiring=PoolWiring(
-                transport=self.windows,
-                push_bridge=push,
-                login=login,
-                supervisors=SupervisorLocator(self.backend.supervisor),
-                gate=self.backend.gate,
-                contributions=tables.contributions,
-                prompt_loader=tables.prompt_loader,
-                tool_hints=tables.tool_hints,
-                extensions=tables.extensions,
-                extension_store=store,
-            ),
-            settings=self.settings,
-            dirs=ProjectDirs(project_dir=self.project),
-        )
-        push.bind_scheduled_runs(
-            PoolScheduledRuns.factory(
-                self.orchestrator, policy=lambda _dir: self.policy, look_every=0.05
-            )
-        )
-        push.start_scheduler(self.backend)
-        return self
-
-    async def stop(self) -> None:
-        await self.backend.controllers.loop.scheduler.stop()
-        assert self.orchestrator is not None
-        pending = self.orchestrator.in_flight.pending()
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-        await self.orchestrator.pool.shutdown()
-
-    def send(self, message: msg.Message) -> asyncio.Task[None]:
-        """Sent from igni's window, handled in the background as the serve loop does."""
-        message.mark_from("ws-1", Standing.WINDOW)
-        assert self.orchestrator is not None
-        return self.orchestrator.spawn_dispatch(message)
-
-    async def schedule(
-        self,
-        description: str,
-        *,
-        mode: TaskRunMode = TaskRunMode.ASK,
-        recurrence: str = "",
-        series_id: str = "",
-    ) -> ScheduledTask:
-        task = ScheduledTask.new(
-            description,
-            datetime.now() - timedelta(seconds=1),
-            recurrence,
-            permission_mode=mode,
-            series_id=series_id,
-        )
-        await self.tasks.add(task)
-        return task
-
-    async def run_of(self, task: ScheduledTask, *outcomes: RunOutcome) -> ScheduledRun:
-        """The task's latest run, once it stands at one of ``outcomes``."""
-        wanted = outcomes or (RunOutcome.SUCCEEDED,)
-
-        async def latest() -> ScheduledRun | None:
-            runs = [
-                r for r in await self.log.for_task(task.series_id) if r.occurrence_id == task.id
-            ]
-            return runs[0] if runs and runs[0].outcome in wanted else None
-
-        return await _eventually(latest)
-
-    def runtime(self, session_id: str) -> SessionRuntime:
-        assert self.orchestrator is not None
-        runtime = self.orchestrator.pool.find(session_id)
-        assert runtime is not None, f"session {session_id} is not loaded"
-        return runtime
-
-    def waiting(self, session_id: str) -> list[str]:
-        hitl = self.runtime(session_id).backend.controllers.hitl
-        return [r.requirement_id for m in hitl.waiting_messages() for r in m.requirements]
-
-    def sent_in(self, session_id: str) -> list[msg.Message]:
-        return [m for m in self.windows.sent if m.session_id == session_id]
-
-    def pushes(self, channel: PushChannel) -> list[dict[str, Any]]:
-        return [
-            m.payload
-            for m in self.windows.sent
-            if isinstance(m, msg.PushNotification) and m.channel == channel
-        ]
-
-    async def stored_runs(self, backend: Any, session_id: str) -> list[Any]:
-        found = await backend.session.persistence.db.get_runs(
-            session_id=session_id, deserialize=True
-        )
-        runs = found[0] if isinstance(found, tuple) else found
-        return [r for r in runs or [] if r.parent_run_id is None]
-
-
-async def _eventually(probe: Callable[[], Any], timeout: float = 20) -> Any:
-    deadline = asyncio.get_running_loop().time() + timeout
-    while True:
-        found = await probe()
-        if found:
-            return found
-        if asyncio.get_running_loop().time() > deadline:
-            raise TimeoutError("the condition never held")
-        await asyncio.sleep(0.05)
+from tests.scheduled_run_rig import REPORT, Brain, Rig, ScriptedModel, eventually
 
 
 @pytest.fixture
@@ -324,7 +70,7 @@ async def test_a_run_opens_its_own_session_titled_and_tagged_with_its_task(rig: 
     assert entry.name == run.title
     assert entry.scheduled_task_id == task.series_id
     assert entry.scheduled_fired_at == run.fired_at.isoformat()
-    assert (await rig.tasks.get(task.id)).status is TaskStatus.completed  # type: ignore[union-attr]
+    await rig.status_of(task, TaskStatus.completed)
 
 
 async def test_a_run_never_touches_or_blocks_the_open_chat(rig: Rig, brain: Brain) -> None:
@@ -382,8 +128,8 @@ async def test_the_pushes_carry_the_run_s_session(rig: Rig) -> None:
 
     run = await rig.run_of(task)
 
-    started = await _eventually(lambda: _async(rig.pushes(PushChannel.SCHEDULER_STARTED)))
-    completed = await _eventually(lambda: _async(rig.pushes(PushChannel.SCHEDULER_COMPLETED)))
+    started = await eventually(lambda: _async(rig.pushes(PushChannel.SCHEDULER_STARTED)))
+    completed = await eventually(lambda: _async(rig.pushes(PushChannel.SCHEDULER_COMPLETED)))
     assert started == [
         {
             "task_id": task.id,
@@ -434,7 +180,7 @@ async def test_an_approval_pauses_the_run_and_answering_it_finishes_the_run(rig:
     assert (rig.project / "deployed.txt").exists()
     assert done.detail == "Deployed."
     assert done.session_id == waiting.session_id
-    assert (await rig.tasks.get(task.id)).status is TaskStatus.completed  # type: ignore[union-attr]
+    await rig.status_of(task, TaskStatus.completed)
 
 
 async def test_a_run_nobody_answers_gives_up_and_says_why_in_its_session(rig: Rig) -> None:
@@ -454,8 +200,7 @@ async def test_a_run_nobody_answers_gives_up_and_says_why_in_its_session(rig: Ri
     ]
     assert [n.title for n in notices] == ["This run gave up"]
     assert "Nobody answered" in notices[0].spec_json
-    failed = await rig.tasks.get(task.id)
-    assert failed is not None and failed.status is TaskStatus.failed
+    failed = await rig.status_of(task, TaskStatus.failed)
     assert failed.error == gave_up.detail
 
 
@@ -476,7 +221,7 @@ async def test_a_task_keeps_its_last_runs_sessions_and_a_line_for_every_run(rig:
         runs = await rig.log.for_task(first.series_id)
         return runs if sum(r.session_deleted for r in runs) == 2 else None
 
-    runs = await _eventually(pruned)
+    runs = await eventually(pruned)
     assert len(runs) == 4, "a line for every run"
     assert [r.session_deleted for r in runs] == [False, False, True, True], "newest first"
     listed = {s.session_id for s in (await rig.backend.list_sessions()).sessions}
@@ -543,3 +288,60 @@ async def test_a_run_mode_set_after_the_fact_is_the_next_run_s(rig: Rig) -> None
     assert (await rig.tasks.get(nxt.id)).permission_mode is TaskRunMode.STRICT  # type: ignore[union-attr]
     runs = await rig.backend.controllers.loop.scheduler.runs_of(nxt.id)
     assert [r.run_id for r in runs] == [waiting.run_id], "listed under the series"
+
+
+# ── After a restart ──────────────────────────────────────────────
+
+
+async def test_a_run_waiting_when_igni_stopped_is_answered_after_it_starts_again(
+    tmp_path: Path, brain: Brain
+) -> None:
+    first = await Rig(tmp_path).start()
+    task = await first.schedule("deploy the site")
+    waiting = await first.run_of(task, RunOutcome.WAITING)
+    await first.stop()
+
+    again = await Rig(tmp_path).start()
+    try:
+        (requirement_id,) = await eventually(lambda: _async(_loaded_waiting(again, waiting)))
+        answer = msg.HITLResponse(
+            id="h-1", requirement_id=requirement_id, action="confirm", session_id=waiting.session_id
+        )
+        await asyncio.wait_for(again.send(answer), 20)
+        done = await again.run_of(task)
+        assert done.run_id == waiting.run_id and done.detail == "Deployed."
+        assert (again.project / "deployed.txt").exists()
+        await again.status_of(task, TaskStatus.completed)
+    finally:
+        await again.stop()
+
+
+def _loaded_waiting(rig: Rig, run: ScheduledRun) -> list[str]:
+    assert rig.orchestrator is not None
+    if rig.orchestrator.pool.find(run.session_id) is None:
+        return []
+    return rig.waiting(run.session_id)
+
+
+async def test_a_run_working_when_igni_stopped_is_recorded_failed(
+    tmp_path: Path, brain: Brain
+) -> None:
+    rig = Rig(tmp_path)
+    task = await rig.schedule("Check the nightly build")
+    await rig.tasks.update_status(task.id, TaskStatus.running)
+    left = ScheduledRun.fire(
+        task_id=task.series_id,
+        occurrence_id=task.id,
+        session_id="gone1234",
+        title="Check the nightly build",
+        mode=task.permission_mode,
+    )
+    await rig.log.save(left)
+    await rig.start()
+    try:
+        dead = await rig.run_of(task, RunOutcome.FAILED)
+        assert dead.detail == "igni stopped before the run finished."
+        failed = await rig.status_of(task, TaskStatus.failed)
+        assert failed.error == dead.detail
+    finally:
+        await rig.stop()

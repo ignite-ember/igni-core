@@ -13,7 +13,7 @@ store that queries the table stays free of the conversion.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import DateTime, Index, String, Text
@@ -70,7 +70,7 @@ class ScheduledTaskModel(ScopedColumns, Base):
             series_id=task.series_id,
             permission_mode=task.permission_mode.value,
             time_zone=task.time_zone,
-            due_at=task.due_at.replace(tzinfo=None),
+            due_at=task.due.astimezone(UTC).replace(tzinfo=None),
         )
 
     def to_task(self) -> ScheduledTask | None:
@@ -94,6 +94,7 @@ class ScheduledTaskModel(ScopedColumns, Base):
                 series_id=self.series_id or "",
                 permission_mode=self._readable_mode(),
                 time_zone=self.time_zone or "",
+                due_at=self.due_at.replace(tzinfo=UTC) if self.due_at else None,
             )
         except ValueError as exc:
             logger.warning("Skipping unreadable scheduler row %s: %s", self.id, exc)

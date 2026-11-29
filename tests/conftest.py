@@ -9,7 +9,6 @@ import pytest
 from dotenv import load_dotenv
 
 from igni_core.core.activity import ActivityRegistry
-from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.approvals.events import approval_events
 from igni_core.core.auth.server_reachability import reset_reachability
 from igni_core.core.config.model_entry import ModelRegistryEntry
@@ -20,6 +19,7 @@ from igni_core.core.db.urls import DatabaseUrl, Dialect
 from igni_core.core.hooks.extension_gate import extension_hook_gate
 from igni_core.core.layer import Layers, layers
 from igni_core.core.paths import CONFIG_DIR
+from igni_core.core.scheduler.person_zone import PersonTimeZone
 from tests.egress_guard import EgressGuard, InternalNetwork
 from tests.logging_state import LoggingState
 from tests.root_guard import RootGuard

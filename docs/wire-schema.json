@@ -496,6 +496,7 @@
     "scheduled_task": [
       "created_at",
       "description",
+      "due_at",
       "error",
       "id",
       "permission_mode",

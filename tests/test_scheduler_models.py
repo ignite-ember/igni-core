@@ -101,6 +101,7 @@ class TestScheduledTask:
             "series_id",
             "permission_mode",
             "time_zone",
+            "due_at",
         }
         for name, prop in schema["properties"].items():
             assert prop.get("description"), f"{name} has no description"

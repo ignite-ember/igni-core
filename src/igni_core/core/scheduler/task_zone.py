@@ -57,11 +57,11 @@ class TaskTimeZone(BaseModel):
 
         A wall time a spring-forward skips is read with the offset before
         the change (02:30 becomes 03:30 summer time); one a fall-back
-        repeats is its first occurrence.
+        repeats is its first occurrence, unless its ``fold`` says the second.
         """
         if wall.tzinfo is not None:
             return wall.astimezone(UTC)
-        return wall.replace(tzinfo=self.zone, fold=0).astimezone(UTC)
+        return wall.replace(tzinfo=self.zone).astimezone(UTC)
 
     def to_wall(self, instant: datetime) -> datetime:
         """The naive wall-clock time in this zone at ``instant`` (naive means UTC)."""

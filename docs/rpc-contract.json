@@ -6870,11 +6870,18 @@
           "type": "string"
         },
         "due_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
           "description": "When the task is due, as a UTC instant: `scheduled_at` read in `time_zone`.",
-          "format": "date-time",
-          "readOnly": true,
-          "title": "Due At",
-          "type": "string"
+          "title": "Due At"
         },
         "error": {
           "default": "",
@@ -6931,8 +6938,7 @@
       "required": [
         "id",
         "description",
-        "scheduled_at",
-        "due_at"
+        "scheduled_at"
       ],
       "title": "ScheduledTask",
       "type": "object"
