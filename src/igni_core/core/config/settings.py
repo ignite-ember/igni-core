@@ -23,6 +23,7 @@ from igni_core.core.config.schemas import (
     GuardrailsConfig,
     HooksConfig,
     LearningConfig,
+    LimitsConfig,
     MemoryConfig,
     ModelsConfig,
     NetworkConfig,
@@ -81,6 +82,8 @@ class Settings(BaseModel):
     hooks: HooksConfig = Field(default_factory=HooksConfig)
     context: ContextConfig = Field(default_factory=ContextConfig)
     orchestration: OrchestrationConfig = Field(default_factory=OrchestrationConfig)
+    #: What one turn may spend: its tool calls, its wall clock, its tokens.
+    limits: LimitsConfig = Field(default_factory=LimitsConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     learning: LearningConfig = Field(default_factory=LearningConfig)
     reasoning: ReasoningConfig = Field(default_factory=ReasoningConfig)
@@ -109,6 +112,12 @@ class Settings(BaseModel):
         ``PermissionsConfig._confirmation_ask_rules``.
         """
         self.permissions.confirm_commands = list(self.safety.require_confirmation)
+        return self
+
+    @model_validator(mode="after")
+    def _wall_clock_falls_back_to_the_model_timeout(self) -> Settings:
+        """Hand ``models.max_run_timeout`` to the limits block as its fallback wall clock."""
+        self.limits.set_fallback_seconds(self.models.max_run_timeout)
         return self
 
     @model_validator(mode="after")

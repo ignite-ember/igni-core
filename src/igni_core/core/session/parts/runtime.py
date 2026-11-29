@@ -115,6 +115,7 @@ class RuntimeBuilder:
                 # Replaced with the tool-hook factory on every plugin reload.
                 permission_evaluator_ref=lambda: session.permission_evaluator,
                 tool_audit=session.tool_audit,
+                limits=session.settings.limits,
             )
         )
 
