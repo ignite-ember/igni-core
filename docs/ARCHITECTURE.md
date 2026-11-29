@@ -399,7 +399,27 @@ for due tasks. Configuration:
 - `task_timeout`: max duration per task (default 300s)
 - `max_concurrent`: bounded concurrency via `asyncio.Semaphore` (default 1, sequential)
 
-Completions reach the client as `SchedulerEvent` messages.
+- `approval_wait_hours`: how long a run paused on an approval waits for the person (default 24)
+- `keep_runs`: how many of a task's latest run sessions are kept (default 30)
+
+Each run of a task opens a session of the pool of its own
+(`backend/scheduled_run_session.py`, started by `backend/pool_scheduled_runs.py`),
+titled `<task> · <day> <month> <time>` and tagged with the task's `series_id`
+and the fire time (`session_data.scheduled_run`, `scheduled_task_id` in the
+session list). The task's prompt, wrapped by `wrap_scheduled_prompt`, is that
+session's turn: streamed to every window like any turn and kept with the
+session; the person's open chat is never touched. A turn that pauses on an
+approval waits there; answering it finishes the run, and one nobody answers
+gives up after `approval_wait_hours` with a notice in the session. The run's
+session starts in the task's run mode (`permission_mode`: `default` Ask,
+`bypassPermissions` Auto, `dontAsk` Strict), held at fire time to the
+organisation's `ModePolicy`; only igni's window sets a task's mode
+(`set_scheduled_task_mode`). Every run is a line in `scheduler_runs`
+(`get_scheduled_task_runs`): fire time, outcome, duration, tokens, the mode it
+ran in. A task's time is a wall-clock time in its own IANA `time_zone` (the
+person's, from `set_time_zone`, else the machine's); `due_at` is the UTC
+instant the poller compares. The `scheduler_started` and `scheduler_completed`
+pushes carry the run's `session_id` and `run_id`.
 
 ## Process Split Architecture
 

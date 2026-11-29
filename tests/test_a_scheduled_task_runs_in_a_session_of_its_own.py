@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 
+from igni_core.core.activity import ActivityRegistry
 from igni_core.core.config.models import ModelRegistry
 from igni_core.core.config.permission_eval.mode_policy import ModePolicy
 from igni_core.core.scheduler.models import TaskStatus
@@ -189,7 +190,10 @@ async def test_a_run_nobody_answers_gives_up_and_says_why_in_its_session(rig: Ri
 
     gave_up = await rig.run_of(task, RunOutcome.GAVE_UP)
 
-    assert "Nobody answered" in gave_up.detail and "gave up" in gave_up.detail
+    assert gave_up.detail == (
+        "Nobody answered this run's approval within 1 minute, so it gave up. "
+        "The call it was waiting on was not run."
+    )
     assert not (rig.project / "deployed.txt").exists()
     assert rig.waiting(gave_up.session_id) == [], "its approval went with it"
     backend = rig.runtime(gave_up.session_id).backend
@@ -202,6 +206,21 @@ async def test_a_run_nobody_answers_gives_up_and_says_why_in_its_session(rig: Ri
     assert "Nobody answered" in notices[0].spec_json
     failed = await rig.status_of(task, TaskStatus.failed)
     assert failed.error == gave_up.detail
+
+
+async def test_a_suspended_vm_is_woken_when_a_waiting_run_is_due_to_give_up(rig: Rig) -> None:
+    task = await rig.schedule("deploy the site")
+
+    waiting = await rig.run_of(task, RunOutcome.WAITING)
+
+    assert ActivityRegistry.shared().wake_at() == waiting.give_up_at
+    (requirement_id,) = rig.waiting(waiting.session_id)
+    answer = msg.HITLResponse(
+        id="h-1", requirement_id=requirement_id, action="confirm", session_id=waiting.session_id
+    )
+    await asyncio.wait_for(rig.send(answer), 20)
+    await rig.run_of(task)
+    assert ActivityRegistry.shared().wake_at() is None, "nothing left to wake for"
 
 
 # ── Retention ────────────────────────────────────────────────────
@@ -300,10 +319,12 @@ async def test_a_run_waiting_when_igni_stopped_is_answered_after_it_starts_again
     task = await first.schedule("deploy the site")
     waiting = await first.run_of(task, RunOutcome.WAITING)
     await first.stop()
+    ActivityRegistry.reset_shared()  # a new process knows of no wake
 
     again = await Rig(tmp_path).start()
     try:
         (requirement_id,) = await eventually(lambda: _async(_loaded_waiting(again, waiting)))
+        assert ActivityRegistry.shared().wake_at() == waiting.give_up_at, "the give-up still wakes"
         answer = msg.HITLResponse(
             id="h-1", requirement_id=requirement_id, action="confirm", session_id=waiting.session_id
         )

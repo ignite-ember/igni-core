@@ -140,6 +140,8 @@ class ScheduledRunSession(ScheduledRunHandle):
             await asyncio.sleep(min(self._look_every, 0.05))
 
     async def settled(self) -> ScheduledRun:
+        # A run picked up after a restart: its wake was the old process's.
+        self._publish_give_up()
         while not self._run.outcome.is_final:
             state = await self._state()
             turn_over = self._turn is None or self._turn.done()
@@ -179,14 +181,21 @@ class ScheduledRunSession(ScheduledRunHandle):
         await self._record(
             self._run.model_copy(update={"outcome": RunOutcome.WAITING, "give_up_at": give_up_at})
         )
-        ActivityRegistry.shared().wake(self._holder, give_up_at, "a scheduled run's approval wait")
+        self._publish_give_up()
         return self._run
+
+    def _publish_give_up(self) -> None:
+        """Wake a suspended VM when a run waiting on the person is due to give up."""
+        if self._run.outcome is RunOutcome.WAITING and self._run.give_up_at is not None:
+            ActivityRegistry.shared().wake(
+                self._holder, self._run.give_up_at, "a scheduled run's approval wait"
+            )
 
     async def _give_up(self) -> None:
         hours = self._wait.total_seconds() / 3600
         reason = (
             f"Nobody answered this run's approval within {_duration(hours)}, so it gave up. "
-            "Nothing it asked to do was run."
+            "The call it was waiting on was not run."
         )
         runtime = await self._runtime()
         runtime.backend.cancel_run()
