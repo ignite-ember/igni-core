@@ -8,6 +8,7 @@ regardless of which grouped file a schema physically lives in.
 from __future__ import annotations
 
 from igni_core.core.config.schemas.display import DisplayConfig
+from igni_core.core.config.schemas.limits import LimitsConfig
 from igni_core.core.config.schemas.llm_behavior import (
     EvalsConfig,
     GuardrailsConfig,
@@ -47,6 +48,7 @@ __all__ = [
     "GuardrailsConfig",
     "HooksConfig",
     "LearningConfig",
+    "LimitsConfig",
     "MemoryConfig",
     "ModelsConfig",
     "NetworkConfig",

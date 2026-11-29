@@ -465,6 +465,21 @@ orchestration:
   sub_team_timeout: 1800           # Seconds before sub-team times out
   max_task_iterations: 10          # Max iterations for tasks-mode teams
 
+# What one turn may spend
+#
+# A turn that reaches one of these ends: the model is told, and may
+# answer once more in that same turn. The main agent's tool calls and
+# every sub-agent's count against the same budget.
+#
+# max_turn_seconds, when unset, is models.max_run_timeout (300 by
+# default), so a config written before this block still bounds its
+# turns; when set, it wins over that timeout.
+limits:
+  max_tool_calls: 40               # Tool calls one turn may make
+  max_turn_seconds: 300            # Wall clock for one turn (seconds); unset = models.max_run_timeout
+  max_turn_tokens: 0               # Token ceiling for one turn; 0 means none
+  detect_loops: true               # End a turn that repeats the same call
+
 # Task scheduling (background jobs)
 scheduler:
   poll_interval: 30                # Seconds between checking for due tasks

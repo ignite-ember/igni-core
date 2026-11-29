@@ -55,6 +55,8 @@ from igni_core.backend.stream_event_dispatcher import StreamEventDispatcher
 from igni_core.core.activity import BusyKind, background
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.limits.current_turn import turn
+from igni_core.core.limits.turn_budget import TurnBudget
 from igni_core.core.run_context import run_session
 from igni_core.core.session.pending_messages import InterruptedReason
 from igni_core.core.session.persistence.run_history import RunHistory
@@ -940,21 +942,31 @@ class RunController:
         self._transition_to(RunPhase.streaming)
         reply: list[str] = []
         paused = False
+        # The turn's budget: the calls it may make, the wall clock it may
+        # take and the tokens it may cost. The main agent and every
+        # sub-agent it spawns share it.
+        budget = TurnBudget(self._session.settings.limits)
         try:
             stream_failure: str | None = None
-            async for proto in self._stream_factory(
-                team.arun(message, stream=True, **media_kwargs)
-            ):
-                if isinstance(proto, msg.RunStarted) and proto.run_id:
-                    # Before the yield: a cancel that lands on this frame
-                    # must still know which run it stopped.
-                    self._run_id = proto.run_id
-                yield proto
-                await self._dispatcher.handle(proto, team)
-                stream_failure = self._failure_text(proto) or stream_failure
-                if isinstance(proto, msg.ContentDelta):
-                    reply.append(proto.text)
-                paused = self._paused_after(proto, paused)
+            with turn(budget):
+                async with asyncio.timeout(budget.run_timeout):
+                    async for proto in self._stream_factory(
+                        team.arun(message, stream=True, **media_kwargs)
+                    ):
+                        if isinstance(proto, msg.RunStarted) and proto.run_id:
+                            # Before the yield: a cancel that lands on this frame
+                            # must still know which run it stopped.
+                            self._run_id = proto.run_id
+                        yield proto
+                        await self._dispatcher.handle(proto, team)
+                        stream_failure = self._failure_text(proto) or stream_failure
+                        if isinstance(proto, msg.ContentDelta):
+                            reply.append(proto.text)
+                        if isinstance(proto, msg.ModelCompleted):
+                            # What the model call cost the turn; the ceiling
+                            # is measured against it.
+                            budget.add_tokens(proto.input_tokens + proto.output_tokens)
+                        paused = self._paused_after(proto, paused)
             # Only once the stream is over: a sub-agent's pause shows up
             # mid-stream while this run goes on, waiting for its answer.
             self._stream_ended_paused = paused
@@ -984,6 +996,17 @@ class RunController:
                 await self._pending_journal.mark_completed(pending_id)
                 self._pending_id_for_cancel = None
             self._transition_to(RunPhase.finalizing)
+        except TimeoutError:
+            # The turn ran out of its wall clock: the run is cut here and
+            # the person told why the turn ended. Not an error — the turn
+            # reached one of its limits, as a turn that made too many tool
+            # calls does.
+            budget.expire()
+            self._pending_id_for_cancel = None
+            await self._pending_journal.mark_completed(pending_id)
+            self._transition_to(RunPhase.done)
+            yield msg.Info(text=budget.person_text())
+            return
         except Exception as exc:
             # Error mid-run: stamp the pending row as an explicit
             # interrupted run so the FE can recover (show a banner
@@ -1019,6 +1042,10 @@ class RunController:
         if not paused:
             async for proto in self._stop_or_retry(team, "".join(reply)):
                 yield proto
+        if budget.stopped:
+            # The turn reached one of its limits: the person is told why it
+            # ended, rather than it looking like an ordinary answer.
+            yield msg.Info(text=budget.person_text())
         self._transition_to(RunPhase.done)
 
     @staticmethod

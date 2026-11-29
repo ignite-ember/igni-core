@@ -38,6 +38,7 @@ from igni_core.backend.schemas_run import (
     RunPhase,
 )
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.config.schemas.limits import LimitsConfig
 from igni_core.core.session.event_log import SessionEventLog
 from igni_core.core.tools.todo import TodoStore
 from igni_core.core.utils.media_schemas import MediaAttachments, ResolvedText
@@ -136,6 +137,7 @@ def _controller(stream_messages: list[msg.Message] | None) -> RunController:
     controller._prompt_builder = _PromptBuilderStub()
     controller._session = SimpleNamespace(
         main_team=SimpleNamespace(arun=lambda *a, **k: None, run_id=None),
+        settings=SimpleNamespace(limits=LimitsConfig()),
         guardrail_runner=SimpleNamespace(warning_prefix=_no_prefix),
         todo_store=TodoStore(),
         event_log_store=SessionEventLog(),

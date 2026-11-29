@@ -52,6 +52,8 @@ from igni_core.core.hooks.rules_suffixer import RulesSuffixer
 from igni_core.core.hooks.text_only_media_guard import TextOnlyMediaGuard
 from igni_core.core.hooks.tool_audit_hook import UNANSWERED, unanswered
 from igni_core.core.hooks.tool_call_invoker import ToolCallInvoker
+from igni_core.core.limits.current_turn import current
+from igni_core.core.limits.tool_gate import ToolLimitGate
 from igni_core.core.observability.runtime import OtelRuntime
 from igni_core.core.paths import MAIN_AGENT_NAME
 from igni_core.core.utils.rules_index import RulesIndex
@@ -112,6 +114,7 @@ class ToolEventHook:
             project_dir=project_dir,
             firer=firer,
         )
+        self._gate = ToolLimitGate()
 
     async def __call__(
         self,
@@ -128,6 +131,10 @@ class ToolEventHook:
         every collaborator downstream is on the typed side of
         the seam.
         """
+        limit = self._gate.check(current(), name, args or {})
+        if limit is not None:
+            self._refused_by_limit(name, args or {})
+            return limit
         ctx = ToolCallContext(
             name=name,
             func=func,
@@ -188,6 +195,19 @@ class ToolEventHook:
             return str(self._evaluator.mode.value)
         except Exception:  # noqa: BLE001 — the audit must never break a call
             return None
+
+    def _refused_by_limit(self, name: str, args: dict[str, Any]) -> None:
+        """Record a call the turn's budget refused."""
+        if self.audit is None:
+            return
+        self.audit.refused(
+            agent=MAIN_AGENT_NAME,
+            tool=name,
+            args=args,
+            decided_by=DecidedBy.LIMIT,
+            mode=self._mode(),
+            reason="the turn reached one of its limits",
+        )
 
     def _refused(self, ctx: ToolCallContext, by: DecidedBy, reason: str = "") -> None:
         if self.audit is None:

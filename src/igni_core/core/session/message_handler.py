@@ -27,19 +27,23 @@ exceptions raised on the way out and caught again on the way in.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
 from igni_core.core.config.permission_eval import PermissionEvaluator
+from igni_core.core.config.schemas.limits import LimitsConfig
 from igni_core.core.guardrails.runner import GuardrailRunner
 from igni_core.core.hooks.events import HookEvent
 from igni_core.core.hooks.executor import HookExecutor
 from igni_core.core.hooks.extension_gate import extension_hook_gate
 from igni_core.core.hooks.extension_values import StopValue, UserPromptSubmitValue
 from igni_core.core.hooks.permission_notices import PermissionNotices
+from igni_core.core.limits.current_turn import turn
+from igni_core.core.limits.turn_budget import TurnBudget
 from igni_core.core.paths import MAIN_AGENT_NAME
 from igni_core.core.session.compaction.context_budget import ContextBudget
 from igni_core.core.session.message_outcome import (
@@ -112,6 +116,8 @@ class MessageHandlerDeps:
     #: Where a paused call the policy refuses is recorded; it never runs,
     #: so no tool hook sees it.
     tool_audit: ToolAudit | None = None
+    #: What one turn may spend: its tool calls, its wall clock, its tokens.
+    limits: LimitsConfig = field(default_factory=LimitsConfig)
 
 
 class SessionMessageHandler:
@@ -187,7 +193,32 @@ class SessionMessageHandler:
         """Run the turn and say what came of it."""
         team = self._team
         media_kwargs = media.to_kwargs() if media is not None else {}
-        response = await team.arun(message, stream=False, **media_kwargs)
+        # The turn's budget: the calls it may make, the wall clock it may
+        # take and the tokens it may cost. The main agent and every
+        # sub-agent it spawns share it.
+        budget = TurnBudget(self._deps.limits)
+        try:
+            with turn(budget):
+                response = await asyncio.wait_for(
+                    team.arun(message, stream=False, **media_kwargs),
+                    timeout=budget.run_timeout,
+                )
+        except TimeoutError:
+            # The turn ran out of its wall clock: it ends here, and the
+            # person is told why.
+            budget.expire()
+            return TurnResult.failed(TurnFailure.from_exception(TimeoutError(budget.person_text())))
+        if budget.stopped:
+            self._deps.display.print_info(budget.person_text())
+        else:
+            # What the turn's model calls cost it; the ceiling is measured
+            # against it, and a turn that passed it is reported.
+            metrics = getattr(response, "metrics", None)
+            if metrics is not None:
+                budget.add_tokens((metrics.input_tokens or 0) + (metrics.output_tokens or 0))
+            if budget.over_token_ceiling:
+                budget.expire_tokens()
+                self._deps.display.print_info(budget.person_text())
         response = await self._pause_policy.settle(team, response)
 
         outcome = TurnOutcome.from_run(response)
