@@ -34,8 +34,14 @@ def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[LifecycleRig]:
     rig = LifecycleRig(tmp_path_factory.mktemp("incident"), extra_config=RIG_CONFIG)
     script = rig.script
     script.add(FIRST, ModelTurn(text="The CV claims check out against the repository."))
+    # Each call is its own: the turn's loop detector ends a turn that
+    # calls the same tool with the same arguments again, and this turn
+    # is about the pause that follows it, not about repeated calls.
     long_turn = [
-        ModelTurn(text=f"Searching, step {i}.", tool_calls=[_shell("sleep 0"), _shell("sleep 0")])
+        ModelTurn(
+            text=f"Searching, step {i}.",
+            tool_calls=[_shell(f"sleep 0.{i}"), _shell(f"sleep 0.{i}1")],
+        )
         for i in range(5)
     ]
     script.add(

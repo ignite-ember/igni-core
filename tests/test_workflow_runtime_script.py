@@ -407,7 +407,49 @@ async def test_an_agent_call_emits_its_events_and_resolves_with_the_response(
         "timeout_seconds": 600,
     }
     assert completed["status"] == "completed"
+    assert completed["result"] == "echo:say hi"
+    assert completed["result_length"] == len("echo:say hi")
+    assert completed["result_truncated"] is False
     assert node.events[-1]["payload"]["result"] == "echo:say hi"
+
+
+async def test_the_result_is_cut_at_240_characters_and_says_how_long_it_was(
+    tmp_path: Path,
+) -> None:
+    replies: list[Any] = ["é" * 300, "é" * 240, {"verdict": "ok", "n": [1]}, None]
+
+    async def reply(event: Event, node: _Node) -> None:
+        if event["type"] == "agent_request":
+            await node.send(
+                {
+                    "type": "agent_response",
+                    "id": event["payload"]["id"],
+                    "ok": True,
+                    "result": replies.pop(0),
+                }
+            )
+
+    node, code, _ = await run(
+        tmp_path,
+        "await agent('a')\nawait agent('b')\nawait agent('c')\nreturn await agent('d')\n",
+        on_event=reply,
+    )
+
+    assert code == 0
+    cut, whole, structured, empty = (e["payload"] for e in node.of("agent_completed"))
+    assert (cut["result"], cut["result_length"], cut["result_truncated"]) == (
+        "é" * 240,
+        300,
+        True,
+    )
+    assert (whole["result"], whole["result_length"], whole["result_truncated"]) == (
+        "é" * 240,
+        240,
+        False,
+    )
+    text = '{"verdict":"ok","n":[1]}'
+    assert (structured["result"], structured["result_length"]) == (text, len(text))
+    assert (empty["result"], empty["result_length"], empty["result_truncated"]) == ("", 0, False)
 
 
 async def test_an_agent_call_without_options_is_labelled_agent_with_no_schema(
@@ -461,6 +503,7 @@ async def test_a_failed_agent_response_rejects_the_call_with_its_error(tmp_path:
     completed = node.of("agent_completed")[0]["payload"]
     assert completed["status"] == "failed"
     assert completed["error"] == "no"
+    assert not {"result", "result_length", "result_truncated"} & completed.keys()
     assert node.events[-1]["payload"]["result"] == "caught no"
 
 
@@ -523,6 +566,7 @@ async def test_an_agent_call_that_times_out_emits_timeout_and_rejects(tmp_path: 
     assert completed["status"] == "timeout"
     assert completed["label"] == "slowpoke"
     assert completed["error"] == "agent timed out after 0.2s"
+    assert "result" not in completed
     assert node.of("agent_request")[0]["payload"]["timeout_seconds"] == 0.2
     assert node.events[-1]["payload"]["result"] == "agent 'slowpoke' timed out after 0.2s"
 

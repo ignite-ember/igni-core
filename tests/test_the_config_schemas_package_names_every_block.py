@@ -20,6 +20,7 @@ EXPECTED = {
     "GuardrailsConfig",
     "HooksConfig",
     "LearningConfig",
+    "LimitsConfig",
     "MemoryConfig",
     "ModelsConfig",
     "NetworkConfig",
