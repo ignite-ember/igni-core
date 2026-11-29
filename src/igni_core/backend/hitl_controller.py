@@ -15,6 +15,8 @@ was continuing when it died. Its collaborators each own one part:
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
@@ -315,16 +317,32 @@ class HitlController:
             pause_handler=self._pause_handler,
             tracer=self._tracer,
         )
-        async for proto in mux.stream(team_stream):
-            if isinstance(proto, msg.ModelCompleted):
-                # A call that finished is counted before the window hears
-                # of it: a run that is killed before it ends never reports
-                # its own usage, and the tokens the call spent are then
-                # lost.
-                await self._session.record_usage(
-                    proto.run_id, proto.input_tokens, proto.output_tokens
-                )
-            yield proto
+        pending: list[asyncio.Task[None]] = []
+        try:
+            async for proto in mux.stream(team_stream):
+                if isinstance(proto, msg.ModelCompleted):
+                    # A call that finished is counted as it finishes: a run
+                    # that is killed before it ends never reports its own
+                    # usage, and the tokens the call spent are then lost.
+                    # The count is written beside the stream and not in it:
+                    # a write in the stream would hold the frame back, and
+                    # the window would hear of the call later than the
+                    # model finished it.
+                    pending.append(
+                        asyncio.create_task(
+                            self._session.record_usage(
+                                proto.run_id, proto.input_tokens, proto.output_tokens
+                            )
+                        )
+                    )
+                yield proto
+        finally:
+            for task in pending:
+                # Shielded: a cancelled run takes the stream down with
+                # it, and the write of what its last call used has to
+                # land all the same — the tokens were spent.
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(task)
 
     def sweep_run(self, run_id: str) -> None:
         """Drop pending + auto-resolved entries for a finished run."""

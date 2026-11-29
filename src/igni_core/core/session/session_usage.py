@@ -18,6 +18,15 @@ LEDGER_KEY = "session_usage"
 BASE_KEY = "_base"
 """The ledger entry holding what a session used before the ledger began."""
 
+REPORTED = "reported"
+"""The part of a run's entry holding what the run itself reported."""
+
+OBSERVED = "observed"
+"""The part of a run's entry holding what the run's finished calls used."""
+
+COUNTS = ("input_tokens", "output_tokens", "total_tokens")
+"""The token counts a ledger part keeps."""
+
 
 class SessionUsage:
     """What a session's runs used, one entry per run.
@@ -29,9 +38,13 @@ class SessionUsage:
     run's usage is kept under its own id, and the session's totals are
     their sum.
 
-    A run's usage is what its model calls used. A run that was
-    cancelled keeps the calls it finished — the tokens were spent —
-    and a call that never finished used nothing, so it is not counted.
+    A run's entry holds two parts. ``reported`` is what the run said
+    about itself when it ended; ``observed`` is what its finished calls
+    were seen to use, counted as they finished. A run that was killed
+    before it ended never reports, and the tokens its calls spent would
+    then be lost — the observed part keeps them. The two parts are kept
+    apart, so the second one is never mistaken for the first, and a
+    run's usage is the larger of the two.
     """
 
     _installed: ClassVar[bool] = False
@@ -52,17 +65,35 @@ class SessionUsage:
 
     @classmethod
     def record(cls, session_data: dict[str, Any], run_id: str, metrics: RunMetrics | None) -> None:
-        """Keep what ``run_id`` used; a run stored again keeps the larger count."""
+        """Keep what ``run_id`` reported about itself; a run stored again keeps the larger count."""
         if not run_id or metrics is None:
             return
         ledger = cls.ledger(session_data)
-        cls.keep(ledger, run_id, metrics.to_dict())
+        cls.keep(ledger, run_id, REPORTED, metrics.to_dict())
         cls.apply(session_data)
 
     @classmethod
-    def keep(cls, ledger: dict[str, Any], run_id: str, entry: dict[str, Any]) -> None:
-        """Keep ``entry`` under ``run_id`` in ``ledger``; the larger count of two wins."""
-        ledger[run_id] = _larger(ledger.get(run_id) or {}, entry)
+    def observe(
+        cls, ledger: dict[str, Any], run_id: str, input_tokens: int, output_tokens: int
+    ) -> dict[str, int]:
+        """Add what a call used to ``run_id``'s observed part; what the run's calls used."""
+        if not run_id:
+            return _counts(None)
+        entry = ledger.get(run_id)
+        observed = _counts(entry.get(OBSERVED)) if isinstance(entry, dict) else _counts(None)
+        counts = _add(observed, input_tokens, output_tokens)
+        cls.keep(ledger, run_id, OBSERVED, counts)
+        return counts
+
+    @classmethod
+    def keep(cls, ledger: dict[str, Any], run_id: str, part: str, counts: dict[str, Any]) -> None:
+        """Keep ``counts`` in ``run_id``'s ``part``; the larger count of two wins."""
+        entry = ledger.get(run_id)
+        if not isinstance(entry, dict):
+            entry = {}
+            ledger[run_id] = entry
+        held = entry.get(part)
+        entry[part] = _larger(held if isinstance(held, dict) else {}, counts)
 
     @classmethod
     def merge(cls, session_data: dict[str, Any], stored_data: dict[str, Any] | None) -> None:
@@ -70,22 +101,28 @@ class SessionUsage:
         stored = stored_data or {}
         stored_ledger = stored.get(LEDGER_KEY) or {}
         own_ledger = session_data.get(LEDGER_KEY)
-        if own_ledger is not None:
-            for run_id, entry in stored_ledger.items():
-                cls.keep(own_ledger, run_id, entry)
+        if own_ledger is None:
+            if not stored_ledger:
+                # Neither row holds a ledger: what they hold is what the session used before one began.
+                base = _larger(
+                    session_data.get("session_metrics") or {}, stored.get("session_metrics") or {}
+                )
+                if base:
+                    session_data[LEDGER_KEY] = {BASE_KEY: {REPORTED: base, OBSERVED: {}}}
+                cls.apply(session_data)
+                return
+            session_data[LEDGER_KEY] = {
+                run_id: _entry(entry) for run_id, entry in stored_ledger.items()
+            }
             cls.apply(session_data)
             return
-        if stored_ledger:
-            session_data[LEDGER_KEY] = dict(stored_ledger)
-            cls.apply(session_data)
-            return
-        # Neither row holds a ledger: what they hold is what the session used before one began.
-        base = _larger(
-            session_data.get("session_metrics") or {}, stored.get("session_metrics") or {}
-        )
-        if not base:
-            return
-        session_data[LEDGER_KEY] = {BASE_KEY: base}
+        for run_id, entry in stored_ledger.items():
+            if not isinstance(entry, dict):
+                continue
+            for part in (REPORTED, OBSERVED):
+                counts = entry.get(part)
+                if isinstance(counts, dict) and counts:
+                    cls.keep(own_ledger, run_id, part, counts)
         cls.apply(session_data)
 
     @classmethod
@@ -96,10 +133,17 @@ class SessionUsage:
             return
         metrics = SessionMetrics()
         for entry in ledger.values():
-            if isinstance(entry, dict):
-                metrics.accumulate_from_run(RunMetrics.from_dict(entry))
+            if not isinstance(entry, dict):
+                continue
+            reported = entry.get(REPORTED) or {}
+            observed = entry.get(OBSERVED) or {}
+            if reported:
+                metrics.accumulate_from_run(RunMetrics.from_dict(reported))
+            excess = _excess(_counts(observed), _counts(reported))
+            if excess["input_tokens"] or excess["output_tokens"]:
+                metrics.accumulate_from_run(RunMetrics.from_dict(excess))
         totals = metrics.to_dict()
-        for field in ("input_tokens", "output_tokens", "total_tokens"):
+        for field in COUNTS:
             totals.setdefault(field, getattr(metrics, field))
         session_data["session_metrics"] = totals
 
@@ -111,41 +155,9 @@ class SessionUsage:
             ledger = {}
             base = session_data.get("session_metrics")
             if isinstance(base, dict) and base:
-                ledger[BASE_KEY] = dict(base)
+                ledger[BASE_KEY] = {REPORTED: dict(base), OBSERVED: {}}
             session_data[LEDGER_KEY] = ledger
         return ledger
-
-
-class RunUsage:
-    """What a session's model calls used, counted per run as they finish.
-
-    A run that is killed before it ends never reports its usage, and
-    the tokens its calls spent are then lost. The calls are counted as
-    they finish instead: each call adds what it used to its run, and
-    the run's entry in the ledger grows with it.
-    """
-
-    def __init__(self) -> None:
-        self._used: dict[str, dict[str, int]] = {}
-
-    def observe(
-        self,
-        run_id: str,
-        input_tokens: int,
-        output_tokens: int,
-        seed: dict[str, Any] | None = None,
-    ) -> dict[str, int]:
-        """What ``run_id`` has used so far, as the ledger should hold it."""
-        current = self._used.get(run_id)
-        if current is None:
-            current = _counts(seed)
-        counts = {
-            "input_tokens": current.get("input_tokens", 0) + input_tokens,
-            "output_tokens": current.get("output_tokens", 0) + output_tokens,
-        }
-        counts["total_tokens"] = counts["input_tokens"] + counts["output_tokens"]
-        self._used[run_id] = counts
-        return dict(counts)
 
 
 class SessionLocks:
@@ -165,12 +177,42 @@ class SessionLocks:
         return held[1]
 
 
+def _entry(entry: dict[str, Any]) -> dict[str, Any]:
+    """A ledger entry in the shape the ledger keeps."""
+    return {
+        REPORTED: dict(entry.get(REPORTED) or {}),
+        OBSERVED: dict(entry.get(OBSERVED) or {}),
+    }
+
+
 def _counts(entry: dict[str, Any] | None) -> dict[str, int]:
-    """The token counts of a ledger entry."""
+    """The token counts of a ledger part."""
     entry = entry or {}
     counts = {
         "input_tokens": int(entry.get("input_tokens") or 0),
         "output_tokens": int(entry.get("output_tokens") or 0),
+    }
+    counts["total_tokens"] = counts["input_tokens"] + counts["output_tokens"]
+    return counts
+
+
+def _add(current: dict[str, int], input_tokens: int, output_tokens: int) -> dict[str, int]:
+    """What a call used, added to what the run's calls used before it."""
+    counts = {
+        "input_tokens": current.get("input_tokens", 0) + input_tokens,
+        "output_tokens": current.get("output_tokens", 0) + output_tokens,
+    }
+    counts["total_tokens"] = counts["input_tokens"] + counts["output_tokens"]
+    return counts
+
+
+def _excess(observed: dict[str, int], reported: dict[str, int]) -> dict[str, int]:
+    """What the calls used that the run did not report."""
+    counts = {
+        "input_tokens": max(0, observed.get("input_tokens", 0) - reported.get("input_tokens", 0)),
+        "output_tokens": max(
+            0, observed.get("output_tokens", 0) - reported.get("output_tokens", 0)
+        ),
     }
     counts["total_tokens"] = counts["input_tokens"] + counts["output_tokens"]
     return counts
@@ -296,4 +338,11 @@ def _session_type(session: Any) -> SessionType | None:
     return None
 
 
-__all__ = ["BASE_KEY", "LEDGER_KEY", "RunUsage", "SessionLocks", "SessionUsage"]
+__all__ = [
+    "BASE_KEY",
+    "LEDGER_KEY",
+    "OBSERVED",
+    "REPORTED",
+    "SessionLocks",
+    "SessionUsage",
+]

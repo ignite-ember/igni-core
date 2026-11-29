@@ -185,5 +185,44 @@ def test_the_calls_of_a_run_are_counted_as_they_finish(tmp_path):
 
     ledger = asyncio.run(call_twice())
 
-    assert ledger["r"]["input_tokens"] == 2 * PROMPT_TOKENS
-    assert ledger["r"]["output_tokens"] == 2 * COMPLETION_TOKENS
+    assert ledger["r"]["observed"]["input_tokens"] == 2 * PROMPT_TOKENS
+    assert ledger["r"]["observed"]["output_tokens"] == 2 * COMPLETION_TOKENS
+
+
+@pytest.mark.usefixtures("composed")
+def test_two_calls_that_finish_beside_each_other_are_both_counted(tmp_path):
+    """Two calls that finish at the same time both land in the run's entry."""
+    store = SessionUsageStore(
+        SessionDataService(AsyncSqliteDb(db_file=str(tmp_path / "s.db")), "s")
+    )
+
+    async def call_twice() -> dict[str, Any]:
+        await asyncio.gather(
+            store.record("r", PROMPT_TOKENS, COMPLETION_TOKENS),
+            store.record("r", PROMPT_TOKENS, COMPLETION_TOKENS),
+        )
+        loaded = await store.load()
+        return dict(loaded.value or {})
+
+    ledger = asyncio.run(call_twice())
+
+    assert ledger["r"]["observed"]["input_tokens"] == 2 * PROMPT_TOKENS
+
+
+@pytest.mark.usefixtures("composed")
+def test_a_run_that_reported_its_usage_is_not_counted_again(serve, tmp_path):
+    """A finished call and the run that reported it are one call's worth of tokens."""
+    agent = _agent(serve.url, tmp_path / "s.db")
+    store = SessionUsageStore(
+        SessionDataService(AsyncSqliteDb(db_file=str(tmp_path / "s.db")), "s")
+    )
+
+    async def run_and_observe() -> Any:
+        run = await agent.arun("go")
+        await store.record(run.run_id, PROMPT_TOKENS, COMPLETION_TOKENS)
+        session = await agent.aget_session("s")
+        return session.session_data["session_metrics"]
+
+    totals = asyncio.run(run_and_observe())
+
+    assert totals["input_tokens"] == PROMPT_TOKENS

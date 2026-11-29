@@ -12,7 +12,7 @@ from typing import Any
 
 from igni_core.core.session.persistence.data_service import SessionDataService
 from igni_core.core.session.schemas import LoadResult, PersistResult
-from igni_core.core.session.session_usage import LEDGER_KEY, RunUsage, SessionUsage
+from igni_core.core.session.session_usage import LEDGER_KEY, SessionUsage
 
 
 def _ledger(raw: object) -> dict[str, Any] | None:
@@ -27,7 +27,6 @@ class SessionUsageStore:
 
     def __init__(self, data_service: SessionDataService) -> None:
         self._data = data_service
-        self._usage = RunUsage()
 
     async def load(self) -> LoadResult[dict[str, Any]]:
         """Read the session's ledger of what its runs used."""
@@ -40,9 +39,14 @@ class SessionUsageStore:
         before it ends never does, and the tokens its calls spent are
         then lost. The calls are counted as they finish instead, so the
         session's total keeps them either way.
+
+        The ledger is read and written under the data service's lock,
+        so two calls that finish beside each other both land.
         """
-        loaded = await self.load()
-        ledger = dict(loaded.value or {})
-        entry = self._usage.observe(run_id, input_tokens, output_tokens, ledger.get(run_id))
-        SessionUsage.keep(ledger, run_id, entry)
-        return await self._data.write_key(self.KEY, ledger)
+
+        def update(raw: object) -> dict[str, Any]:
+            ledger = dict(raw) if isinstance(raw, dict) else {}
+            SessionUsage.observe(ledger, run_id, input_tokens, output_tokens)
+            return ledger
+
+        return await self._data.update_key(self.KEY, update)

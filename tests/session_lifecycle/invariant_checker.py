@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from tests.session_lifecycle.constants import RUN_FRAMES, SECRET_CANARY
+from tests.session_lifecycle.constants import PROMPT_TOKENS, RUN_FRAMES, SECRET_CANARY
 from tests.session_lifecycle.lifecycle_client import LifecycleClient
 from tests.session_lifecycle.lifecycle_rig import LifecycleRig
 from tests.session_lifecycle.schemas.expected_turn import ExpectedTurn, TurnFate
@@ -306,7 +306,9 @@ class InvariantChecker:
                     f"reported {calls.get(run_id, 0)}",
                 )
         total = self.rig.db.session_input_tokens(client.session_id)
-        expected = self._reported_calls(client)
+        expected = sum(
+            PROMPT_TOKENS for r in self.conversation_requests() if r.outcome == "completed"
+        )
         if total is not None and total != expected:
             self.fail(
                 "tokens-once" if total > expected else "tokens-lost",
@@ -314,20 +316,3 @@ class InvariantChecker:
                 f"the session's saved total is {total} input tokens; its completed model calls "
                 f"used {expected}",
             )
-
-    def _reported_calls(self, client: LifecycleClient) -> int:
-        """The input tokens of the model calls this session's backend reported.
-
-        What the backend received is what the session can account for: a
-        call whose answer never arrived — the run was cancelled, or the
-        backend was killed — used tokens the session was never told of,
-        and whether the model server's write landed before the cancel
-        says nothing about what the session knew. The frames are the
-        backend's own report of each call, so the count they give is
-        the same however the cancel was timed.
-        """
-        return sum(
-            int(frame.data.get("input_tokens") or 0)
-            for frame in client.frames
-            if frame.type == "model_completed" and frame.session_id == client.session_id
-        )
