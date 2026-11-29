@@ -33,9 +33,14 @@ import { argv, cwd, exit, stdout, stdin } from "node:process"
 // stray ``setInterval``, say). The events are already written by then.
 const FORCE_EXIT_MS = 3000
 
-// How many characters of a call's prompt and of its result the
-// ``agent_started`` and ``agent_completed`` events carry for the window.
-const PREVIEW_CHARS = 240
+// How many characters of a call's prompt the ``agent_started`` event
+// carries for the window.
+const PROMPT_PREVIEW_CHARS = 240
+
+// How many characters of its answer the ``agent_completed`` event
+// carries. Separate from the prompt's, so one can grow without the
+// other.
+const RESULT_PREVIEW_CHARS = 240
 
 // ── CLI parsing ────────────────────────────────────────────────────
 
@@ -296,7 +301,7 @@ function flushPhases(finalStatus) {
  * The ``result`` fields of a completed call's ``agent_completed`` event.
  *
  * A string result is shown as it is, anything else as its JSON. The
- * text is cut at ``PREVIEW_CHARS``; ``result_length`` is the whole
+ * text is cut at ``RESULT_PREVIEW_CHARS``; ``result_length`` is the whole
  * text's length and ``result_truncated`` says whether it was cut.
  */
 function resultPreview(result) {
@@ -311,9 +316,9 @@ function resultPreview(result) {
     }
   }
   return {
-    result: text.slice(0, PREVIEW_CHARS),
+    result: text.slice(0, RESULT_PREVIEW_CHARS),
     result_length: text.length,
-    result_truncated: text.length > PREVIEW_CHARS,
+    result_truncated: text.length > RESULT_PREVIEW_CHARS,
   }
 }
 
@@ -332,7 +337,7 @@ function agent(prompt, opts = {}) {
       label,
       phase: agentPhase,
       phase_id: phaseStack.length > 0 ? phaseStack[phaseStack.length - 1].phase_id : null,
-      prompt_preview: typeof prompt === "string" ? prompt.slice(0, PREVIEW_CHARS) : "",
+      prompt_preview: typeof prompt === "string" ? prompt.slice(0, PROMPT_PREVIEW_CHARS) : "",
       schema_keys: schema && typeof schema === "object" ? Object.keys(schema) : null,
     })
     let timer
