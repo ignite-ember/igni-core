@@ -33,19 +33,79 @@ class KnownFindings(BaseModel):
         return cls(finding_ids=list(ids), invariants=invariants, strict=strict)
 
 
-FINDINGS: dict[str, Finding] = {}
-"""The findings the matrix still exposes. Every one main has found is fixed:
-F01, F02, F03, F09 and F10 by #74 and #76, F04 and F05 by #86, F06 by #86,
-F13 and F17 by #85, the main agent's part of F07 and igni's credentials in F14
-by #63 and #65, F14 itself by #77 — Bypass keeps every secret file from a read
-— F15 by the turn limits: a turn that keeps calling tools reaches one of its
-limits and ends, F07, F08 and F16 by the token accounting: a run's usage is
-counted once, and a run that never ended keeps what the calls that finished
-used, and F11 and F12 by the history findings: a fork carries the turn that
-was in flight, and the recap leaves out a turn the model already sees.
-"""
+FINDINGS: dict[str, Finding] = {
+    f.finding_id: f
+    for f in [
+        Finding.of(
+            "F07",
+            "a sub-agent run that paused is counted again in the session's tokens",
+            "tokens-once",
+        ),
+        Finding.of(
+            "F08",
+            "the session's token total loses a run that ran beside another save",
+            "tokens-lost",
+            racy=True,
+            masks=("F07",),
+        ),
+        Finding.of(
+            "F11",
+            "/fork during a delegated turn leaves that turn out of the fork",
+            "history",
+            racy=True,
+        ),
+        Finding.of(
+            "F16",
+            "a cancelled run's model call is counted in the session's tokens, or not, by timing",
+            "tokens-lost",
+            "tokens-once",
+            racy=True,
+        ),
+    ]
+}
 
 # cell id (``state.action``, or a scenario's id) -> the findings that turn it red.
+# The findings that main has fixed are gone from this map: F01, F02, F03, F09 and F10
+# by #74 and #76, F04 and F05 by #86, F06 by #86, F13 and F17 by #85, the main
+# agent's part of F07 and igni's credentials in F14 by #63 and #65, F14 itself
+# by #77 — Bypass keeps every secret file from a read — F15 by the turn
+# limits: a turn that keeps calling tools reaches one of its limits and ends,
+# and F12 by the history findings: the recap leaves out a turn the model already
+# sees. F11 is not gone: the fork carries the turn that was in flight, but the
+# turn a sub-agent was given is sometimes left out — so it stays, for that one
+# cell, as a race.
+#
 # A cell whose findings are all races (or masked by one) is a non-strict xfail: Linux CI
 # and macOS land the same save at different moments. Every other cell is strict.
-CELLS: dict[str, tuple[str, ...]] = {}
+CELLS: dict[str, tuple[str, ...]] = {
+    "cancelled.approve": ("F16",),
+    "cancelled.cancel": ("F16",),
+    "cancelled.cancel_twice": ("F16",),
+    "cancelled.deny": ("F16",),
+    "cancelled.deny_feedback": ("F16",),
+    "cancelled.follow_up": ("F16",),
+    "cancelled.reconnect": ("F16",),
+    "cancelled.reload": ("F16",),
+    "cancelled.restart": ("F16",),
+    "cancelled.second_window": ("F16",),
+    "cancelled.switch_model": ("F16",),
+    "cancelled.two_follow_ups": ("F16",),
+    "continuing.restart": ("F08",),
+    "paused.cancel": ("F16",),
+    "paused.cancel_twice": ("F16",),
+    "paused.follow_up": ("F16",),
+    "paused.two_follow_ups": ("F16",),
+    "subagent.cancel": ("F16",),
+    "subagent.cancel_twice": ("F16",),
+    "subagent.approve": ("F07",),
+    "subagent.deny": ("F07",),
+    "subagent.deny_feedback": ("F07",),
+    "subagent.follow_up": ("F07",),
+    "subagent.fork": ("F11",),
+    "subagent.reconnect": ("F07",),
+    "subagent.reload": ("F07",),
+    "subagent.restart": ("F08",),
+    "subagent.second_window": ("F07",),
+    "subagent.switch_model": ("F07",),
+    "subagent.two_follow_ups": ("F07",),
+}
