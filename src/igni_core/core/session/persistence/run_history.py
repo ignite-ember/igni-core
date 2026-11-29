@@ -25,6 +25,14 @@ from agno.db.base import SessionType
 from agno.models.message import Message
 from agno.run.base import RunStatus
 
+#: The statuses of a run that did not finish: Agno leaves those out of the
+#: history it builds for the model.
+UNFINISHED_STATUSES: tuple[RunStatus, ...] = (
+    RunStatus.paused,
+    RunStatus.cancelled,
+    RunStatus.error,
+)
+
 
 class RunHistory:
     """Writes a session's runs to an Agno 3 database, the session's row too."""
@@ -129,7 +137,7 @@ class RunHistory:
             run_id,
             note,
             tool_role=tool_role,
-            statuses=(RunStatus.paused, RunStatus.cancelled, RunStatus.error),
+            statuses=UNFINISHED_STATUSES,
         )
         if closed:
             return True
@@ -156,6 +164,18 @@ class RunHistory:
             return False
         if run.status not in statuses:
             return False
+        self.close_run(run, note, tool_role=tool_role)
+        await self.save_run(stored, run)
+        return True
+
+    @staticmethod
+    def close_run(run: Any, note: Callable[[str], str], *, tool_role: str = "tool") -> None:
+        """End ``run`` in place: its calls with no result declined, its status completed.
+
+        The same closing a stored run gets — a call with no answer gets the
+        result a rejection in the dialog gives it, and the run is completed,
+        so the history Agno builds holds the turn.
+        """
         messages = list(run.messages or [])
         answered = {m.tool_call_id for m in messages if m.role == tool_role and m.tool_call_id}
         tools = {t.tool_call_id: t for t in run.tools or [] if t.tool_call_id}
@@ -188,8 +208,31 @@ class RunHistory:
                 requirement.confirmation_note = note(execution.tool_name or "")
         run.messages = messages
         run.status = RunStatus.completed
-        await self.save_run(stored, run)
-        return True
+
+    @staticmethod
+    def close_unfinished_copies(runs: list[Any], note: Callable[[str], str]) -> list[Any]:
+        """Close the copies of ``runs`` that did not finish, so their turns stay in the history.
+
+        A run that did not finish is left out of the history Agno builds — its
+        status is ``cancelled``, ``paused`` or ``error`` — so a fork that copies
+        one verbatim loses the turn that was in flight when the fork happened.
+        Closing the copy the way an unfinished run is closed keeps the turn in
+        the fork's conversation: the calls with no result are declined and the
+        run is completed.
+        """
+        for run in runs:
+            if getattr(run, "status", None) not in UNFINISHED_STATUSES:
+                continue
+            RunHistory.close_run(run, note, tool_role=RunHistory.tool_role_of(run))
+        return runs
+
+    @staticmethod
+    def tool_role_of(run: Any) -> str:
+        """The role the run's own tool results carry — the role a decline takes."""
+        for message in run.messages or []:
+            if message.tool_call_id and message.role not in ("system", "user", "assistant"):
+                return str(message.role)
+        return "tool"
 
     async def _stored_run_ids(self, session_id: str) -> list[str]:
         found = await self._db.get_runs(session_id=session_id, deserialize=True)

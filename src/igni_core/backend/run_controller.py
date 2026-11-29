@@ -50,6 +50,7 @@ from igni_core.backend.run_hook_gate import RunHookGate
 from igni_core.backend.schemas_hitl import StreamFactory
 from igni_core.backend.schemas_lifecycle import InterruptedRunSummary
 from igni_core.backend.schemas_run import CancelAgentRunResult, RunPhase
+from igni_core.backend.server_interrupted_run import turn_is_shown, visible_runs
 from igni_core.backend.session_checkpointer import SessionCheckpointer
 from igni_core.backend.stream_event_dispatcher import StreamEventDispatcher
 from igni_core.core.activity import BusyKind, background
@@ -255,6 +256,30 @@ class RunController:
             await asyncio.gather(*self._stamps, return_exceptions=True)
         self._interrupted_summary = await self._recall.take()
         return self._interrupted_summary.pending_ids_to_drop if self._interrupted_summary else []
+
+    async def _prune_interrupted_summary(self) -> None:
+        """The recap names only the turns the model does not see yet.
+
+        The recap is built at startup, before anyone has spoken; the turn it
+        names may reach the history before the recap is delivered — a run
+        that was continued after a restart ends, and its turn is in the
+        history the model is shown. Naming it again would show the model the
+        same turn twice, so the turns the history holds by now are dropped,
+        and a recap with nothing left to say is not delivered at all.
+        """
+        summary = self._interrupted_summary
+        if summary is None or not summary.asked:
+            return
+        runs = await visible_runs(self._session)
+        kept = [turn for turn in summary.asked if not any(turn_is_shown(run, turn) for run in runs)]
+        if len(kept) == len(summary.asked):
+            return
+        pruned = summary.without(kept)
+        if pruned is None:
+            logger.info(
+                "The interrupted-run recap has nothing left to say: its turn is in the history"
+            )
+        self._interrupted_summary = pruned
 
     def _consume_interrupted_note(self, text: str | None) -> str | None:
         """Render the one-shot interrupted-run note for *this* delivery, or
@@ -883,6 +908,10 @@ class RunController:
         # The turn that did not finish stays in the conversation, so the
         # message below is read after it and not as a repeat of it.
         await self._close_unfinished_run()
+
+        # The recap is built at startup; the turns it names may have reached
+        # the history since, so it is pruned before it is delivered.
+        await self._prune_interrupted_summary()
 
         # Consume the one-shot interrupted-summary — a message the hook
         # blocked leaves it for the next — and drain the ids
