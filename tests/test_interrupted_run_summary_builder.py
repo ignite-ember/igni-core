@@ -2,9 +2,13 @@
 
 The unstamped (hard-crash) path is pinned in ``test_crash_survival``;
 this file pins the stamped path — the recap uses the stamped rows and
-the recorded error, and Agno is not consulted — and that a failing
-Agno session read degrades to the pending rows instead of blocking
-startup.
+the recorded error — and that a failing Agno session read degrades to the
+pending rows instead of blocking startup.
+
+Agno is consulted on the stamped path for one thing only: the runs the
+stamped rows name are closed there, so the turn they were about stays in
+the history the model is shown. A run that cannot be read is not closed,
+and the recap goes out as before.
 """
 
 from __future__ import annotations
@@ -23,6 +27,8 @@ def _session() -> MagicMock:
     session = MagicMock()
     session.session_id = "sess"
     session.main_team.aget_session = AsyncMock(return_value=None)
+    # No database: the runs of the stamped rows are not closed here.
+    session.main_team.db = None
     return session
 
 
@@ -41,7 +47,7 @@ async def test_stamped_errored_row_drives_the_recap(tmp_path: Path) -> None:
     assert "Reason: 'rate limited'." in summary.recap
     assert "unstamped sibling" not in summary.recap
     assert summary.pending_ids_to_drop == [stamped]
-    session.main_team.aget_session.assert_not_awaited()
+    session.main_team.aget_session.assert_awaited_once()
 
 
 @pytest.mark.asyncio

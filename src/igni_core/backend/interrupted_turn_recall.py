@@ -5,12 +5,12 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from agno.run.base import HISTORY_SKIP_STATUSES
 from sqlalchemy.exc import SQLAlchemyError
 
 from igni_core.backend.server_interrupted_run import (
-    AGNO_SESSION_READ_ERRORS,
     InterruptedRunEvidence,
+    turn_is_shown,
+    visible_runs,
 )
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ class InterruptedTurnRecall:
         runs = await self._shown_runs()
         unseen: list[InterruptedMessage] = []
         for row in rows:
-            if any(self._is_turn_of(run, row) for run in runs):
+            if any(turn_is_shown(run, row) for run in runs):
                 await self._store.adiscard(row.message_id)
             else:
                 unseen.append(row)
@@ -53,20 +53,4 @@ class InterruptedTurnRecall:
 
     async def _shown_runs(self) -> list[Any]:
         """The chat's runs Agno puts in the history it shows the model."""
-        try:
-            agno_session = await self._session.main_team.aget_session(
-                session_id=self._session.session_id,
-            )
-        except AGNO_SESSION_READ_ERRORS as exc:
-            logger.warning("interrupted-turn recall: Agno session unavailable: %s", exc)
-            return []
-        runs = getattr(agno_session, "runs", None) or []
-        return [run for run in runs if getattr(run, "status", None) not in HISTORY_SKIP_STATUSES]
-
-    @staticmethod
-    def _is_turn_of(run: Any, row: InterruptedMessage) -> bool:
-        """Whether ``run`` answered ``row``'s message: started with it, no earlier than it."""
-        run_input = getattr(run, "input", None)
-        if run_input is None or getattr(run, "created_at", 0) < row.received_at:
-            return False
-        return row.text in run_input.input_content_string()
+        return await visible_runs(self._session)

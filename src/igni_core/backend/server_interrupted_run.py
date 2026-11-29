@@ -22,9 +22,9 @@ and renders the recap from it, so the prose is assembled in one place.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from agno.run.base import RunStatus
+from agno.run.base import HISTORY_SKIP_STATUSES, RunStatus
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -32,10 +32,12 @@ from igni_core.backend.schemas_lifecycle import (
     AgnoRunSnapshot,
     InterruptedRunSummary,
 )
+from igni_core.core.approvals.declined import declined_note
 from igni_core.core.session.pending_messages import (
     InterruptedMessage,
     PendingMessage,
 )
+from igni_core.core.session.persistence.run_history import RunHistory
 
 if TYPE_CHECKING:
     from igni_core.core.session import Session
@@ -56,6 +58,38 @@ AGNO_SESSION_READ_ERRORS: tuple[type[Exception], ...] = (
     TypeError,
     SQLAlchemyError,
 )
+
+
+async def all_runs(session: Session) -> list[Any]:
+    """The chat's runs, whichever status they carry."""
+    try:
+        agno_session = await session.main_team.aget_session(session_id=session.session_id)
+    except AGNO_SESSION_READ_ERRORS as exc:
+        logger.warning("interrupted-run: Agno session unavailable: %s", exc)
+        return []
+    return list(getattr(agno_session, "runs", None) or [])
+
+
+async def visible_runs(session: Session) -> list[Any]:
+    """The chat's runs Agno puts in the history it shows the model."""
+    runs = await all_runs(session)
+    return [run for run in runs if getattr(run, "status", None) not in HISTORY_SKIP_STATUSES]
+
+
+def turn_is_shown(run: Any, row: InterruptedMessage) -> bool:
+    """Whether ``run`` answered ``row``'s message: started with it, no earlier than it."""
+    run_input = getattr(run, "input", None)
+    if run_input is None or getattr(run, "created_at", 0) < row.received_at:
+        return False
+    return row.text in run_input.input_content_string()
+
+
+def run_of_turn(runs: list[Any], row: InterruptedMessage) -> Any | None:
+    """The run that answered ``row``'s message, whatever its status."""
+    for run in runs:
+        if turn_is_shown(run, row):
+            return run
+    return None
 
 
 class InterruptedRunEvidence(BaseModel):
@@ -152,7 +186,17 @@ class InterruptedRunSummaryBuilder:
     async def _collect(self) -> InterruptedRunEvidence:
         stamped = await self._interrupted_rows()
         if stamped:
-            return InterruptedRunEvidence.from_stamped(stamped)
+            await self._close_the_runs_of(stamped)
+            # A turn the conversation already holds is not interrupted: it is
+            # there, and the recap would name it twice.
+            shown = await visible_runs(self._session)
+            unseen = [row for row in stamped if not any(turn_is_shown(run, row) for run in shown)]
+            if self._pending_store is not None:
+                for row in stamped:
+                    if row not in unseen:
+                        await self._pending_store.adiscard(row.message_id)
+            if unseen:
+                return InterruptedRunEvidence.from_stamped(unseen)
         return InterruptedRunEvidence(
             asked=list(await self._pending_rows()),
             snapshot=await self._running_agno_run(),
@@ -171,6 +215,34 @@ class InterruptedRunSummaryBuilder:
         if not runs or getattr(runs[-1], "status", None) != RunStatus.running:
             return None
         return AgnoRunSnapshot.from_agno_run(runs[-1])
+
+    async def _close_the_runs_of(self, rows: list[InterruptedMessage]) -> None:
+        """Close the runs the stamped rows name, so their turns stay in the history.
+
+        A turn the person stopped, or whose model call failed, is left out of
+        the history Agno builds — its status is ``cancelled``, ``paused`` or
+        ``error`` — so the recap named it and quoted its request back at the
+        model, which took the request up again instead of answering the next
+        message. Closing the run keeps the turn in the conversation, the way
+        an abandoned pause is kept, and the recap has nothing to name.
+        """
+        db = self._session.main_team.db
+        if db is None or not rows:
+            return
+        runs = await all_runs(self._session)
+        history = RunHistory(db)
+        role = getattr(self._session.main_team.model, "tool_message_role", "tool")
+        for row in rows:
+            run = run_of_turn(runs, row)
+            run_id = getattr(run, "run_id", None)
+            if not run_id:
+                continue
+            try:
+                await history.close_unfinished(
+                    self._session.session_id, run_id, declined_note, tool_role=role
+                )
+            except Exception as exc:  # noqa: BLE001 — the recap still goes out
+                logger.warning("The unfinished run %s stays out of the history: %s", run_id, exc)
 
     async def _interrupted_rows(self) -> list[InterruptedMessage]:
         if self._pending_store is None:

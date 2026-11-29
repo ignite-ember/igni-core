@@ -1,10 +1,16 @@
-"""A turn the person cancelled, or whose model call failed, is recapped to the next message.
+"""A turn the person cancelled, or whose model call failed, stays in what the model is shown.
 
 Agno leaves a cancelled or errored run out of the history it shows the
 model, so the next message was read as if that turn never happened. The
-next message carries the interrupted-run recap a crash already gets —
-the same words — once, in the chat the turn was in, after a restart too,
-and not when the turn is in the history anyway.
+recap that covered this quoted the turn's request back at the model, which
+then took that request up again — it hung on it, or it asked for the
+approval the person had already refused — and the message that followed was
+never answered.
+
+The turn now stays in the conversation the model is shown: it is closed the
+way an abandoned pause is closed, before the message that follows it is
+read. The recap is for the turn a crash lost, and it is not delivered when
+the turn is in the history anyway.
 
 Every test runs a real backend with the real agent and database; only the
 language model is a script, so what it was shown is what it is asked.
@@ -22,7 +28,6 @@ import pytest
 from agno.models.message import Message
 from agno.models.response import ModelResponse
 
-from igni_core.backend.schemas_lifecycle import InterruptedRunSummary
 from igni_core.backend.schemas_run import HookGateResult
 from igni_core.core.config.models import ModelRegistry
 from igni_core.protocol import messages as msg
@@ -36,7 +41,6 @@ FAILING = "Summarise the release notes, fail"
 FINISHED = "List the open issues"
 SECOND = "Check the changelog, hold"
 OPENING = "Previous run was interrupted before completion."
-RECAP = f"{OPENING} The user had asked: {QUESTION!r}."
 
 
 class Brain:
@@ -114,51 +118,50 @@ async def _say(rig: Rig, text: str, request_id: str) -> None:
     await rig.settle()
 
 
-def _recapped(shown: Shown, recap: str, text: str) -> None:
-    """``shown`` reads the recap, then the message it rides with, in one user turn."""
-    note = f"{recap} {InterruptedRunSummary.WITH_USER_MESSAGE}"
-    assert shown.lines[-1].startswith("user: "), shown.lines
-    latest = shown.lines[-1]
-    assert 0 <= latest.find(note) < latest.find(text), shown.lines
-    assert "\n".join(shown.lines).count(OPENING) == 1, shown.lines
+def _read_after(shown: Shown, turn: str, text: str) -> None:
+    """``shown`` reads the turn, then the message that follows it — and no recap."""
+    lines = shown.lines
+    assert lines[-1].startswith("user: "), lines
+    assert text in lines[-1], lines
+    assert turn in "\n".join(lines[:-1]), lines
+    assert "\n".join(lines).count(OPENING) == 0, lines
 
 
-def _read_before(shown: Shown) -> None:
-    """``shown`` has the recap once, in the turn it came with, and not with its own message."""
-    assert OPENING not in shown.lines[-1], shown.lines
-    assert "\n".join(shown.lines).count(OPENING) == 1, shown.lines
+def _no_recap(shown: Shown) -> None:
+    """``shown`` names no interrupted turn at all."""
+    assert "\n".join(shown.lines).count(OPENING) == 0, shown.lines
 
 
-async def test_the_message_after_a_cancelled_turn_reads_the_recap(rig: Rig, brain: Brain) -> None:
+async def test_the_message_after_a_cancelled_turn_reads_the_stopped_turn(
+    rig: Rig, brain: Brain
+) -> None:
     await _cancelled(rig, brain)
 
     await _say(rig, NEXT, "m-2")
 
-    _recapped(brain.asked(NEXT), RECAP, NEXT)
+    _read_after(brain.asked(NEXT), QUESTION, NEXT)
     assert await rig.backend.get_interrupted_runs(rig.backend.session_id) == [], (
         "settled once the turn that read it completes"
     )
 
 
-async def test_the_message_after_a_failed_turn_reads_the_recap_with_its_reason(
+async def test_the_message_after_a_failed_turn_reads_the_failed_turn(
     rig: Rig, brain: Brain
 ) -> None:
     await _say(rig, FAILING, "m-1")
 
     await _say(rig, NEXT, "m-2")
 
-    _recapped(
-        brain.asked(NEXT), f"{OPENING} The user had asked: {FAILING!r}. Reason: {FAILURE!r}.", NEXT
-    )
+    _read_after(brain.asked(NEXT), FAILING, NEXT)
 
 
-async def test_the_recap_is_read_once(rig: Rig, brain: Brain) -> None:
+async def test_the_stopped_turn_is_read_once(rig: Rig, brain: Brain) -> None:
     await _cancelled(rig, brain)
     await _say(rig, NEXT, "m-2")
 
     await _say(rig, LATER, "m-3")
 
-    _read_before(brain.asked(LATER))
+    _read_after(brain.asked(LATER), QUESTION, LATER)
     assert await rig.backend.get_interrupted_runs(rig.backend.session_id) == []
 
 
@@ -170,20 +173,20 @@ async def test_a_finished_turn_leaves_no_recap(rig: Rig, brain: Brain) -> None:
     assert not brain.asked(NEXT).has(OPENING)
 
 
-async def test_the_recap_waits_in_the_chat_the_turn_was_in(rig: Rig, brain: Brain) -> None:
+async def test_the_stopped_turn_waits_in_the_chat_the_turn_was_in(rig: Rig, brain: Brain) -> None:
     await _cancelled(rig, brain)
     chat = rig.backend.session_id
 
     await rig.backend.switch_session("another-chat")
     await _say(rig, "Hello there", "m-2")
-    assert not brain.asked("Hello there").has(OPENING), "another chat's turn is not this one's"
+    assert not brain.asked("Hello there").has(QUESTION), "another chat's turn is not this one's"
 
     await rig.backend.switch_session(chat)
     await _say(rig, NEXT, "m-3")
-    _recapped(brain.asked(NEXT), RECAP, NEXT)
+    _read_after(brain.asked(NEXT), QUESTION, NEXT)
 
 
-async def test_the_recap_survives_a_restart_and_is_read_once(tmp_path: Path, brain: Brain) -> None:
+async def test_the_stopped_turn_survives_a_restart(tmp_path: Path, brain: Brain) -> None:
     before = await _started(Rig(tmp_path))
     try:
         await _cancelled(before, brain)
@@ -200,8 +203,8 @@ async def test_the_recap_survives_a_restart_and_is_read_once(tmp_path: Path, bra
         await after.settle()
         await after.stop()
 
-    _recapped(brain.asked(NEXT), RECAP, NEXT)
-    _read_before(brain.asked(LATER))
+    _read_after(brain.asked(NEXT), QUESTION, NEXT)
+    _read_after(brain.asked(LATER), QUESTION, LATER)
 
 
 async def test_a_cancel_that_lands_once_the_turn_is_saved_adds_no_recap(
@@ -246,7 +249,7 @@ async def test_a_retry_of_the_cancelled_turn_adds_no_recap(rig: Rig, brain: Brai
     assert not brain.asked(FINISHED).has(OPENING)
 
 
-async def test_a_cancel_whose_stamp_is_still_being_written_is_recapped_to_the_next_message(
+async def test_a_cancel_whose_stamp_is_still_being_written_is_read_after_the_next_message(
     rig: Rig, brain: Brain
 ) -> None:
     journal = rig.backend.controllers.runs.pending_journal
@@ -261,10 +264,10 @@ async def test_a_cancel_whose_stamp_is_still_being_written_is_recapped_to_the_ne
 
     await _say(rig, NEXT, "m-2")
 
-    _recapped(brain.asked(NEXT), RECAP, NEXT)
+    _read_after(brain.asked(NEXT), QUESTION, NEXT)
 
 
-async def test_a_cancelled_turn_that_repeats_an_answered_one_is_still_recapped(
+async def test_a_cancelled_turn_that_repeats_an_answered_one_is_still_in_the_history(
     rig: Rig, brain: Brain
 ) -> None:
     """The history holds an earlier turn with the same words; that is not this one."""
@@ -276,10 +279,12 @@ async def test_a_cancelled_turn_that_repeats_an_answered_one_is_still_recapped(
 
     await _say(rig, NEXT, "m-2")
 
-    _recapped(brain.asked(NEXT), RECAP, NEXT)
+    shown = brain.asked(NEXT)
+    _read_after(shown, QUESTION, NEXT)
+    assert "\n".join(shown.lines).count(QUESTION) == 2, shown.lines
 
 
-async def test_a_message_a_hook_blocks_leaves_the_recap_for_the_next(
+async def test_a_message_a_hook_blocks_leaves_the_stopped_turn_for_the_next(
     rig: Rig, brain: Brain
 ) -> None:
     await _cancelled(rig, brain)
@@ -296,18 +301,19 @@ async def test_a_message_a_hook_blocks_leaves_the_recap_for_the_next(
 
     await _say(rig, NEXT, "m-3")
 
-    _recapped(brain.asked(NEXT), RECAP, NEXT)
+    _read_after(brain.asked(NEXT), QUESTION, NEXT)
 
 
-async def test_two_turns_cancelled_in_a_row_are_both_recapped(rig: Rig, brain: Brain) -> None:
-    """The second turn read the first one's recap, but was cut off before it was kept."""
+async def test_two_turns_cancelled_in_a_row_are_both_in_the_history(rig: Rig, brain: Brain) -> None:
+    """The second turn was cut off before it was kept; both turns stay."""
     await _cancelled(rig, brain)
     await _cancelled(rig, brain, SECOND)
 
     await _say(rig, NEXT, "m-3")
 
-    both = f"{OPENING} The user had pending question(s): {QUESTION + '; ' + SECOND!r}."
-    _recapped(brain.asked(NEXT), both, NEXT)
+    shown = brain.asked(NEXT)
+    _read_after(shown, QUESTION, NEXT)
+    assert SECOND in "\n".join(shown.lines), shown.lines
 
 
 async def test_a_scheduled_run_between_does_not_stand_in_for_the_cancelled_turn(
@@ -318,19 +324,19 @@ async def test_a_scheduled_run_between_does_not_stand_in_for_the_cancelled_turn(
 
     await _say(rig, NEXT, "m-2")
 
-    _recapped(brain.asked(NEXT), RECAP, NEXT)
+    _read_after(brain.asked(NEXT), QUESTION, NEXT)
 
 
-async def test_a_recap_whose_turn_paused_is_not_repeated_once_the_person_moves_on(
+async def test_a_turn_that_paused_is_not_named_again_once_the_person_moves_on(
     rig: Rig, brain: Brain
 ) -> None:
-    """The message that read the recap paused on an approval; the next one ends
-    that pause, and the paused turn — recap and all — goes into the history."""
+    """The message that followed the stopped turn paused on an approval; the next
+    one ends that pause, and the paused turn goes into the history."""
     await _cancelled(rig, brain)
     await _say(rig, "deploy it", "m-2")
     assert rig.waiting(), "paused on the shell call"
 
     await _say(rig, NEXT, "m-3")
 
-    _read_before(brain.asked(NEXT))
+    _no_recap(brain.asked(NEXT))
     assert await rig.backend.get_interrupted_runs(rig.backend.session_id) == []
