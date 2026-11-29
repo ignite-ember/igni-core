@@ -92,8 +92,12 @@ class ScheduledTask(BaseModel):
         "not allowed).",
     )
     time_zone: str = Field(
-        default_factory=lambda: TaskTimeZone.machine().name,
-        description="The IANA time zone `scheduled_at` is read in, e.g. `Europe/Amsterdam`.",
+        default="",
+        validate_default=True,
+        description=(
+            "The IANA time zone `scheduled_at` is read in, e.g. `Europe/Amsterdam`; "
+            "empty means the machine's own zone."
+        ),
     )
 
     @field_validator("time_zone")

@@ -6929,8 +6929,8 @@
           "description": "Where the task is in its lifecycle."
         },
         "time_zone": {
-          "default": "Europe/Amsterdam",
-          "description": "The IANA time zone `scheduled_at` is read in, e.g. `Europe/Amsterdam`.",
+          "default": "",
+          "description": "The IANA time zone `scheduled_at` is read in, e.g. `Europe/Amsterdam`; empty means the machine's own zone.",
           "title": "Time Zone",
           "type": "string"
         }
