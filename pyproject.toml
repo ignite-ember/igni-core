@@ -101,6 +101,9 @@ dependencies = [
     # which a reader that relies on it may not count on.
     "lxml~=6.1",
     "dateparser~=1.4.0",
+    # The machine's IANA zone name, for scheduled tasks no client gave a
+    # zone for (dateparser already brought it in).
+    "tzlocal~=5.3",
     "websockets~=16.0",
     # Server discovery reads a TXT record in the customer's own zone,
     # for deployments that would rather publish DNS than serve a file

@@ -9,6 +9,7 @@ import pytest
 from dotenv import load_dotenv
 
 from igni_core.core.activity import ActivityRegistry
+from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.approvals.events import approval_events
 from igni_core.core.auth.server_reachability import reset_reachability
 from igni_core.core.config.model_entry import ModelRegistryEntry
@@ -220,6 +221,14 @@ def database_url(request, tmp_path: Path) -> DatabaseUrl:
     if request.param is Dialect.POSTGRESQL:
         return DatabaseUrl.parse(request.getfixturevalue("postgres_url"))
     return DatabaseUrl.for_file(tmp_path / "shared.db")
+
+
+@pytest.fixture(autouse=True)
+def _no_person_time_zone():
+    """The person's zone is the process's; each test starts with none said."""
+    PersonTimeZone.shared().clear()
+    yield
+    PersonTimeZone.shared().clear()
 
 
 @pytest.fixture(autouse=True)

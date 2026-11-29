@@ -253,7 +253,7 @@ class TestThePushMapsAreConsistent:
 
 
 class TestTheNotReachableTable:
-    def test_the_ten_rows_are_unique_and_each_is_used_or_named(self) -> None:
+    def test_the_thirteen_rows_are_unique_and_each_is_used_or_named(self) -> None:
         keys = [row.key for row in coverage.NOT_REACHABLE]
         assert keys == [
             "credentials",
@@ -266,6 +266,9 @@ class TestTheNotReachableTable:
             "approver_tokens",
             "verdict",
             "dead_channel",
+            "run_mode",
+            "time_zone",
+            "run_log",
         ]
         used = {
             *coverage.RPC_UNREACHABLE.values(),

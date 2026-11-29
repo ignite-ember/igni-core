@@ -4,8 +4,9 @@ from datetime import datetime
 
 from agno.tools import Toolkit
 
-from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
+from igni_core.core.scheduler.models import ScheduledTask
 from igni_core.core.scheduler.parser import parse_time
+from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.recurrence import Recurrence
 from igni_core.core.scheduler.store import TaskStore
 
@@ -45,8 +46,11 @@ class ScheduleTools(Toolkit):
         Returns:
             Confirmation message with the task ID and scheduled time.
         """
+        # Read in the person's zone. Never a run mode: the agent's tasks
+        # start in Ask, and only the person loosens one (set_scheduled_task_mode).
+        zone = PersonTimeZone.shared().current()
         # Try recurring first
-        result = Recurrence.parse(when)
+        result = Recurrence.parse(when, zone.now())
         if result is not None:
             canonical = result.recurrence.canonical()
             first_scheduled = result.first_scheduled
@@ -54,6 +58,7 @@ class ScheduleTools(Toolkit):
                 description=description,
                 scheduled_at=first_scheduled,
                 recurrence=canonical,
+                time_zone=zone.name,
             )
             await self._ensure_store().add(task)
             return (
@@ -62,7 +67,7 @@ class ScheduleTools(Toolkit):
             )
 
         # One-shot
-        scheduled_at_parsed = parse_time(when)
+        scheduled_at_parsed = parse_time(when, zone.now())
         if scheduled_at_parsed is None:
             return (
                 f"Could not parse time: '{when}'. Try:\n"
@@ -74,6 +79,7 @@ class ScheduleTools(Toolkit):
         task = ScheduledTask.new(
             description=description,
             scheduled_at=scheduled_at,
+            time_zone=zone.name,
         )
         await self._ensure_store().add(task)
         return f'Scheduled task `{task.id}`: "{description}" at {scheduled_at.strftime("%Y-%m-%d %H:%M")}.'
@@ -112,6 +118,6 @@ class ScheduleTools(Toolkit):
             return f"Task not found: {task_id}"
         if not task.status.is_active:
             return f"Task {task_id} is already {task.status.value}."
-        await self._ensure_store().update_status(task_id, TaskStatus.cancelled)
+        await self._ensure_store().cancel(task_id)
         recur_note = " (recurring schedule stopped)" if task.recurrence else ""
         return f'Cancelled task {task_id}: "{task.description}"{recur_note}.'

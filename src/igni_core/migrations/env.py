@@ -15,6 +15,7 @@ from igni_core.core.approvals import tables as _approval_tables  # noqa: F401
 from igni_core.core.db.base import Base
 from igni_core.core.loop import db_models as _loop_models  # noqa: F401
 from igni_core.core.scheduler import db_models as _scheduler_models  # noqa: F401
+from igni_core.core.scheduler import run_db_models as _scheduler_run_models  # noqa: F401
 from igni_core.core.session import client_state as _client_state  # noqa: F401
 from igni_core.core.session import pending_messages as _pending_messages  # noqa: F401
 from igni_core.core.session import queued_messages as _queued_messages  # noqa: F401

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import DateTime, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -22,6 +23,8 @@ from igni_core.core.db.base import Base
 from igni_core.core.db.scope import ScopedColumns
 from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
 from igni_core.core.scheduler.recurrence import Recurrence
+from igni_core.core.scheduler.run_mode import TaskRunMode
+from igni_core.core.scheduler.task_zone import TaskTimeZone
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +41,13 @@ class ScheduledTaskModel(ScopedColumns, Base):
     result: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     error: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     recurrence: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    series_id: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    permission_mode: Mapped[str] = mapped_column(String, nullable=False, server_default="default")
+    time_zone: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    #: ``scheduled_at`` read in ``time_zone``, as naive UTC: what the poller compares.
+    due_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=False), nullable=False, default=lambda ctx: _due_at_of(ctx)
+    )
 
     # ── Mapping ───────────────────────────────────────────────────
 
@@ -57,6 +67,10 @@ class ScheduledTaskModel(ScopedColumns, Base):
             result=task.result,
             error=task.error,
             recurrence=task.recurrence,
+            series_id=task.series_id,
+            permission_mode=task.permission_mode.value,
+            time_zone=task.time_zone,
+            due_at=task.due_at.replace(tzinfo=None),
         )
 
     def to_task(self) -> ScheduledTask | None:
@@ -77,10 +91,25 @@ class ScheduledTaskModel(ScopedColumns, Base):
                 result=self.result or "",
                 error=self.error or "",
                 recurrence=recurrence,
+                series_id=self.series_id or "",
+                permission_mode=self._readable_mode(),
+                time_zone=self.time_zone or "",
             )
         except ValueError as exc:
             logger.warning("Skipping unreadable scheduler row %s: %s", self.id, exc)
             return None
+
+    def _readable_mode(self) -> TaskRunMode:
+        """The run mode this row holds; Ask for anything this build does not know."""
+        try:
+            return TaskRunMode(self.permission_mode)
+        except ValueError:
+            logger.warning(
+                "Task %s holds an unknown run mode %r; reading it as Ask",
+                self.id,
+                self.permission_mode,
+            )
+            return TaskRunMode.ASK
 
     def _readable_recurrence(self) -> str:
         """The recurrence this row holds, or ``""`` when it holds none.
@@ -110,3 +139,10 @@ class ScheduledTaskModel(ScopedColumns, Base):
             )
             return ""
         return raw
+
+
+def _due_at_of(context: Any) -> datetime:
+    """A row written without ``due_at``: its ``scheduled_at`` read in its zone."""
+    params = context.get_current_parameters()
+    zone = TaskTimeZone.named(params.get("time_zone") or "")
+    return zone.to_utc(params["scheduled_at"]).replace(tzinfo=None)

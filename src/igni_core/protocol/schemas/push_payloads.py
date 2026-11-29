@@ -56,6 +56,15 @@ class SchedulerStartedPayload(BaseModel):
 
     task_id: str = Field(description="The scheduled task's id.")
     description: str = Field(description="What the task does, as it was scheduled.")
+    session_id: str = Field(
+        default="",
+        description="The session the run runs in; open it to watch the run. Empty when the "
+        "run has no session of its own.",
+    )
+    run_id: str = Field(
+        default="", description="The run's id, as `get_scheduled_task_runs` lists it."
+    )
+    fired_at: str = Field(default="", description="When the run fired, as an ISO-8601 UTC instant.")
 
 
 class SchedulerCompletedPayload(BaseModel):
@@ -64,6 +73,19 @@ class SchedulerCompletedPayload(BaseModel):
     task_id: str = Field(description="The scheduled task's id.")
     description: str = Field(description="What the task does, as it was scheduled.")
     result: str = Field(description="The task's outcome, as text.")
+    session_id: str = Field(
+        default="",
+        description="The session the run ran in; open it to see the run. Empty when the run "
+        "had no session of its own.",
+    )
+    run_id: str = Field(
+        default="", description="The run's id, as `get_scheduled_task_runs` lists it."
+    )
+    outcome: str = Field(
+        default="",
+        description="How the run ended: `succeeded`, `failed` or `gave_up`. Empty from an "
+        "older igni.",
+    )
 
 
 class BackgroundProcessDonePayload(BaseModel):

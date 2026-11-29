@@ -1,8 +1,10 @@
-"""Background scheduler runner — polls for due tasks and executes them.
+"""Background scheduler runner — polls for due tasks and runs them.
 
-Tasks are executed with bounded concurrency via an asyncio semaphore.
-By default only one task runs at a time (sequential), but this is
-configurable. Each task has a timeout to prevent runaway executions.
+Each due task's run is started by a :class:`ScheduledRunLauncher`: in the
+backend, a session of its own. Starting runs is bounded by an asyncio
+semaphore (one at a time by default), and a run's working part has a
+timeout. A run that pauses on an approval stops counting against both: it
+waits in its session, and its task is settled when it is answered or gives up.
 """
 
 import asyncio
@@ -13,10 +15,18 @@ from datetime import UTC, datetime
 from typing import Any
 
 from igni_core.core.activity import ActivityRegistry, BusyKind, background
+from igni_core.core.scheduler.bare_launcher import BareRunLauncher
+from igni_core.core.scheduler.launcher import ScheduledRunLauncher
 from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
+from igni_core.core.scheduler.run_event import ScheduledRunEvent
+from igni_core.core.scheduler.run_handle import ScheduledRunHandle
+from igni_core.core.scheduler.run_outcome import RunOutcome
+from igni_core.core.scheduler.run_record import ScheduledRun
 from igni_core.core.scheduler.store import TaskStore
 
 logger = logging.getLogger(__name__)
+
+RunListener = Callable[[ScheduledRunEvent], Any]
 
 
 class SchedulerRunner:
@@ -28,38 +38,45 @@ class SchedulerRunner:
         The task store to poll.
     execute_fn:
         Async callback ``(task_description: str) -> str`` that runs the task
-        through the AI agent and returns the result text.
+        and returns the result text — the launcher used when ``launcher`` is
+        not given (no session of its own).
     on_task_started:
-        Optional callback when a task begins executing.
+        Optional callback when a task's run starts, with its
+        :class:`ScheduledRunEvent` (the run's session among it).
     on_task_completed:
-        Optional callback when a task finishes (success or failure). Receives
-        ``(task_id, description, succeeded, detail)`` — ``detail`` is the task's
-        result text on success and the error message on failure. It is passed
-        because the consumer publishes it: the push payload has a ``result: str``
-        field, and sending the flag in its place raised ``ValidationError`` on
-        every completion, so the notification never arrived.
+        Optional callback when a task's run is over (success or failure), with
+        its :class:`ScheduledRunEvent`: ``detail`` is the result text on success
+        and the reason on failure.
     poll_interval:
         Seconds between polls. Default 30.
     task_timeout:
         Maximum seconds a single task may run before being cancelled.
         Default 300 (5 minutes).
     max_concurrent:
-        Maximum number of tasks executing at the same time. Default 1
+        Maximum number of runs working at the same time. Default 1
         (sequential execution).
+    launcher:
+        Starts each run; :class:`BareRunLauncher` over ``execute_fn`` when absent.
     """
 
     def __init__(
         self,
         store: TaskStore,
-        execute_fn: Callable[[str], Coroutine[Any, Any, str]],
-        on_task_started: Callable[[str, str], Any] | None = None,
-        on_task_completed: Callable[[str, str, bool, str], Any] | None = None,
+        execute_fn: Callable[[str], Coroutine[Any, Any, str]] | None = None,
+        on_task_started: RunListener | None = None,
+        on_task_completed: RunListener | None = None,
         poll_interval: float = 30,
         task_timeout: float = 300,
         max_concurrent: int = 1,
+        *,
+        launcher: ScheduledRunLauncher | None = None,
     ):
+        if launcher is None:
+            if execute_fn is None:
+                raise ValueError("SchedulerRunner needs a launcher or an execute_fn")
+            launcher = BareRunLauncher(execute_fn)
         self._store = store
-        self._execute_fn = execute_fn
+        self._launcher = launcher
         self._on_task_started = on_task_started
         self._on_task_completed = on_task_completed
         self._poll_interval = poll_interval
@@ -139,6 +156,7 @@ class SchedulerRunner:
         registry = ActivityRegistry.shared()
         registry.on_rearm(poke)
         try:
+            await self._adopt_unsettled()
             while self._running:
                 try:
                     await self._check_and_spawn()
@@ -179,20 +197,23 @@ class SchedulerRunner:
             logger.info("Spawning scheduled task %s: %s", task.id, task.description)
 
             bg = background.start(
-                self._run_with_semaphore(task.id, task.description),
+                self._run_with_semaphore(task),
                 holder=f"scheduled-task:{task.id}",
                 reason=task.description[:80],
                 kind=BusyKind.SCHEDULED_TASK,
             )
-            self._active_tasks.add(bg)
-            bg.add_done_callback(self._active_tasks.discard)
+            self._track(bg)
+
+    def _track(self, task: asyncio.Future[Any]) -> None:
+        self._active_tasks.add(task)  # type: ignore[arg-type]
+        task.add_done_callback(self._active_tasks.discard)  # type: ignore[arg-type]
 
     async def _publish_wake(self) -> None:
         """Tell the activity registry when the next task is due.
 
         So a process that is suspended while nothing runs is woken for
-        it (``core/activity``). Times are stored as local wall-clock
-        times; the wake is in UTC.
+        it (``core/activity``). The store answers in UTC; a naive time is
+        read as the machine's local time.
         """
         try:
             due = await self._store.next_pending_at()
@@ -203,68 +224,129 @@ class SchedulerRunner:
         self._next_due = at
         ActivityRegistry.shared().wake(self._wake_holder, at, "a scheduled task")
 
-    async def _run_with_semaphore(self, task_id: str, description: str) -> None:
-        """Acquire the semaphore, then execute the task."""
+    async def _run_with_semaphore(self, task: ScheduledTask) -> None:
+        """Acquire the semaphore, then run the task."""
         async with self._semaphore:
-            await self._execute_task(task_id, description)
+            await self._execute_task(task)
 
-    async def _execute_task(self, task_id: str, description: str) -> None:
-        """Execute a single task with a timeout.
+    async def _execute_task(self, task: ScheduledTask) -> None:
+        """Start the task's run and wait until it ends or pauses, with a timeout.
 
-        If the task has a recurrence pattern, a new pending task is created
-        for the next occurrence after completion (success or failure).
+        A recurring task gets its next occurrence once the run is over, or
+        as soon as it pauses on the person: the schedule does not wait on
+        an approval.
         """
-        # A callback is a courtesy to a listener: one that raises must not
-        # leave the task marked running forever (started) or skip the
-        # next occurrence of a recurring task (completed).
-        if self._on_task_started:
-            try:
-                self._on_task_started(task_id, description)
-            except Exception:
-                logger.exception("on_task_started callback failed for task %s", task_id)
-
-        # ``unless_cancelled`` on every terminal write: a cancel issued
-        # while the task was running used to be overwritten here, so the
-        # user was told the recurring schedule had stopped and the next
-        # occurrence was created anyway.
         try:
-            result = await asyncio.wait_for(
-                self._execute_fn(description),
-                timeout=self._task_timeout,
+            handle = await self._launcher.launch(task)
+        except Exception as exc:
+            logger.error("Task %s could not start: %s", task.id, exc)
+            failed = ScheduledRun.fire(
+                task_id=task.series_id,
+                occurrence_id=task.id,
+                session_id="",
+                title="",
+                mode=task.permission_mode,
+            ).ended(RunOutcome.FAILED, str(exc))
+            await self._finish(task, failed, reschedule=True)
+            return
+
+        self._notify(
+            self._on_task_started,
+            ScheduledRunEvent.of(handle.run, task_id=task.id, description=task.description),
+            "on_task_started",
+            task.id,
+        )
+
+        try:
+            run = await asyncio.wait_for(handle.first_stop(), timeout=self._task_timeout)
+        except TimeoutError:
+            logger.error("Task %s timed out after %.0fs", task.id, self._task_timeout)
+            run = await handle.abort(f"Task timed out after {self._task_timeout:.0f}s")
+        except Exception as exc:
+            logger.error("Task %s failed: %s", task.id, exc)
+            run = await handle.abort(str(exc))
+
+        if run.outcome is RunOutcome.WAITING:
+            logger.info("Task %s waits on the person in session %s", task.id, run.session_id)
+            await self._reschedule_if_recurring(task.id)
+            self._track(
+                background.daemon(self._settle_later(task, handle), name="scheduled-run-wait")
             )
-            succeeded, detail = True, str(result)
+            return
+        await self._finish(task, run, reschedule=True)
+
+    async def _settle_later(self, task: ScheduledTask, handle: ScheduledRunHandle) -> None:
+        """Wait for a paused run to be answered or to give up, then settle its task."""
+        try:
+            run = await handle.settled()
+        except Exception as exc:
+            logger.error("Task %s: its paused run could not be followed: %s", task.id, exc)
+            run = await handle.abort(str(exc))
+        await self._finish(task, run, reschedule=False)
+
+    async def _adopt_unsettled(self) -> None:
+        """Pick up the runs a previous process left: settle the dead, follow the waiting."""
+        try:
+            handles = await self._launcher.adopt_unsettled()
+        except Exception:
+            logger.exception("could not pick up the scheduled runs left unfinished")
+            return
+        for handle in handles:
+            task = await self._store.get(handle.run.occurrence_id)
+            if task is None:
+                continue
+            if handle.run.outcome.is_final:
+                await self._finish(task, handle.run, reschedule=True)
+            else:
+                self._track(
+                    background.daemon(self._settle_later(task, handle), name="scheduled-run-wait")
+                )
+
+    async def _finish(self, task: ScheduledTask, run: ScheduledRun, *, reschedule: bool) -> None:
+        """Write the task's outcome, tell the listener, and schedule what comes next."""
+        succeeded = run.outcome is RunOutcome.SUCCEEDED
+        # ``unless_cancelled``: a cancel issued while the task was running
+        # used to be overwritten here, so the user was told the recurring
+        # schedule had stopped and the next occurrence was created anyway.
+        if succeeded:
             written = await self._store.update_status(
-                task_id, TaskStatus.completed, result=result, unless_cancelled=True
+                task.id, TaskStatus.completed, result=run.detail, unless_cancelled=True
             )
-            logger.info("Task %s completed", task_id)
-        except asyncio.TimeoutError:
-            succeeded, detail = False, f"Task timed out after {self._task_timeout:.0f}s"
+            logger.info("Task %s completed", task.id)
+        else:
             written = await self._store.update_status(
-                task_id, TaskStatus.failed, error=detail, unless_cancelled=True
+                task.id, TaskStatus.failed, error=run.detail, unless_cancelled=True
             )
-            logger.error("Task %s timed out after %.0fs", task_id, self._task_timeout)
-        except Exception as e:
-            succeeded, detail = False, str(e)
-            written = await self._store.update_status(
-                task_id, TaskStatus.failed, error=detail, unless_cancelled=True
-            )
-            logger.error("Task %s failed: %s", task_id, detail)
+            logger.error("Task %s failed: %s", task.id, run.detail)
 
         if written is False:
             # The terminal write lost to a cancel. Neither notifying a
             # completion nor rescheduling is honest here — the user was
             # told the schedule had stopped.
-            logger.info("Task %s was cancelled while running — not rescheduling", task_id)
+            logger.info("Task %s was cancelled while running — not rescheduling", task.id)
             return
 
-        if self._on_task_completed:
-            try:
-                self._on_task_completed(task_id, description, succeeded, detail)
-            except Exception:
-                logger.exception("on_task_completed callback failed for task %s", task_id)
+        self._notify(
+            self._on_task_completed,
+            ScheduledRunEvent.of(run, task_id=task.id, description=task.description),
+            "on_task_completed",
+            task.id,
+        )
+        if reschedule:
+            # Even after failure — the schedule continues.
+            await self._reschedule_if_recurring(task.id)
 
-        # Reschedule recurring tasks (even after failure — the schedule continues)
-        await self._reschedule_if_recurring(task_id)
+    @staticmethod
+    def _notify(
+        listener: RunListener | None, event: ScheduledRunEvent, name: str, task_id: str
+    ) -> None:
+        """A callback is a courtesy to a listener: one that raises changes nothing."""
+        if listener is None:
+            return
+        try:
+            listener(event)
+        except Exception:
+            logger.exception("%s callback failed for task %s", name, task_id)
 
     async def _reschedule_if_recurring(self, task_id: str) -> None:
         """If the task has a recurrence pattern, create the next occurrence."""
@@ -274,27 +356,17 @@ class SchedulerRunner:
         if task.status == TaskStatus.cancelled:
             logger.info("Task %s cancelled — recurrence stopped", task_id)
             return
-
-        recurrence = task.recurrence_obj
-        if recurrence is None:
+        # ``now`` collapses the occurrences that elapsed while igni was
+        # closed: one catch-up run, then back on phase, in the task's zone.
+        next_task = task.next_occurrence(datetime.now(UTC))
+        if next_task is None:
             logger.warning("Could not compute next occurrence for task %s", task_id)
             return
-        # ``not_before=now`` collapses the occurrences that elapsed while
-        # igni was closed. Anchoring purely on ``scheduled_at`` meant a
-        # weekend offline with an hourly task came back as ~48 immediately
-        # due occurrences, each replayed as a full unattended agent turn
-        # with the main toolset. One catch-up run, then back on phase.
-        next_at = recurrence.next_after(task.scheduled_at, not_before=datetime.now())
-
-        next_task = ScheduledTask.new(
-            description=task.description,
-            scheduled_at=next_at,
-            recurrence=task.recurrence,
-        )
         await self._store.add(next_task)
         logger.info(
-            "Rescheduled recurring task %s → %s at %s",
+            "Rescheduled recurring task %s → %s at %s (%s)",
             task_id,
             next_task.id,
-            next_at.strftime("%Y-%m-%d %H:%M"),
+            next_task.scheduled_at.strftime("%Y-%m-%d %H:%M"),
+            next_task.time_zone,
         )
