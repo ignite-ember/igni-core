@@ -102,7 +102,7 @@ async def test_a_run_never_touches_or_blocks_the_open_chat(rig: Rig, brain: Brai
     assert not [
         m
         for m in rig.sent_in(rig.backend.session_id)
-        if isinstance(m, msg.UserMessageReceived) and m.scheduled_task_id
+        if isinstance(m, msg.UserMessageReceived) and "Summarise" in m.text
     ]
 
 
@@ -113,9 +113,7 @@ async def test_the_run_is_streamed_to_the_windows_and_kept_in_its_session(rig: R
 
     sent = rig.sent_in(run.session_id)
     echo = [m for m in sent if isinstance(m, msg.UserMessageReceived)]
-    assert [(e.text, e.scheduled_task_id) for e in echo] == [
-        ("Check the nightly build", task.series_id)
-    ]
+    assert [e.text for e in echo] == ["Check the nightly build"], "the description, unwrapped"
     assert any(isinstance(m, msg.RunStarted) for m in sent), "streamed live"
     assert any(isinstance(m, msg.RunCompleted) for m in sent)
     stored = await rig.stored_runs(rig.runtime(run.session_id).backend, run.session_id)
@@ -222,6 +220,7 @@ async def test_a_suspended_vm_is_woken_when_a_waiting_run_is_due_to_give_up(rig:
     waiting = await rig.run_of(task, RunOutcome.WAITING)
 
     assert ActivityRegistry.shared().wake_at() == waiting.give_up_at
+    assert rig.runtime(waiting.session_id).is_busy(), "held: the evictor spares it"
     (requirement_id,) = rig.waiting(waiting.session_id)
     answer = msg.HITLResponse(
         id="h-1", requirement_id=requirement_id, action="confirm", session_id=waiting.session_id
@@ -229,6 +228,37 @@ async def test_a_suspended_vm_is_woken_when_a_waiting_run_is_due_to_give_up(rig:
     await asyncio.wait_for(rig.send(answer), 20)
     await rig.run_of(task)
     assert ActivityRegistry.shared().wake_at() is None, "nothing left to wake for"
+    assert not rig.runtime(waiting.session_id).is_busy(), "let go once the run is over"
+
+
+async def test_a_second_approval_waits_its_own_full_wait(tmp_path: Path, brain: Brain) -> None:
+    """Looked at once a second, the run never sees the resumed turn working between the two."""
+    rig = await Rig(tmp_path, look_every=1.0).start()
+    try:
+        await _second_approval(rig)
+    finally:
+        await rig.stop()
+
+
+async def _second_approval(rig: Rig) -> None:
+    task = await rig.schedule("deploy the site twice")
+    first = await rig.run_of(task, RunOutcome.WAITING)
+    (one,) = rig.waiting(first.session_id)
+    answer = msg.HITLResponse(
+        id="h-1", requirement_id=one, action="confirm", session_id=first.session_id
+    )
+    await asyncio.wait_for(rig.send(answer), 20)
+
+    async def paused_again() -> ScheduledRun | None:
+        (run,) = await rig.log.for_task(task.series_id)
+        waiting = run.outcome is RunOutcome.WAITING and run.give_up_at != first.give_up_at
+        return run if waiting and rig.waiting(run.session_id) else None
+
+    second = await eventually(paused_again)
+    assert second.give_up_at is not None and first.give_up_at is not None
+    assert second.give_up_at > first.give_up_at, "the wait starts again"
+    assert ActivityRegistry.shared().wake_at() == second.give_up_at
+    assert (rig.project / "deployed.txt").exists()
 
 
 # ── Retention ────────────────────────────────────────────────────

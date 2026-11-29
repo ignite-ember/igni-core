@@ -75,14 +75,6 @@ class UserMessageReceived(Message):
             "`extension_id` is set too. Empty otherwise."
         ),
     )
-    scheduled_task_id: str = Field(
-        default="",
-        description=(
-            "Set when a scheduled task's run opened its session with this message: the task's "
-            "`series_id`. Show it as the task's prompt, not as something the person typed. "
-            "Empty otherwise."
-        ),
-    )
 
 
 class RequirementResolved(Message):

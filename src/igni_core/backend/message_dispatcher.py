@@ -295,16 +295,14 @@ class MessageDispatcher:
         )
         await self._run_turn(ExtensionMessage.wrap(extension_id, text), media.files, "")
 
-    async def post_scheduled(self, task_id: str, description: str, prompt: str) -> None:
+    async def post_scheduled(self, description: str, prompt: str) -> None:
         """A scheduled task's run: its prompt as the session's turn, streamed to every view.
 
-        Every view paints ``description`` as the task's prompt; the agent is
-        given ``prompt``. Returns once the turn has ended or paused on the
+        Every view paints ``description``; the agent is given ``prompt``. The
+        session's tag (``scheduled_task_id`` in the session list) says whose run it is. Returns once the turn has ended or paused on the
         person; a paused turn goes on as any other, when it is answered.
         """
-        await self._transport.send(
-            msg.UserMessageReceived(text=description, client_id="", scheduled_task_id=task_id)
-        )
+        await self._transport.send(msg.UserMessageReceived(text=description, client_id=""))
         outcome = await self._stream(self._backend.run_message(prompt, media=None), "")
         if outcome is _RunOutcome.ENDED:
             await self._run_queued()

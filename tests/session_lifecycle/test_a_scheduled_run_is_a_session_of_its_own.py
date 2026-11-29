@@ -87,7 +87,7 @@ async def test_a_run_opens_its_own_session_and_the_pushes_name_it(rig: Lifecycle
         for f in window.frames
         if f.type == "user_message_received" and f.session_id == run_session
     ]
-    assert [f.data.get("scheduled_task_id") for f in echoed] == [started["task_id"]]
+    assert [f.data.get("text") for f in echoed] == [REPORT]
 
     runs = await window.rpc("get_scheduled_task_runs", {"task_id": started["task_id"]})
     assert [(r["session_id"], r["outcome"]) for r in runs] == [(run_session, "succeeded")]

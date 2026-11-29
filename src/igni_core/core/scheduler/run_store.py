@@ -33,14 +33,14 @@ class RunLog:
     async def save(self, run: ScheduledRun) -> None:
         """Write ``run``: a new line, or the line it already has, brought up to date."""
         async with self._db.session() as session, session.begin():
-            row = (await session.execute(self._select_one(run.run_id))).scalar_one_or_none()
-            if row is None:
-                row = ScheduledRunModel.from_run(run)
-                for column, value in self._db.scope.stamp().items():
-                    setattr(row, column, value)
-                session.add(row)
-            else:
-                row.write(run)
+            found = (await session.execute(self._select_one(run.run_id))).scalar_one_or_none()
+            if found is not None:
+                found.write(run)
+                return
+            row = ScheduledRunModel.from_run(run)
+            for column, value in self._db.scope.stamp().items():
+                setattr(row, column, value)
+            session.add(row)
 
     async def get(self, run_id: str) -> ScheduledRun | None:
         async with self._db.session() as session:

@@ -90,6 +90,10 @@ class Brain:
             return _said("Hello from the chat.")
         if last.role == "tool" and str(last.content).startswith("Blocked:"):
             return _said("Not run.")
+        asked = [m for m in messages if m.role == "user"]
+        twice = asked and "twice" in str(asked[-1].content)
+        if twice and last.role == "tool" and last.tool_call_id == "shell-1":
+            return _call("shell-2", "run_shell_command", command="touch again.txt")
         return _said("Deployed.")
 
 
@@ -142,7 +146,8 @@ class ScriptedModel(Model):
 class Rig:
     """The app's orchestrator over a real boot session, whose pool makes real sessions."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, look_every: float = 0.05) -> None:
+        self.look_every = look_every
         self.project = tmp_path / "project"
         self.project.mkdir(parents=True, exist_ok=True)
         self.windows = CapturingTransport()
@@ -192,7 +197,7 @@ class Rig:
         )
         push.bind_scheduled_runs(
             PoolScheduledRuns.factory(
-                self.orchestrator, policy=lambda _dir: self.policy, look_every=0.05
+                self.orchestrator, policy=lambda _dir: self.policy, look_every=self.look_every
             )
         )
         push.start_scheduler(self.backend)

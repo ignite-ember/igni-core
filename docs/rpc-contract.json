@@ -10001,12 +10001,6 @@
           "title": "Queued",
           "type": "boolean"
         },
-        "scheduled_task_id": {
-          "default": "",
-          "description": "Set when a scheduled task's run opened its session with this message: the task's `series_id`. Show it as the task's prompt, not as something the person typed. Empty otherwise.",
-          "title": "Scheduled Task Id",
-          "type": "string"
-        },
         "service_client_id": {
           "default": "",
           "description": "Set when the extension's service sent the message: that service's client id. `extension_id` is set too. Empty otherwise.",

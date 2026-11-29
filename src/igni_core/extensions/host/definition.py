@@ -1298,12 +1298,21 @@ TYPES = (
         "One scheduled task.",
         field("id", "str"),
         field("description", "str", "What the agent is asked to do."),
-        field("scheduled_at", "str", "ISO 8601, when it is next due."),
+        field("scheduled_at", "str", "ISO 8601 wall time in `time_zone`, when it is next due."),
         field("created_at", "str", "ISO 8601, when it was made."),
         field("status", "str", "`pending`, `running`, `completed`, `failed` or `cancelled`."),
         field("result", "str", "What it left behind, when it has run."),
         field("error", "str", "Why it failed, when it did."),
         field("recurrence", "str", "How it repeats, when it does."),
+        field("series_id", "str", "The id every occurrence of a recurring task shares."),
+        field(
+            "permission_mode",
+            "str",
+            "How its runs treat approvals: `default` (Ask), `bypassPermissions` (Auto), "
+            "`dontAsk` (Strict).",
+        ),
+        field("time_zone", "str", "The IANA zone `scheduled_at` is read in."),
+        field("due_at", "str", "ISO 8601 in UTC, when it is next due."),
     ),
     typedef(
         "ProcessRow",

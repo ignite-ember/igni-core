@@ -93,6 +93,8 @@ def test_a_row_reads_every_field_of_an_agno_session():
         "run_count": 2,
         "summary": "did things",
         "agent_name": "igni",
+        "scheduled_task_id": "",
+        "scheduled_fired_at": "",
     }
 
 

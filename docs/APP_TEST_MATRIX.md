@@ -274,6 +274,9 @@ Repeatable and deferred work.
 | `execute_scheduled_task` | Executing one whose session is gone. Sweep: **answers** (`--mutating`). | `answers` |
 | `cancel_scheduled_task` | Cancelling one already executing. Sweep: **answers** (`--mutating`). | `answers` |
 | `start_scheduler` | Starting twice. Sweep: **answers** (`--mutating`). | `answers` |
+| `get_scheduled_task_runs` | A task with no runs; a recurring task's runs under any occurrence's id; a run whose session was deleted. Covered by `tests/test_a_scheduled_task_runs_in_a_session_of_its_own.py`. | `todo` |
+| `set_scheduled_task_mode` | Auto from a program (refused, window only); Strict while a run waits (the next run takes it). Covered by `tests/test_the_agent_cannot_give_a_scheduled_task_auto.py`. | `todo` |
+| `set_time_zone` | An unknown zone (refused); a zone then `/schedule … at 9am`. Covered by `tests/test_a_scheduled_task_fires_by_its_own_time_zone.py`. | `todo` |
 | `loop_status` | A loop with no iterations left. Sweep: **answers** (`--mutating`). | `answers` |
 | `loop_pause` | Pausing between iterations vs mid-iteration. Sweep: **answers** (`--mutating`). | `answers` |
 | `loop_resume` | Resuming one that was cancelled. Sweep: **answers** (`--mutating`). | `answers` |

@@ -392,7 +392,6 @@
       "extension_id",
       "id",
       "queued",
-      "scheduled_task_id",
       "service_client_id",
       "session_id",
       "text",

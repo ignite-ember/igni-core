@@ -205,7 +205,9 @@ class TestDueAndNext:
 
         monkeypatch.setattr("igni_core.core.scheduler.store.datetime", Frozen)
         await store.add(
-            ScheduledTask(id="edge", description="x", scheduled_at=moment, created_at=moment)
+            ScheduledTask(
+                id="edge", description="x", scheduled_at=moment, created_at=moment, time_zone="UTC"
+            )
         )
         await store.add(
             ScheduledTask(
@@ -213,6 +215,7 @@ class TestDueAndNext:
                 description="x",
                 scheduled_at=moment + timedelta(seconds=1),
                 created_at=moment,
+                time_zone="UTC",
             )
         )
 
@@ -235,7 +238,7 @@ class TestDueAndNext:
         await store.update_status("done", TaskStatus.completed)
         await store.update_status("far", TaskStatus.running)
 
-        assert await store.next_pending_at() == near.scheduled_at
+        assert await store.next_pending_at() == near.due_at, "the earliest instant, in UTC"
 
     @pytest.mark.asyncio
     async def test_next_pending_at_is_none_when_nothing_is_pending(self, store):

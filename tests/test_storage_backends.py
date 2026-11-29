@@ -202,6 +202,17 @@ async def test_scheduled_runs_are_scoped_and_kept(database_url: DatabaseUrl):
 
     await log.save(listed[2].model_copy(update={"session_deleted": True}))
     assert [r.run_id for r in await log.beyond_kept("series", 2)] == [runs[0].run_id]
+    old_waiting = ScheduledRun.fire(
+        task_id="series",
+        occurrence_id="o-old",
+        session_id="s-old",
+        title="waits",
+        mode=TaskRunMode.ASK,
+        now=fired - timedelta(days=1),
+    ).model_copy(update={"outcome": RunOutcome.WAITING})
+    await log.save(old_waiting)
+    beyond = [r.run_id for r in await log.beyond_kept("series", 2)]
+    assert old_waiting.run_id not in beyond, "a run still waiting keeps its session"
     assert await RunLog(db=theirs).for_task("series") == []
     assert await RunLog(db=theirs).get(runs[0].run_id) is None
 

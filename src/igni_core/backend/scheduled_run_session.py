@@ -73,6 +73,7 @@ class ScheduledRunSession(ScheduledRunHandle):
         self._look_every = look_every
         self._turn: asyncio.Task[None] | None = None
         self._holder = f"scheduled-run:{run.run_id}"
+        self._asked: frozenset[str] | None = None
 
     @classmethod
     def titled(cls, task: ScheduledTask, fired_at: datetime) -> str:
@@ -124,7 +125,7 @@ class ScheduledRunSession(ScheduledRunHandle):
         await self._log.save(self._run)
         self._turn = self._orchestrator.in_flight.spawn(
             self._orchestrator.dispatcher_for(runtime).post_scheduled(
-                task.series_id, task.description, wrap_scheduled_prompt(task.description)
+                task.description, wrap_scheduled_prompt(task.description)
             ),
             name="scheduled-run",
         )
@@ -148,7 +149,7 @@ class ScheduledRunSession(ScheduledRunHandle):
             if state is ActivityState.IDLE and turn_over:
                 await self._finish(await self._from_history())
             elif state is ActivityState.WAITING:
-                if self._run.outcome is not RunOutcome.WAITING:
+                if self._run.outcome is not RunOutcome.WAITING or self._asks_anew():
                     await self._waiting()
                 elif self._run.give_up_at is not None and _now() >= self._run.give_up_at:
                     await self._give_up()
@@ -176,7 +177,21 @@ class ScheduledRunSession(ScheduledRunHandle):
         await self._finish(await self._from_history())
         return self._run
 
+    def _waiting_on(self) -> frozenset[str]:
+        """The approvals the run's session waits on now."""
+        runtime = self._orchestrator.pool.find(self._run.session_id)
+        if runtime is None:
+            return frozenset()
+        hitl = runtime.backend.controllers.hitl
+        return frozenset(r.requirement_id for m in hitl.waiting_messages() for r in m.requirements)
+
+    def _asks_anew(self) -> bool:
+        """A different approval than the one the wait began for: its wait starts again."""
+        now = self._waiting_on()
+        return bool(now) and self._asked is not None and now != self._asked
+
     async def _waiting(self) -> ScheduledRun:
+        self._asked = self._waiting_on()
         give_up_at = _now() + self._wait
         await self._record(
             self._run.model_copy(update={"outcome": RunOutcome.WAITING, "give_up_at": give_up_at})

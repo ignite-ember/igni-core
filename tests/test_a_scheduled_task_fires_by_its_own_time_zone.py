@@ -210,3 +210,16 @@ def test_the_migration_gives_existing_tasks_the_machine_s_zone(tmp_path: Path) -
     assert row.permission_mode == "default"
     assert row.time_zone == machine.name
     assert datetime.fromisoformat(str(row.due_at)) == machine.to_utc(wall).replace(tzinfo=None)
+
+
+def test_a_daily_task_s_next_instant_is_never_in_the_past_during_the_repeated_hour() -> None:
+    """At 01:15 EST, the second pass of the hour, today's 01:30 EDT has already gone by."""
+    task = ScheduledTask.new(
+        "night job", datetime(2026, 10, 31, 1, 30), "every 1 days", time_zone=NEW_YORK
+    )
+    now = _utc(2026, 11, 1, 6, 15)
+
+    nxt = task.next_occurrence(now)
+
+    assert nxt is not None and nxt.due > now
+    assert nxt.scheduled_at == datetime(2026, 11, 2, 1, 30)
