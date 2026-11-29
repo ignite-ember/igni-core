@@ -59,6 +59,8 @@ class DecidedBy(StrEnum):
     BYPASS_GUARD = "bypass_guard"
     #: A text-only model reading a media file its turn named.
     VISION_DISABLED = "vision_disabled"
+    #: The turn's budget: the call would cross one of the turn's limits.
+    LIMIT = "limit"
 
     @classmethod
     def of_policy(cls, source: str) -> DecidedBy:

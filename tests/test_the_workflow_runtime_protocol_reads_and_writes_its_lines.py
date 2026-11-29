@@ -249,6 +249,29 @@ def test_a_record_of_a_typed_event_carries_the_payload_as_sent():
 
 
 @pytest.mark.parametrize(
+    "payload",
+    [
+        {"id": "a", "label": "l", "status": "completed", "duration_ms": 5},
+        {"id": "a", "label": "l", "status": "failed", "duration_ms": 5, "error": "no"},
+        {
+            "id": "a",
+            "label": "l",
+            "status": "completed",
+            "duration_ms": 5,
+            "result": "é" * 240,
+            "result_length": 300,
+            "result_truncated": True,
+        },
+    ],
+    ids=["completed-before-result", "failed", "completed-with-result"],
+)
+def test_an_agent_completed_event_with_or_without_its_result_is_recorded_as_sent(payload):
+    event = Reader.parse(_line("agent_completed", payload))
+    assert type(event) is WorkflowProgressEvent
+    assert WorkflowEventRecord.from_event(IDENTITY, event).payload == payload
+
+
+@pytest.mark.parametrize(
     ("phase", "exit_code", "type_", "status"),
     [
         (WorkflowRunPhase.FAILED, 2, "workflow_failed", "failed"),

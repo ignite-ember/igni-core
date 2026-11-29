@@ -292,7 +292,12 @@ class WorkflowEventRecord(BaseModel):
     )
     payload: dict[str, WireJson] = Field(
         description=(
-            "Event details; keys depend on `type`. For the final event added by igni: "
+            "Event details; keys depend on `type`. `agent_started` carries `prompt_preview`, "
+            "the call's prompt cut at 240 characters. `agent_completed` carries `status` "
+            "(`completed`, `failed` or `timeout`) and `duration_ms`; a completed call adds "
+            "`result` (its answer as text, JSON for a non-string answer, cut at 240 "
+            "characters), `result_length` (the whole text's length) and `result_truncated`; "
+            "a failed or timed-out call adds `error`. For the final event added by igni: "
             "`status` (`completed`, `failed` or `cancelled`), `exit_code` and `synthetic`."
         )
     )

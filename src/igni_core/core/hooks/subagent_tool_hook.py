@@ -41,6 +41,8 @@ from igni_core.core.hooks.tool_events import (
     PostToolUsePayload,
     PreToolUsePayload,
 )
+from igni_core.core.limits.current_turn import current
+from igni_core.core.limits.tool_gate import ToolLimitGate
 
 #: The session's Bypass guard, read per call: a reload builds a new one.
 BypassGuardRef = Callable[[], BypassGuard | None]
@@ -83,6 +85,7 @@ class SubAgentToolHook(AgnoCallableAdapter):
         self._firer = HookFirer(executor, session_id) if executor is not None else None
         self._bypass_guard = bypass_guard
         self._safety_stages = _safety_stages(safety)
+        self._gate = ToolLimitGate()
 
     @classmethod
     def on(
@@ -113,6 +116,9 @@ class SubAgentToolHook(AgnoCallableAdapter):
     ) -> Any:
         # Parameter names are Agno's (see AgnoCallableAdapter).
         call_args = args or {}
+        limit = self._gate.check(current(), name, call_args)
+        if limit is not None:
+            return limit
         hook_allowed = False
         if self._firer is not None:
             pre = await self._firer.fire(
