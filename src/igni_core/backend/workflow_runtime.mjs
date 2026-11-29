@@ -33,6 +33,15 @@ import { argv, cwd, exit, stdout, stdin } from "node:process"
 // stray ``setInterval``, say). The events are already written by then.
 const FORCE_EXIT_MS = 3000
 
+// How many characters of a call's prompt the ``agent_started`` event
+// carries for the window.
+const PROMPT_PREVIEW_CHARS = 240
+
+// How many characters of its answer the ``agent_completed`` event
+// carries. Separate from the prompt's, so one can grow without the
+// other.
+const RESULT_PREVIEW_CHARS = 240
+
 // ── CLI parsing ────────────────────────────────────────────────────
 
 function parseArgs(raw) {
@@ -288,6 +297,31 @@ function flushPhases(finalStatus) {
   }
 }
 
+/**
+ * The ``result`` fields of a completed call's ``agent_completed`` event.
+ *
+ * A string result is shown as it is, anything else as its JSON. The
+ * text is cut at ``RESULT_PREVIEW_CHARS``; ``result_length`` is the whole
+ * text's length and ``result_truncated`` says whether it was cut.
+ */
+function resultPreview(result) {
+  let text = ""
+  if (typeof result === "string") {
+    text = result
+  } else if (result !== undefined && result !== null) {
+    try {
+      text = JSON.stringify(result) ?? ""
+    } catch {
+      text = String(result)
+    }
+  }
+  return {
+    result: text.slice(0, RESULT_PREVIEW_CHARS),
+    result_length: text.length,
+    result_truncated: text.length > RESULT_PREVIEW_CHARS,
+  }
+}
+
 function agent(prompt, opts = {}) {
   const {
     label = "agent",
@@ -303,7 +337,7 @@ function agent(prompt, opts = {}) {
       label,
       phase: agentPhase,
       phase_id: phaseStack.length > 0 ? phaseStack[phaseStack.length - 1].phase_id : null,
-      prompt_preview: typeof prompt === "string" ? prompt.slice(0, 240) : "",
+      prompt_preview: typeof prompt === "string" ? prompt.slice(0, PROMPT_PREVIEW_CHARS) : "",
       schema_keys: schema && typeof schema === "object" ? Object.keys(schema) : null,
     })
     let timer
@@ -334,6 +368,7 @@ function agent(prompt, opts = {}) {
           label,
           status: "completed",
           duration_ms: Date.now() - started_at_ms,
+          ...resultPreview(result),
         })
         resolve(result)
       },

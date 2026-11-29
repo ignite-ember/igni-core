@@ -27,13 +27,26 @@ LOOP = ModelTurn(
     text="One more look.",
     tool_calls=[ScriptedToolCall(name="run_shell_command", arguments={"command": "sleep 0"})],
 )
+#: The turn the person stops: every call is a different one, so the loop
+#: detector does not end the turn before the Stop does. The turn left alone
+#: keeps the identical call, and the detector ends that one.
+STOPPED_STEPS = [
+    ModelTurn(
+        text="One more look.",
+        tool_calls=[
+            ScriptedToolCall(name="run_shell_command", arguments={"command": f"sleep 0.{n}"})
+        ],
+    )
+    for n in range(1, 31)
+]
 
 
 @pytest.fixture(scope="module")
 def rig(tmp_path_factory: pytest.TempPathFactory) -> Iterator[LifecycleRig]:
     rig = LifecycleRig(tmp_path_factory.mktemp("runaway"), extra_config=RIG_CONFIG)
+    rig.script.add(f"keep looking {STOPPED}", *STOPPED_STEPS, then=LOOP)
+    rig.script.add(f"keep looking {UNATTENDED}", then=LOOP)
     for mark in (STOPPED, UNATTENDED):
-        rig.script.add(f"keep looking {mark}", then=LOOP)
         rig.script.add(f"probe {mark}", ModelTurn(text="Answered."))
     rig.start()
     try:

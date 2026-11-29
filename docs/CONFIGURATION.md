@@ -465,6 +465,21 @@ orchestration:
   sub_team_timeout: 1800           # Seconds before sub-team times out
   max_task_iterations: 10          # Max iterations for tasks-mode teams
 
+# What one turn may spend
+#
+# A turn that reaches one of these ends: the model is told, and may
+# answer once more in that same turn. The main agent's tool calls and
+# every sub-agent's count against the same budget.
+#
+# max_turn_seconds, when unset, is models.max_run_timeout (300 by
+# default), so a config written before this block still bounds its
+# turns; when set, it wins over that timeout.
+limits:
+  max_tool_calls: 40               # Tool calls one turn may make
+  max_turn_seconds: 300            # Wall clock for one turn (seconds); unset = models.max_run_timeout
+  max_turn_tokens: 0               # Token ceiling for one turn; 0 means none
+  detect_loops: true               # End a turn that repeats the same call
+
 # Task scheduling (background jobs)
 scheduler:
   poll_interval: 30                # Seconds between checking for due tasks
@@ -783,6 +798,29 @@ workspace_trust:
 (comma-separated) can only tighten: the mode applies when it is stricter than
 the configured one, the remotes when no tier named any. An invalid policy
 block fails closed (`never`).
+
+## Organisation switches
+
+Two `permissions` fields only an organisation sets. Each is honoured only
+from the managed-settings file or the group policy; the same field in
+`~/.igni/config.yaml`, a project's config or on the CLI changes nothing.
+Either tier saying `false` is enough.
+
+```yaml
+# managed-settings.yaml, or a group policy's settings
+permissions:
+  allow_bypass: false     # bypassPermissions cannot be entered: not by --auto-approve, /bypass or a tool
+  allow_terminal: false   # no window may open the interactive terminal
+```
+
+- `allow_bypass` (default `true`): `false` forbids the fully automatic
+  `bypassPermissions` mode outright.
+- `allow_terminal` (default `true`): `false` turns igni's interactive
+  terminal off. `terminal_open` is refused with code `refused` and the
+  sentence *the terminal is turned off by your organisation's managed
+  settings (permissions.allow_terminal: false)*; terminals already open
+  keep running until they close. Opening and closing a terminal
+  are written to the audit log ([SECURITY.md](SECURITY.md#6-audit-logging)).
 
 ## Air-gapped mode
 
