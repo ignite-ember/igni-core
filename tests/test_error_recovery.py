@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from igni_core.backend.server import BackendServer
+from igni_core.core.config.schemas.limits import LimitsConfig
 from igni_core.core.config.schemas.models import ModelsConfig
 from igni_core.core.sub_agent_hitl import SubAgentHITLCoordinator
 from igni_core.protocol import messages as msg
@@ -44,7 +45,7 @@ class TestBackendRunMessageErrors:
     async def test_agno_exception_yields_error(self):
         """Agno runtime error should yield an Error protocol message."""
         session = MagicMock()
-        session.settings = SimpleNamespace(models=ModelsConfig(default="m"))
+        session.settings = SimpleNamespace(models=ModelsConfig(default="m"), limits=LimitsConfig())
         session.main_team = MagicMock()
 
         async def _failing_arun(*args, **kwargs):

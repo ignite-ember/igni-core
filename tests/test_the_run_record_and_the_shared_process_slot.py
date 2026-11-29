@@ -34,6 +34,7 @@ from igni_core.backend.push_bridge import PushNotificationBridge
 from igni_core.backend.run_controller import RunController
 from igni_core.backend.schemas_run import HookGateResult, PromptBuildResult, RunPhase
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.config.schemas.limits import LimitsConfig
 from igni_core.core.config.schemas.models import ModelsConfig
 from igni_core.core.hooks.text_only_media_guard import TextOnlyMediaGuard
 from igni_core.core.session.event_log import SessionEventLog
@@ -120,6 +121,7 @@ def _controller(stream_messages: list[msg.Message]) -> tuple[RunController, _Jou
     controller._prompt_builder = _PromptBuilder()
     controller._session = SimpleNamespace(
         main_team=SimpleNamespace(arun=lambda *a, **k: None),
+        settings=SimpleNamespace(limits=LimitsConfig()),
         guardrail_runner=SimpleNamespace(warning_prefix=_no_prefix),
         todo_store=TodoStore(),
         event_log_store=SessionEventLog(),

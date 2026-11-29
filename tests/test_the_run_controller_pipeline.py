@@ -23,6 +23,7 @@ from igni_core.backend.run_controller import RunCancelledError, RunController
 from igni_core.backend.schemas_lifecycle import InterruptedRunSummary
 from igni_core.backend.schemas_run import HookGateResult, PromptBuildResult, RunPhase
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.config.schemas.limits import LimitsConfig
 from igni_core.core.session.event_log import SessionEventLog
 from igni_core.core.session.event_log_schema import (
     VisualizationDeltaDraft,
@@ -174,6 +175,7 @@ class _Rig:
             main_team=self.team,
             guardrail_runner=SimpleNamespace(warning_prefix=_warning_prefix),
             todo_store=TodoStore(),
+            settings=SimpleNamespace(limits=LimitsConfig()),
             take_session_start_context=lambda: "",
             memory_mirror=_Mirror(),
             db="the-db",

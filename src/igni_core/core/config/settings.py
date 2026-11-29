@@ -23,6 +23,7 @@ from igni_core.core.config.schemas import (
     GuardrailsConfig,
     HooksConfig,
     LearningConfig,
+    LimitsConfig,
     MemoryConfig,
     ModelsConfig,
     NetworkConfig,
@@ -81,6 +82,8 @@ class Settings(BaseModel):
     hooks: HooksConfig = Field(default_factory=HooksConfig)
     context: ContextConfig = Field(default_factory=ContextConfig)
     orchestration: OrchestrationConfig = Field(default_factory=OrchestrationConfig)
+    #: What one turn may spend: its tool calls, its wall clock, its tokens.
+    limits: LimitsConfig = Field(default_factory=LimitsConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     learning: LearningConfig = Field(default_factory=LearningConfig)
     reasoning: ReasoningConfig = Field(default_factory=ReasoningConfig)
@@ -109,6 +112,23 @@ class Settings(BaseModel):
         ``PermissionsConfig._confirmation_ask_rules``.
         """
         self.permissions.confirm_commands = list(self.safety.require_confirmation)
+        return self
+
+    @model_validator(mode="after")
+    def _wall_clock_falls_back_to_the_model_timeout(self) -> Settings:
+        """Take the turn's wall clock from ``models.max_run_timeout``.
+
+        The limits block is new; the model timeout is not. A config
+        written before the block set ``models.max_run_timeout`` and
+        nothing else, and it must still bound its turns — so the
+        timeout is the fallback for an unset ``max_turn_seconds``.
+        Compared against the schema default rather than
+        ``model_fields_set`` because the settings loader populates
+        every field.
+        """
+        default = LimitsConfig.model_fields["max_turn_seconds"].default
+        if self.limits.max_turn_seconds == default:
+            self.limits.max_turn_seconds = self.models.max_run_timeout
         return self
 
     @model_validator(mode="after")

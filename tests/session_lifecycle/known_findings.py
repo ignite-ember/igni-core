@@ -55,7 +55,6 @@ FINDINGS: dict[str, Finding] = {
             "history",
             racy=True,
         ),
-        Finding.of("F15", "nothing ends a turn whose model keeps calling tools", "bounded-run"),
         Finding.of(
             "F16",
             "a cancelled run's model call is counted in the session's tokens, or not, by timing",
@@ -69,8 +68,9 @@ FINDINGS: dict[str, Finding] = {
 # cell id (``state.action``, or a scenario's id) -> the findings that turn it red.
 # The findings that main has fixed are gone from this map: F01, F02, F03, F09 and F10
 # by #74 and #76, F04 and F05 by #86, F06 by #86, F13 and F17 by #85, the main
-# agent's part of F07 and igni's credentials in F14 by #63 and #65, and F14 itself
-# by #77 — Bypass keeps every secret file from a read.
+# agent's part of F07 and igni's credentials in F14 by #63 and #65, F14 itself
+# by #77 — Bypass keeps every secret file from a read — and F15 by the turn
+# limits: a turn that keeps calling tools reaches one of its limits and ends.
 #
 # A cell whose findings are all races (or masked by one) is a non-strict xfail: Linux CI
 # and macOS land the same save at different moments. Every other cell is strict.
@@ -96,7 +96,6 @@ CELLS: dict[str, tuple[str, ...]] = {
     "paused.follow_up": ("F16",),
     "paused.restart": ("F12",),
     "paused.two_follow_ups": ("F16",),
-    "runaway.unattended": ("F15",),
     "subagent.cancel": ("F16",),
     "subagent.cancel_twice": ("F16",),
     "subagent.approve": ("F07",),
