@@ -41,6 +41,29 @@ class ThrowawayPostgres:
         admin.dispose()
         return self._server.set(database=self._name).render_as_string(hide_password=False)
 
+    @staticmethod
+    def end_abandoned_transactions(url: str) -> None:
+        """End every transaction still open on the database ``url`` names.
+
+        A test that abandons a backend mid-run, as a kill would, leaves its
+        connections open in this process, and a transaction on one of them
+        is never finished once that test's event loop is closed: its locks
+        would hold a later test's migration for ever. A kill closes the
+        sockets and the server rolls back; this does the same.
+        """
+        engine = create_engine(
+            make_url(url).set(drivername="postgresql+psycopg"), isolation_level="AUTOCOMMIT"
+        )
+        with engine.connect() as connection:
+            connection.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+                    " WHERE datname = current_database() AND pid <> pg_backend_pid()"
+                    " AND state IN ('idle in transaction', 'idle in transaction (aborted)')"
+                )
+            )
+        engine.dispose()
+
     def drop(self) -> None:
         engines.dispose_sync()
         admin = self._admin()
