@@ -74,4 +74,3 @@ def parse_time(text: str, now: datetime | None = None) -> datetime | None:
     if occurrence <= base:
         occurrence += timedelta(days=1)
     return occurrence
-
