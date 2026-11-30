@@ -148,8 +148,10 @@ jobs:
           IGNI_SDK_PYTHON: /tmp/igni-sdks/bin/python
           IGNI_SDK_DIR: ${{ github.workspace }}/.siblings/igni-sdk
           IGNI_APP_DIR: ${{ github.workspace }}/.siblings/igni-app
+          PYTHONUNBUFFERED: "1"
         run: >-
-          uv run pytest tests/ -v -rs -m "not session_lifecycle" -o faulthandler_timeout=240
+          uv run pytest tests/ -v -rs -m "not session_lifecycle" -o faulthandler_timeout=120
+          --capture=no
           --cov=igni_core --cov-branch --cov-report=
           --cov-fail-under=86.5
 
