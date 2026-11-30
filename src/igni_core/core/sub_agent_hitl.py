@@ -220,11 +220,11 @@ class SubAgentHITLCoordinator:
         previous backend died — each returned once."""
         return self.ledger.take_interrupted()
 
-    def forget_spawn(self, run_id: str) -> None:
+    async def forget_spawn(self, run_id: str) -> None:
         """The run is over: its spawn link is of no use to anybody."""
-        self.ledger.forget_spawn(run_id)
+        await self.ledger.forget_spawn(run_id)
 
-    def drop_restored(self) -> int:
+    async def drop_restored(self) -> int:
         """The person cancelled the session's run: drop the approvals a
         previous backend left, so answering one continues nothing.
 
@@ -235,9 +235,9 @@ class SubAgentHITLCoordinator:
         """
         dropped = self.pending.drop_restored()
         for handle in dropped:
-            self.ledger.forget(handle.requirement_id)
+            await self.ledger.forget(handle.requirement_id)
         for run_id in {handle.entry.run_id for handle in dropped}:
-            self.ledger.forget_spawn(run_id)
+            await self.ledger.forget_spawn(run_id)
         return len(dropped)
 
     # ── Questions ─────────────────────────────────────────────────
@@ -303,12 +303,12 @@ class SubAgentHITLCoordinator:
         requirement_id = str(uuid.uuid4())[:8]
         entry = PendingEntry(requirement=req, run_id=run_id, agent_path=path)
         self.pending.add(requirement_id, entry)
-        self.ledger.record(requirement_id, entry)
-        self.ledger.record_spawn(run_id, session_id, path)
+        await self.ledger.record(requirement_id, entry)
+        await self.ledger.record_spawn(run_id, session_id, path)
         self.pending.new_arrival.set()
         return requirement_id
 
-    def update_details(self, req_id: str, details: str) -> None:
+    async def update_details(self, req_id: str, details: str) -> None:
         """Set why a pending question is being asked, on screen too.
 
         Not yet surfaced: it goes out with the new text. Already
@@ -319,12 +319,12 @@ class SubAgentHITLCoordinator:
         if entry is None or entry.event.is_set():
             return
         entry.explain(details)
-        self.ledger.update_request(req_id, entry.request(req_id))
+        await self.ledger.update_request(req_id, entry.request(req_id))
         if entry.surfaced:
             self.pending.queue_update(DetailUpdate(requirement_id=req_id, details=details))
             self.pending.new_arrival.set()
 
-    def resolve(self, req_id: str, action: msg.HITLAction | str) -> bool:
+    async def resolve(self, req_id: str, action: msg.HITLAction | str) -> bool:
         """Called from :meth:`HitlController.resolve_batch`. Returns
         True if handled here.
 
@@ -350,7 +350,7 @@ class SubAgentHITLCoordinator:
         # restored request stays until its run is continued
         # (:meth:`take_ready_restored`): nothing in this process waits
         # on it.
-        self.ledger.forget(req_id)
+        await self.ledger.forget(req_id)
         return True
 
     def _record_refusal(self, entry: PendingEntry) -> None:
@@ -384,13 +384,13 @@ class SubAgentHITLCoordinator:
             self.pending.mark_awaited(req_id, False)
         return entry.requirement
 
-    def cleanup(self, req_id: str) -> None:
+    async def cleanup(self, req_id: str) -> None:
         """Drop the entry once spawn_agent has resumed past it."""
         self.pending.remove(req_id)
         # The spawn link stays until the run's stream ends: a restart
         # while the answered run is still being continued must find it
         # (:meth:`take_interrupted`).
-        self.ledger.forget(req_id)
+        await self.ledger.forget(req_id)
 
     # ── Relays ────────────────────────────────────────────────────
 
@@ -409,22 +409,22 @@ class SubAgentHITLCoordinator:
 
     # ── Turns ──────────────────────────────────────────────────────
 
-    def tool_finished(self, run_id: str, tool_call_id: str, result: str) -> None:
+    async def tool_finished(self, run_id: str, tool_call_id: str, result: str) -> None:
         """A call of ``run_id`` finished (``core/hooks/turn_results.py``).
 
         Kept for the turn a spawn of that run may be waiting in; written
         to the journal once a spawn of the run waits on a person, so a
         restart can continue the turn with every call's result.
         """
-        self.turns.tool_finished(run_id, tool_call_id, result)
+        await self.turns.tool_finished(run_id, tool_call_id, result)
 
     def turn_results(self, run_id: str) -> dict[str, str]:
         """The stored results of ``run_id``'s finished calls."""
         return self.turns.results(run_id)
 
-    def forget_turn(self, run_id: str) -> None:
+    async def forget_turn(self, run_id: str) -> None:
         """``run_id`` is over: its results are of no use to anybody."""
-        self.turns.forget(run_id)
+        await self.turns.forget(run_id)
 
 
 __all__ = ["SubAgentHITLCoordinator"]

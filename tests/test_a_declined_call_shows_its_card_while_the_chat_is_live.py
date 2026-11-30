@@ -24,7 +24,7 @@ async def _nothing():
         yield  # pragma: no cover
 
 
-def _controller() -> HitlController:
+async def _controller() -> HitlController:
     session = MagicMock()
     session.session_id = "s"
     session.main_team.acontinue_run = AsyncMock(return_value=_nothing())
@@ -37,12 +37,12 @@ def _controller() -> HitlController:
     req.tool_execution = SimpleNamespace(
         tool_name="run_shell_command", tool_args={"command": "echo x"}
     )
-    store.register("req-1", PendingRequirement(req=req, run_id="run-1"))
+    await store.register("req-1", PendingRequirement(req=req, run_id="run-1"))
     return HitlController(session, store)
 
 
 async def _frames(action: str) -> list[msg.Message]:
-    controller = _controller()
+    controller = await _controller()
     decision = msg.HITLDecision(requirement_id="req-1", action=action, choice="once")
     return [m async for m in controller.resolve_batch([decision])]
 

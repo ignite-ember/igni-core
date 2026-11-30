@@ -112,7 +112,7 @@ class MessageDispatcher:
             case msg.Typing():
                 await self._on_typing(message)
             case msg.Cancel():
-                self._on_cancel()
+                await self._on_cancel()
             case msg.CancelLogin():
                 await self._on_cancel_login()
             case msg.RPCRequest():
@@ -461,8 +461,8 @@ class MessageDispatcher:
         (sender included — it filters by ``client_id``)."""
         await self._transport.send(message)
 
-    def _on_cancel(self) -> None:
-        self._backend.cancel_run()
+    async def _on_cancel(self) -> None:
+        await self._backend.cancel_run()
 
     async def _on_cancel_login(self) -> None:
         if self._login is not None:

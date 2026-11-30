@@ -83,21 +83,21 @@ class PendingRequirementsStore:
                 self._interrupted_runs.append(stored.run_id)
         return restored
 
-    def begin_continuing(self, run_id: str) -> None:
+    async def begin_continuing(self, run_id: str) -> None:
         """The run's approvals are answered and it is being continued."""
         if self._journal is not None:
-            self._journal.record_continuing(session_id=self._current_session(), run_id=run_id)
+            await self._journal.record_continuing(session_id=self._current_session(), run_id=run_id)
 
-    def end_continuing(self, run_id: str) -> None:
+    async def end_continuing(self, run_id: str) -> None:
         if self._journal is not None:
-            self._journal.forget_continuing(run_id)
+            await self._journal.forget_continuing(run_id)
 
-    def take_interrupted_runs(self) -> list[str]:
+    async def take_interrupted_runs(self) -> list[str]:
         """Runs whose continuation the previous backend did not finish —
         each returned once; the marker goes with it."""
         runs, self._interrupted_runs = self._interrupted_runs, []
         for run_id in runs:
-            self.end_continuing(run_id)
+            await self.end_continuing(run_id)
         return runs
 
     def waiting_messages(self) -> list[msg.RunPaused]:
@@ -117,11 +117,11 @@ class PendingRequirementsStore:
 
     # ── Read/mutate the pending bucket ────────────────────────────
 
-    def register(self, req_id: str, entry: PendingRequirement) -> None:
+    async def register(self, req_id: str, entry: PendingRequirement) -> None:
         """Stash a requirement waiting for the user."""
         self._pending[req_id] = entry
         if self._journal is not None and isinstance(entry.req, RunRequirement):
-            self._journal.record(
+            await self._journal.record(
                 requirement_id=req_id,
                 session_id=self._current_session(),
                 run_id=entry.run_id,
@@ -130,14 +130,14 @@ class PendingRequirementsStore:
                 request=entry.request,
             )
 
-    def pop(self, req_id: str) -> PendingRequirement | None:
+    async def pop(self, req_id: str) -> PendingRequirement | None:
         """Remove and return the pending requirement, or ``None`` if
         unknown. Used by both the sub-agent-claim path (drop the
         main-team entry to keep the store clean) and the user-
         decision resolver."""
         entry = self._pending.pop(req_id, None)
         if entry is not None and self._journal is not None:
-            self._journal.forget(req_id)
+            await self._journal.forget(req_id)
         return entry
 
     def pending_ids(self) -> list[str]:
@@ -148,7 +148,7 @@ class PendingRequirementsStore:
         """The runs with an approval waiting on the person, each once, in the order asked."""
         return list(dict.fromkeys(e.run_id for e in self._pending.values() if e.run_id))
 
-    def sweep_run(self, run_id: str) -> int:
+    async def sweep_run(self, run_id: str) -> int:
         """Remove every pending entry tied to a finished run.
 
         Called when a run completes/errors without going through
@@ -162,7 +162,7 @@ class PendingRequirementsStore:
             self._pending.pop(rid, None)
         self._auto_resolved.pop(run_id, None)
         if self._journal is not None:
-            self._journal.forget_run(run_id)
+            await self._journal.forget_run(run_id)
         if stale:
             logger.debug(
                 "sweep_run: dropped %d stale requirement(s) for run_id=%s",
@@ -171,7 +171,7 @@ class PendingRequirementsStore:
             )
         return len(stale)
 
-    def drop_waiting(self) -> int:
+    async def drop_waiting(self) -> int:
         """Drop every approval waiting on the person, with what the
         evaluator decided for the same runs: the person cancelled the run
         they paused, so no later answer may continue it.
@@ -185,14 +185,14 @@ class PendingRequirementsStore:
         self._auto_resolved.clear()
         if self._journal is not None:
             for req_id in dropped:
-                self._journal.forget(req_id)
+                await self._journal.forget(req_id)
             for run_id in runs:
-                self._journal.forget_run(run_id, origin=ApprovalOrigin.AUTO_RESOLVED)
+                await self._journal.forget_run(run_id, origin=ApprovalOrigin.AUTO_RESOLVED)
         return len(dropped)
 
     # ── Read/mutate the auto-resolved bucket ──────────────────────
 
-    def stash_auto_resolved(self, run_id: str, reqs: list[RunRequirement]) -> None:
+    async def stash_auto_resolved(self, run_id: str, reqs: list[RunRequirement]) -> None:
         """Append evaluator-resolved requirements to the run's bucket.
 
         Used by :meth:`PauseHandler.handle` on the mixed-pause path
@@ -203,11 +203,11 @@ class PendingRequirementsStore:
         self._auto_resolved.setdefault(run_id, []).extend(reqs)
         if self._journal is not None:
             for req in reqs:
-                self._journal.record_auto_resolved(
+                await self._journal.record_auto_resolved(
                     session_id=self._current_session(), run_id=run_id, requirement=req
                 )
 
-    def drain_auto_resolved(self, run_id: str | None) -> list[RunRequirement]:
+    async def drain_auto_resolved(self, run_id: str | None) -> list[RunRequirement]:
         """Pop and return the auto-resolved list for a run.
 
         Returns ``[]`` when ``run_id`` is ``None`` or absent — used
@@ -218,7 +218,7 @@ class PendingRequirementsStore:
             return []
         drained = self._auto_resolved.pop(run_id, [])
         if drained and self._journal is not None:
-            self._journal.forget_run(run_id, origin=ApprovalOrigin.AUTO_RESOLVED)
+            await self._journal.forget_run(run_id, origin=ApprovalOrigin.AUTO_RESOLVED)
         return drained
 
     def auto_resolved_for(self, run_id: str) -> list[RunRequirement]:

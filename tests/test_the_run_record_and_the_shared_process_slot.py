@@ -232,7 +232,7 @@ def _cancellable(phase: RunPhase, supervisor: _FakeSupervisor) -> RunController:
 
 
 class TestCancelAndTheSharedForegroundSlot:
-    def test_an_idle_session_leaves_the_slot_alone(self, fake_supervisor):
+    async def test_an_idle_session_leaves_the_slot_alone(self, fake_supervisor):
         """Escape in a window with no run must not kill another window's build.
 
         The supervisor is one object for the whole BE process, and
@@ -241,17 +241,17 @@ class TestCancelAndTheSharedForegroundSlot:
         owner. Killing it anyway is how an ``alembic upgrade`` in another
         repository died mid-migration with no indication why.
         """
-        _cancellable(RunPhase.idle, fake_supervisor).cancel_run()
+        await _cancellable(RunPhase.idle, fake_supervisor).cancel_run()
 
         assert fake_supervisor.cancelled == 0
 
-    def test_a_finished_session_leaves_the_slot_alone(self, fake_supervisor):
-        _cancellable(RunPhase.done, fake_supervisor).cancel_run()
+    async def test_a_finished_session_leaves_the_slot_alone(self, fake_supervisor):
+        await _cancellable(RunPhase.done, fake_supervisor).cancel_run()
 
         assert fake_supervisor.cancelled == 0
 
-    def test_a_streaming_session_still_kills_its_own_shell(self, fake_supervisor):
-        _cancellable(RunPhase.streaming, fake_supervisor).cancel_run()
+    async def test_a_streaming_session_still_kills_its_own_shell(self, fake_supervisor):
+        await _cancellable(RunPhase.streaming, fake_supervisor).cancel_run()
 
         assert fake_supervisor.cancelled == 1
 
@@ -262,7 +262,7 @@ class TestCancelAndTheSharedForegroundSlot:
         resumed = asyncio.create_task(asyncio.sleep(3600))
         controller._run_tasks = {resumed}
 
-        controller.cancel_run()
+        await controller.cancel_run()
         await asyncio.gather(resumed, return_exceptions=True)
 
         assert fake_supervisor.cancelled == 1

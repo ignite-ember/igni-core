@@ -246,7 +246,7 @@ class _TeamWhoseSubAgentPauses(_PausingTeam):
         try:
             requirement = await self._coordinator.wait_resolved(requirement_id)
         finally:
-            self._coordinator.cleanup(requirement_id)
+            await self._coordinator.cleanup(requirement_id)
         if requirement.confirmation:
             self.ran.append("rm -rf build")
         yield RunContentEvent(content="DONE", run_id="run-1")

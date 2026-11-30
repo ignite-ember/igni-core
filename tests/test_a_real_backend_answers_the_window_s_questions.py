@@ -251,8 +251,8 @@ def test_cancelling_a_sub_agent_run_without_an_id_is_refused(backend):
     assert result.error == "missing run_id"
 
 
-def test_cancelling_when_nothing_runs_does_nothing(backend):
-    backend.cancel_run()
+async def test_cancelling_when_nothing_runs_does_nothing(backend):
+    await backend.cancel_run()
 
     assert backend.processing is False
 

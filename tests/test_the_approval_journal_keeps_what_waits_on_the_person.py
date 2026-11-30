@@ -87,11 +87,13 @@ def changes() -> list[ApprovalChange]:
     stop()
 
 
-def _record(journal: ApprovalJournal, rid: str, origin=ApprovalOrigin.MAIN, **kw):
+async def _record(journal: ApprovalJournal, rid: str, origin=ApprovalOrigin.MAIN, **kw):
     kw.setdefault("session_id", "s1")
     kw.setdefault("run_id", "run-1")
     kw.setdefault("request", _request(rid))
-    return journal.record(requirement_id=rid, origin=origin, requirement=_requirement(rid), **kw)
+    return await journal.record(
+        requirement_id=rid, origin=origin, requirement=_requirement(rid), **kw
+    )
 
 
 def _break(db: Database, table: str) -> None:
@@ -102,7 +104,7 @@ def _break(db: Database, table: str) -> None:
 # --- records ---------------------------------------------------------------
 
 
-def test_only_main_and_sub_agent_origins_ask_a_person():
+async def test_only_main_and_sub_agent_origins_ask_a_person():
     assert {o.value: o.asks_a_person for o in ApprovalOrigin} == {
         "main": True,
         "sub_agent": True,
@@ -113,14 +115,14 @@ def test_only_main_and_sub_agent_origins_ask_a_person():
         ApprovalOrigin("bogus")
 
 
-def test_a_spawn_links_parents_default_to_a_list_of_its_own():
+async def test_a_spawn_links_parents_default_to_a_list_of_its_own():
     one = SpawnLink(run_id="r", session_id="s", agent_session_id="a", agent_name="n")
     two = SpawnLink(run_id="r", session_id="s", agent_session_id="a", agent_name="n")
     one.parents.append(_parent())
     assert two.parents == []
 
 
-def test_a_stored_approval_defaults_to_no_request_and_no_agent_path():
+async def test_a_stored_approval_defaults_to_no_request_and_no_agent_path():
     stored = StoredApproval(
         requirement_id="r",
         session_id="s",
@@ -135,9 +137,9 @@ def test_a_stored_approval_defaults_to_no_request_and_no_agent_path():
 # --- the journal -----------------------------------------------------------
 
 
-def test_a_recorded_approval_is_read_back_with_its_request_and_agent_path(journal):
+async def test_a_recorded_approval_is_read_back_with_its_request_and_agent_path(journal):
     request = _request("a").model_copy(update={"agent_path": ["main", "worker"]})
-    assert _record(journal, "a", request=request).ok
+    assert (await _record(journal, "a", request=request)).ok
 
     [stored] = journal.waiting("s1")
     assert stored.requirement_id == "a"
@@ -148,8 +150,8 @@ def test_a_recorded_approval_is_read_back_with_its_request_and_agent_path(journa
     assert stored.agent_path == ["main", "worker"]
 
 
-def test_a_record_without_request_or_run_reads_back_as_none_and_empty(journal):
-    _record(journal, "a", origin=ApprovalOrigin.AUTO_RESOLVED, request=None, run_id=None)
+async def test_a_record_without_request_or_run_reads_back_as_none_and_empty(journal):
+    await _record(journal, "a", origin=ApprovalOrigin.AUTO_RESOLVED, request=None, run_id=None)
 
     [stored] = journal.waiting("s1")
     assert stored.request is None
@@ -157,70 +159,72 @@ def test_a_record_without_request_or_run_reads_back_as_none_and_empty(journal):
     assert stored.run_id == ""
 
 
-def test_recording_the_same_requirement_again_replaces_the_row(journal):
-    _record(journal, "a", run_id="old")
-    _record(journal, "a", run_id="new")
+async def test_recording_the_same_requirement_again_replaces_the_row(journal):
+    await _record(journal, "a", run_id="old")
+    await _record(journal, "a", run_id="new")
 
     assert [s.run_id for s in journal.waiting("s1")] == ["new"]
 
 
-def test_waiting_gives_one_sessions_rows_oldest_first_with_id_as_tie_break(
+async def test_waiting_gives_one_sessions_rows_oldest_first_with_id_as_tie_break(
     journal, db, monkeypatch
 ):
     clock = iter([100, 100, 50, 100])
     monkeypatch.setattr(
         "igni_core.core.approvals.journal.time", SimpleNamespace(time=lambda: next(clock))
     )
-    _record(journal, "b")
-    _record(journal, "a")
-    _record(journal, "old")
-    _record(journal, "other-session", session_id="s2")
+    await _record(journal, "b")
+    await _record(journal, "a")
+    await _record(journal, "old")
+    await _record(journal, "other-session", session_id="s2")
 
     assert [s.requirement_id for s in journal.waiting("s1")] == ["old", "a", "b"]
     assert [s.requirement_id for s in journal.waiting("s2")] == ["other-session"]
     assert journal.waiting("nobody") == []
 
 
-def test_a_requirement_with_values_json_cannot_hold_is_still_recorded(journal):
+async def test_a_requirement_with_values_json_cannot_hold_is_still_recorded(journal):
     requirement = _requirement("a")
     requirement.tool_execution.tool_args = {"path": Path("/x/é")}
-    assert journal.record(
-        requirement_id="a",
-        session_id="s1",
-        run_id="r",
-        origin=ApprovalOrigin.MAIN,
-        requirement=requirement,
+    assert (
+        await journal.record(
+            requirement_id="a",
+            session_id="s1",
+            run_id="r",
+            origin=ApprovalOrigin.MAIN,
+            requirement=requirement,
+        )
     ).ok
     assert len(journal.waiting("s1")) == 1
 
 
-def test_forget_removes_one_approval_and_an_unknown_id_is_fine(journal):
-    _record(journal, "a")
-    _record(journal, "b")
+async def test_forget_removes_one_approval_and_an_unknown_id_is_fine(journal):
+    await _record(journal, "a")
+    await _record(journal, "b")
 
-    assert journal.forget("a").ok
-    assert journal.forget("nope").ok
+    assert (await journal.forget("a")).ok
+    assert (await journal.forget("nope")).ok
     assert [s.requirement_id for s in journal.waiting("s1")] == ["b"]
 
 
-def test_forget_run_removes_the_run_or_only_one_origin_of_it(journal):
-    _record(journal, "m", origin=ApprovalOrigin.MAIN, run_id="r")
-    _record(journal, "s", origin=ApprovalOrigin.SUB_AGENT, run_id="r")
-    _record(journal, "x", origin=ApprovalOrigin.MAIN, run_id="other")
+async def test_forget_run_removes_the_run_or_only_one_origin_of_it(journal):
+    await _record(journal, "m", origin=ApprovalOrigin.MAIN, run_id="r")
+    await _record(journal, "s", origin=ApprovalOrigin.SUB_AGENT, run_id="r")
+    await _record(journal, "x", origin=ApprovalOrigin.MAIN, run_id="other")
 
-    journal.forget_run("r", origin=ApprovalOrigin.SUB_AGENT)
+    await journal.forget_run("r", origin=ApprovalOrigin.SUB_AGENT)
     assert [s.requirement_id for s in journal.waiting("s1")] == ["m", "x"]
 
-    journal.forget_run("r")
+    await journal.forget_run("r")
     assert [s.requirement_id for s in journal.waiting("s1")] == ["x"]
 
 
-def test_update_request_changes_only_the_shown_request(journal):
-    _record(journal, "a", run_id="r")
-    _record(journal, "b", run_id="r")
+async def test_update_request_changes_only_the_shown_request(journal):
+    await _record(journal, "a", run_id="r")
+    await _record(journal, "b", run_id="r")
     better = _request("a").model_copy(update={"friendly_name": "Better"})
 
-    assert journal.update_request("a", better).ok
+    assert (await journal.update_request("a", better)).ok
 
     by_id = {s.requirement_id: s for s in journal.waiting("s1")}
     assert by_id["a"].request == better
@@ -228,8 +232,10 @@ def test_update_request_changes_only_the_shown_request(journal):
     assert by_id["b"].request.friendly_name == "Shell"
 
 
-def test_the_continuing_marker_is_written_and_forgotten_without_telling_an_app(journal, changes):
-    assert journal.record_continuing(session_id="s1", run_id="run-9").ok
+async def test_the_continuing_marker_is_written_and_forgotten_without_telling_an_app(
+    journal, changes
+):
+    assert (await journal.record_continuing(session_id="s1", run_id="run-9")).ok
     [stored] = journal.waiting("s1")
     assert (stored.requirement_id, stored.origin, stored.run_id, stored.request) == (
         "continuing-run-9",
@@ -238,29 +244,33 @@ def test_the_continuing_marker_is_written_and_forgotten_without_telling_an_app(j
         None,
     )
 
-    assert journal.forget_continuing("run-9").ok
+    assert (await journal.forget_continuing("run-9")).ok
     assert journal.waiting("s1") == []
     assert changes == []
 
 
-def test_auto_resolved_rows_get_their_own_prefixed_id_and_stay_silent(journal, changes):
+async def test_auto_resolved_rows_get_their_own_prefixed_id_and_stay_silent(journal, changes):
     for _ in range(2):
-        journal.record_auto_resolved(session_id="s1", run_id="r", requirement=_requirement("x"))
+        await journal.record_auto_resolved(
+            session_id="s1", run_id="r", requirement=_requirement("x")
+        )
 
     stored = journal.waiting("s1")
     ids = [s.requirement_id for s in stored]
     assert len(set(ids)) == 2
     assert all(i.startswith("auto-") and len(i) == len("auto-") + 12 for i in ids)
     assert {s.origin for s in stored} == {ApprovalOrigin.AUTO_RESOLVED}
-    journal.forget_run("r")
+    await journal.forget_run("r")
     assert changes == []
 
 
-def test_an_app_hears_waiting_and_then_resolved_for_approvals_that_ask_a_person(journal, changes):
-    _record(journal, "m", origin=ApprovalOrigin.MAIN, request=_request("m", "edit_file"))
-    _record(journal, "s", origin=ApprovalOrigin.SUB_AGENT, run_id="r2")
-    journal.forget("m")
-    journal.forget_run("r2")
+async def test_an_app_hears_waiting_and_then_resolved_for_approvals_that_ask_a_person(
+    journal, changes
+):
+    await _record(journal, "m", origin=ApprovalOrigin.MAIN, request=_request("m", "edit_file"))
+    await _record(journal, "s", origin=ApprovalOrigin.SUB_AGENT, run_id="r2")
+    await journal.forget("m")
+    await journal.forget_run("r2")
 
     assert changes == [
         ApprovalChange(
@@ -296,40 +306,40 @@ def test_an_app_hears_waiting_and_then_resolved_for_approvals_that_ask_a_person(
     ]
 
 
-def test_forgetting_an_unknown_approval_tells_nobody(journal, changes):
-    journal.forget("nope")
+async def test_forgetting_an_unknown_approval_tells_nobody(journal, changes):
+    await journal.forget("nope")
     assert changes == []
 
 
-def test_a_failing_listener_does_not_stop_the_journal(journal):
+async def test_a_failing_listener_does_not_stop_the_journal(journal):
     def broken(_: ApprovalChange) -> None:
         raise RuntimeError("app is gone")
 
     stop = approval_events.watch(broken)
     try:
-        assert _record(journal, "a").ok
-        assert journal.forget("a").ok
+        assert (await _record(journal, "a")).ok
+        assert (await journal.forget("a")).ok
     finally:
         stop()
 
 
-def test_another_producers_or_projects_approvals_are_invisible(db):
+async def test_another_producers_or_projects_approvals_are_invisible(db):
     mine = ApprovalJournal(db.in_scope(_scope("p")))
     other_project = ApprovalJournal(db.in_scope(_scope("q")))
     other_producer = ApprovalJournal(
         db.in_scope(StorageScope.for_tenant(Tenant(org="org", producer="person:2"), project="p"))
     )
-    _record(mine, "a")
-    _record(other_project, "a", run_id="q-run")
-    _record(other_producer, "a", run_id="o-run")
+    await _record(mine, "a")
+    await _record(other_project, "a", run_id="q-run")
+    await _record(other_producer, "a", run_id="o-run")
 
-    other_project.forget_run("run-1")
-    other_producer.forget("a")
+    await other_project.forget_run("run-1")
+    await other_producer.forget("a")
 
     assert [s.run_id for s in mine.waiting("s1")] == ["run-1"]
     assert [s.run_id for s in other_project.waiting("s1")] == ["q-run"]
     assert other_producer.waiting("s1") == []
-    mine.forget("a")
+    await mine.forget("a")
     assert mine.waiting("s1") == []
     assert [s.run_id for s in other_project.waiting("s1")] == ["q-run"]
 
@@ -359,9 +369,11 @@ def _bad_rows(db: Database) -> None:
             )
 
 
-def test_unreadable_rows_are_skipped_with_a_warning_and_the_rest_come_back(journal, db, caplog):
+async def test_unreadable_rows_are_skipped_with_a_warning_and_the_rest_come_back(
+    journal, db, caplog
+):
     _bad_rows(db)
-    _record(journal, "good")
+    await _record(journal, "good")
 
     with caplog.at_level(logging.WARNING):
         assert [s.requirement_id for s in journal.waiting("s1")] == ["good"]
@@ -371,39 +383,41 @@ def test_unreadable_rows_are_skipped_with_a_warning_and_the_rest_come_back(journ
         assert f"unreadable row {rid}" in warned
 
 
-def test_deleting_a_row_with_an_unknown_origin_does_not_raise_or_announce(journal, db, changes):
+async def test_deleting_a_row_with_an_unknown_origin_does_not_raise_or_announce(
+    journal, db, changes
+):
     _bad_rows(db)
 
-    assert journal.forget("bad-origin").ok
+    assert (await journal.forget("bad-origin")).ok
     assert changes == []
     with db.sync_session() as session:
         assert session.query(WaitingApprovalModel).count() == 3
 
 
-def test_a_failing_database_gives_ok_false_and_nothing_to_read(journal, db, caplog):
+async def test_a_failing_database_gives_ok_false_and_nothing_to_read(journal, db, caplog):
     _break(db, "waiting_approvals")
 
     with caplog.at_level(logging.WARNING):
-        written = _record(journal, "a")
+        written = await _record(journal, "a")
         assert not written.ok
         assert "waiting_approvals" in written.error
-        assert not journal.forget("a").ok
-        assert not journal.forget_run("r").ok
-        assert not journal.update_request("a", _request("a")).ok
+        assert not (await journal.forget("a")).ok
+        assert not (await journal.forget_run("r")).ok
+        assert not (await journal.update_request("a", _request("a"))).ok
         assert journal.waiting("s1") == []
 
     assert "approval journal: record a failed" in caplog.text
     assert "approval journal: read for s1 failed" in caplog.text
 
 
-def test_an_approval_that_could_not_be_written_is_still_announced(journal, db, changes):
+async def test_an_approval_that_could_not_be_written_is_still_announced(journal, db, changes):
     _break(db, "waiting_approvals")
 
-    assert not _record(journal, "a").ok
+    assert not (await _record(journal, "a")).ok
     assert [c.state for c in changes] == [ApprovalState.WAITING]
 
 
-def test_an_error_that_is_not_the_databases_is_not_swallowed(journal):
+async def test_an_error_that_is_not_the_databases_is_not_swallowed(journal):
     def explode(_session):
         raise ZeroDivisionError
 
@@ -411,7 +425,7 @@ def test_an_error_that_is_not_the_databases_is_not_swallowed(journal):
         journal._write("explode", explode)
 
 
-def test_a_write_that_fails_part_way_leaves_nothing_of_it(journal, db):
+async def test_a_write_that_fails_part_way_leaves_nothing_of_it(journal, db):
     from sqlalchemy.exc import IntegrityError
 
     def half(session):
@@ -450,48 +464,48 @@ def _link(run_id: str = "sub-1", session_id: str = "s1", parents=None) -> SpawnL
     )
 
 
-def test_a_spawn_link_round_trips_with_its_parents(journal):
+async def test_a_spawn_link_round_trips_with_its_parents(journal):
     link = _link(parents=[_parent("c1"), _parent("c2")])
-    assert journal.spawns.record(link).ok
+    assert (await journal.spawns.record(link)).ok
 
     assert journal.spawns.get("sub-1") == link
     assert journal.spawns.get("unknown") is None
 
 
-def test_a_link_with_no_parents_round_trips(journal):
-    journal.spawns.record(_link(parents=[]))
+async def test_a_link_with_no_parents_round_trips(journal):
+    await journal.spawns.record(_link(parents=[]))
     assert journal.spawns.get("sub-1").parents == []
 
 
-def test_recording_a_run_again_replaces_its_link(journal):
-    journal.spawns.record(_link())
-    journal.spawns.record(_link().model_copy(update={"agent_name": "second"}))
+async def test_recording_a_run_again_replaces_its_link(journal):
+    await journal.spawns.record(_link())
+    await journal.spawns.record(_link().model_copy(update={"agent_name": "second"}))
 
     assert journal.spawns.get("sub-1").agent_name == "second"
     assert len(journal.spawns.of_session("s1")) == 1
 
 
-def test_of_session_gives_only_that_sessions_links(journal):
-    journal.spawns.record(_link("a", "s1"))
-    journal.spawns.record(_link("b", "s1"))
-    journal.spawns.record(_link("c", "s2"))
+async def test_of_session_gives_only_that_sessions_links(journal):
+    await journal.spawns.record(_link("a", "s1"))
+    await journal.spawns.record(_link("b", "s1"))
+    await journal.spawns.record(_link("c", "s2"))
 
     assert sorted(link.run_id for link in journal.spawns.of_session("s1")) == ["a", "b"]
     assert journal.spawns.of_session("none") == []
 
 
-def test_forgetting_a_link_removes_only_that_run_and_an_absent_one_is_fine(journal):
-    journal.spawns.record(_link("a"))
-    journal.spawns.record(_link("b"))
+async def test_forgetting_a_link_removes_only_that_run_and_an_absent_one_is_fine(journal):
+    await journal.spawns.record(_link("a"))
+    await journal.spawns.record(_link("b"))
 
-    assert journal.spawns.forget("a").ok
-    assert journal.spawns.forget("zzz").ok
+    assert (await journal.spawns.forget("a")).ok
+    assert (await journal.spawns.forget("zzz")).ok
     assert journal.spawns.get("a") is None
     assert journal.spawns.get("b") is not None
 
 
-def test_a_link_with_unreadable_parents_is_skipped_with_a_warning(journal, db, caplog):
-    journal.spawns.record(_link("good"))
+async def test_a_link_with_unreadable_parents_is_skipped_with_a_warning(journal, db, caplog):
+    await journal.spawns.record(_link("good"))
     for run_id, parents in (("bad-json", "{nope"), ("bad-parent", '[{"agent_name": 1}]')):
         with db.sync_session() as session, session.begin():
             session.execute(
@@ -515,89 +529,89 @@ def test_a_link_with_unreadable_parents_is_skipped_with_a_warning(journal, db, c
     assert "unreadable spawn bad-json" in caplog.text
 
 
-def test_spawn_links_are_scoped(db):
+async def test_spawn_links_are_scoped(db):
     mine = ApprovalJournal(db.in_scope(_scope("p"))).spawns
     theirs = ApprovalJournal(db.in_scope(_scope("q"))).spawns
-    mine.record(_link())
-    theirs.record(_link().model_copy(update={"agent_name": "theirs"}))
+    await mine.record(_link())
+    await theirs.record(_link().model_copy(update={"agent_name": "theirs"}))
 
-    theirs.forget("sub-1")
+    await theirs.forget("sub-1")
 
     assert mine.get("sub-1").agent_name == "worker"
     assert theirs.get("sub-1") is None
     assert [link.agent_name for link in mine.of_session("s1")] == ["worker"]
 
 
-def test_spawn_link_failures_are_results_not_exceptions(journal, db):
+async def test_spawn_link_failures_are_results_not_exceptions(journal, db):
     _break(db, "waiting_spawns")
 
-    assert not journal.spawns.record(_link()).ok
+    assert not (await journal.spawns.record(_link())).ok
     assert journal.spawns.get("sub-1") is None
     assert journal.spawns.of_session("s1") == []
-    assert not journal.spawns.forget("sub-1").ok
+    assert not (await journal.spawns.forget("sub-1")).ok
 
 
 # --- turn results ----------------------------------------------------------
 
 
-def test_turn_results_come_back_keyed_by_call_for_the_run(journal):
-    journal.turns.record("r", "c1", "one")
-    journal.turns.record("r", "c2", "")
-    journal.turns.record("other", "c1", "elsewhere")
+async def test_turn_results_come_back_keyed_by_call_for_the_run(journal):
+    await journal.turns.record("r", "c1", "one")
+    await journal.turns.record("r", "c2", "")
+    await journal.turns.record("other", "c1", "elsewhere")
 
     assert journal.turns.of_run("r") == {"c1": "one", "c2": ""}
     assert journal.turns.of_run("none") == {}
 
 
-def test_a_result_recorded_again_for_the_same_call_replaces_the_old_one(journal):
-    journal.turns.record("r", "c1", "old")
-    journal.turns.record("r", "c1", "new")
+async def test_a_result_recorded_again_for_the_same_call_replaces_the_old_one(journal):
+    await journal.turns.record("r", "c1", "old")
+    await journal.turns.record("r", "c1", "new")
 
     assert journal.turns.of_run("r") == {"c1": "new"}
 
 
-def test_large_and_unicode_results_round_trip(journal):
+async def test_large_and_unicode_results_round_trip(journal):
     big = "é" * 200_000 + "日本"
-    journal.turns.record("r", "c1", big)
+    await journal.turns.record("r", "c1", big)
 
     assert journal.turns.of_run("r") == {"c1": big}
 
 
-def test_forgetting_a_run_removes_only_its_results(journal):
-    journal.turns.record("r", "c1", "a")
-    journal.turns.record("r", "c2", "b")
-    journal.turns.record("other", "c1", "c")
+async def test_forgetting_a_run_removes_only_its_results(journal):
+    await journal.turns.record("r", "c1", "a")
+    await journal.turns.record("r", "c2", "b")
+    await journal.turns.record("other", "c1", "c")
 
-    assert journal.turns.forget("r").ok
-    assert journal.turns.forget("absent").ok
+    assert (await journal.turns.forget("r")).ok
+    assert (await journal.turns.forget("absent")).ok
     assert journal.turns.of_run("r") == {}
     assert journal.turns.of_run("other") == {"c1": "c"}
 
 
-def test_turn_results_are_scoped(db):
+async def test_turn_results_are_scoped(db):
     mine = ApprovalJournal(db.in_scope(_scope("p"))).turns
     theirs = ApprovalJournal(db.in_scope(_scope("q"))).turns
-    mine.record("r", "c1", "mine")
-    theirs.record("r", "c1", "theirs")
+    await mine.record("r", "c1", "mine")
+    await theirs.record("r", "c1", "theirs")
 
-    theirs.forget("r")
+    await theirs.forget("r")
 
     assert mine.of_run("r") == {"c1": "mine"}
     assert theirs.of_run("r") == {}
 
 
-def test_turn_result_failures_are_results_not_exceptions(journal, db):
+async def test_turn_result_failures_are_results_not_exceptions(journal, db):
     _break(db, "turn_results")
 
-    assert not journal.turns.record("r", "c1", "x").ok
+    assert not (await journal.turns.record("r", "c1", "x")).ok
     assert journal.turns.of_run("r") == {}
-    assert not journal.turns.forget("r").ok
+    assert not (await journal.turns.forget("r")).ok
 
 
 # --- tables ----------------------------------------------------------------
 
 
-def test_the_three_tables_have_scoped_keys_and_the_session_index(db):
+async def test_the_three_tables_have_scoped_keys_and_the_session_index(db):
     inspector = inspect(db.sync_session().get_bind())
 
     def pk(table):
@@ -614,7 +628,7 @@ def test_the_three_tables_have_scoped_keys_and_the_session_index(db):
     assert index["column_names"] == ["org", "producer", "project", "session_id"]
 
 
-def test_run_id_and_request_default_to_empty_in_the_database(db):
+async def test_run_id_and_request_default_to_empty_in_the_database(db):
     with db.sync_session() as session, session.begin():
         session.execute(
             text(
@@ -627,7 +641,7 @@ def test_run_id_and_request_default_to_empty_in_the_database(db):
         assert (row.run_id, row.request, row.org, row.producer, row.project) == ("", "", "", "", "")
 
 
-def test_the_same_key_is_refused_within_a_scope_and_allowed_across_scopes(db):
+async def test_the_same_key_is_refused_within_a_scope_and_allowed_across_scopes(db):
     from sqlalchemy.exc import IntegrityError
 
     def turn(project):
@@ -656,7 +670,7 @@ def _change(state=ApprovalState.WAITING) -> ApprovalChange:
     )
 
 
-def test_listeners_hear_each_change_in_the_order_they_started_listening():
+async def test_listeners_hear_each_change_in_the_order_they_started_listening():
     events = ApprovalEvents()
     heard: list[str] = []
     events.watch(lambda c: heard.append(f"first:{c.state.value}"))
@@ -668,7 +682,7 @@ def test_listeners_hear_each_change_in_the_order_they_started_listening():
     assert heard == ["first:waiting", "second:waiting", "first:resolved", "second:resolved"]
 
 
-def test_the_stop_call_unsubscribes_once_and_is_safe_to_repeat():
+async def test_the_stop_call_unsubscribes_once_and_is_safe_to_repeat():
     events = ApprovalEvents()
     heard: list[ApprovalChange] = []
     other: list[ApprovalChange] = []
@@ -683,7 +697,7 @@ def test_the_stop_call_unsubscribes_once_and_is_safe_to_repeat():
     assert len(other) == 1
 
 
-def test_a_raising_listener_does_not_stop_the_others_or_the_announcer():
+async def test_a_raising_listener_does_not_stop_the_others_or_the_announcer():
     events = ApprovalEvents()
     heard: list[ApprovalChange] = []
 
@@ -698,7 +712,7 @@ def test_a_raising_listener_does_not_stop_the_others_or_the_announcer():
     assert len(heard) == 1
 
 
-def test_a_listener_may_stop_itself_while_a_change_is_announced():
+async def test_a_listener_may_stop_itself_while_a_change_is_announced():
     events = ApprovalEvents()
     heard: list[str] = []
     stops: list = []
@@ -716,7 +730,7 @@ def test_a_listener_may_stop_itself_while_a_change_is_announced():
     assert heard == ["once", "steady", "steady"]
 
 
-def test_clear_forgets_every_listener():
+async def test_clear_forgets_every_listener():
     events = ApprovalEvents()
     heard: list[ApprovalChange] = []
     events.watch(heard.append)
@@ -728,13 +742,13 @@ def test_clear_forgets_every_listener():
     assert heard == []
 
 
-def test_a_change_needs_a_known_state_and_names_no_tool_by_default():
+async def test_a_change_needs_a_known_state_and_names_no_tool_by_default():
     assert _change().tool_name == ""
     with pytest.raises(ValidationError):
         ApprovalChange(session_id="s", requirement_id="r", run_id="r", state="gone", origin="main")
 
 
-def test_the_models_describe_the_tables_the_migrations_create(db):
+async def test_the_models_describe_the_tables_the_migrations_create(db):
     inspector = inspect(db.sync_session().get_bind())
     for model in (WaitingApprovalModel, WaitingSpawnModel, TurnResultModel):
         table = model.__table__

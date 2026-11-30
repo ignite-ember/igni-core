@@ -121,7 +121,7 @@ class PoolChatDesk:
     async def cancel(self, *, session_id: str) -> None:
         runtime = self._orchestrator.pool.find(session_id)
         if runtime is not None:
-            runtime.backend.cancel_run()
+            await runtime.backend.cancel_run()
 
 
 class HeldPostFlusher:
