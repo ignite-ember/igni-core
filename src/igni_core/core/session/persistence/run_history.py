@@ -234,6 +234,13 @@ class RunHistory:
                 return str(message.role)
         return "tool"
 
+    async def top_level(self, session_id: str) -> list[Any]:
+        """The session's stored turns — its runs no other run spawned — oldest first."""
+        found = await self._db.get_runs(session_id=session_id, deserialize=True)
+        runs = found[0] if isinstance(found, tuple) else found
+        turns = [run for run in runs or [] if not getattr(run, "parent_run_id", None)]
+        return sorted(turns, key=lambda run: getattr(run, "created_at", 0) or 0)
+
     async def _stored_run_ids(self, session_id: str) -> list[str]:
         found = await self._db.get_runs(session_id=session_id, deserialize=True)
         runs = found[0] if isinstance(found, tuple) else found

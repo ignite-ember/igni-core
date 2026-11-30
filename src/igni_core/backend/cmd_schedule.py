@@ -46,7 +46,8 @@ from igni_core.core.scheduler.clause_parsers import (
     RecurringClauseParser,
     ScheduleClauseParser,
 )
-from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
+from igni_core.core.scheduler.models import ScheduledTask
+from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.store import TaskStore
 from igni_core.protocol.messages import CommandAction
 
@@ -150,7 +151,7 @@ class ScheduleCommand:
         if not task:
             return TaskNotFoundView(task_id=task_id).to_command_result()
         if task.status.is_active:
-            await self._store.update_status(task_id, TaskStatus.cancelled)
+            await self._store.cancel(task_id)
             return TaskCancelledView(task_id=task_id).to_command_result()
         return TaskAlreadyDoneView(task_id=task_id, status=task.status).to_command_result()
 
@@ -167,19 +168,22 @@ class ScheduleCommand:
         parser that returns a :class:`ParsedSchedule` wins. Falls
         back to :class:`ScheduleUsageView` when nothing matches.
         """
+        zone = PersonTimeZone.shared().current()
         for parser in self._parsers:
-            parsed = parser.try_parse(text)
+            parsed = parser.try_parse(text, zone.now())
             if parsed is not None:
-                return await self._create_scheduled_task(parsed)
+                return await self._create_scheduled_task(parsed, zone.name)
         return ScheduleUsageView.to_command_result()
 
-    async def _create_scheduled_task(self, parsed: ParsedSchedule) -> CommandResult:
+    async def _create_scheduled_task(self, parsed: ParsedSchedule, time_zone: str) -> CommandResult:
         """Persist a task from a :class:`ParsedSchedule` and render the
-        success view."""
+        success view. It starts in Ask: the command takes no run mode, so
+        the agent's ``slash_command`` cannot reach a looser one through it."""
         task = ScheduledTask.new(
             description=parsed.description,
             scheduled_at=parsed.scheduled_at,
             recurrence=parsed.recurrence,
+            time_zone=time_zone,
         )
         await self._store.add(task)
         return TaskScheduledView(

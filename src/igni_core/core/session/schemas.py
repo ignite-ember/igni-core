@@ -158,6 +158,17 @@ class SessionTitle(BaseModel):
         return cls(raw=raw).cleaned
 
 
+class ScheduledRunTag(BaseModel):
+    """What a scheduled task's run session carries: the task and when the run fired."""
+
+    #: Key in the session's ``session_data``.
+    KEY: ClassVar[str] = "scheduled_run"
+
+    task_id: str
+    run_id: str
+    fired_at: str = Field(description="When the run fired, as an ISO-8601 UTC instant.")
+
+
 class SessionListRow(BaseModel):
     """Typed wire row for :meth:`SessionListing.list_sessions`.
 
@@ -176,6 +187,8 @@ class SessionListRow(BaseModel):
     run_count: int = 0
     summary: str = ""
     agent_name: str = ""
+    scheduled_task_id: str = ""
+    scheduled_fired_at: str = ""
 
     @classmethod
     def from_agno(cls, s: Any) -> SessionListRow:
@@ -193,8 +206,10 @@ class SessionListRow(BaseModel):
         if s.agent_data and isinstance(s.agent_data, dict):
             agent_name = s.agent_data.get("name", "")
         name = ""
+        tag: ScheduledRunTag | None = None
         if s.session_data and isinstance(s.session_data, dict):
             name = s.session_data.get("session_name", "")
+            tag = cls._scheduled_run(s.session_data.get(ScheduledRunTag.KEY))
         return cls(
             session_id=s.session_id,
             name=name,
@@ -203,7 +218,19 @@ class SessionListRow(BaseModel):
             run_count=run_count,
             summary=summary,
             agent_name=agent_name,
+            scheduled_task_id=tag.task_id if tag is not None else "",
+            scheduled_fired_at=tag.fired_at if tag is not None else "",
         )
+
+    @staticmethod
+    def _scheduled_run(raw: Any) -> ScheduledRunTag | None:
+        """The scheduled-run tag a session's data holds, or ``None`` when it holds none."""
+        if not isinstance(raw, dict):
+            return None
+        try:
+            return ScheduledRunTag.model_validate(raw)
+        except ValueError:
+            return None
 
 
 class SessionReadRow(BaseModel):

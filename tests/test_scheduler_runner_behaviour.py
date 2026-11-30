@@ -44,7 +44,7 @@ class TestOutcomes:
         task = await _running_task(store)
         runner = SchedulerRunner(store=store, execute_fn=_ok, task_timeout=5)
 
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         done = await store.get(task.id)
         assert (done.status, done.result, done.error) == (TaskStatus.completed, "ok", "")
@@ -60,10 +60,12 @@ class TestOutcomes:
         runner = SchedulerRunner(
             store=store,
             execute_fn=forever,
-            on_task_completed=lambda *a: completions.append(a),
+            on_task_completed=lambda e: completions.append(
+                (e.task_id, e.description, e.succeeded, e.detail)
+            ),
             task_timeout=0.2,
         )
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         failed = await store.get(task.id)
         assert failed.status == TaskStatus.failed
@@ -80,10 +82,12 @@ class TestOutcomes:
         runner = SchedulerRunner(
             store=store,
             execute_fn=boom,
-            on_task_completed=lambda *a: completions.append(a),
+            on_task_completed=lambda e: completions.append(
+                (e.task_id, e.description, e.succeeded, e.detail)
+            ),
             task_timeout=5,
         )
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         failed = await store.get(task.id)
         assert (failed.status, failed.error) == (TaskStatus.failed, "the disk is full")
@@ -96,7 +100,7 @@ class TestOutcomes:
             raise RuntimeError("nope")
 
         runner = SchedulerRunner(store=store, execute_fn=boom, task_timeout=5)
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         pending = [t for t in await store.get_all() if t.id != task.id]
         assert len(pending) == 1
@@ -107,7 +111,7 @@ class TestOutcomes:
         task = await _running_task(store)
         runner = SchedulerRunner(store=store, execute_fn=_ok, task_timeout=5)
 
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         assert [t.id for t in await store.get_all(include_done=True)] == [task.id]
 
@@ -119,7 +123,7 @@ class TestOutcomes:
             return "ok"
 
         runner = SchedulerRunner(store=store, execute_fn=remove_midway, task_timeout=5)
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         assert await store.get_all(include_done=True) == []
 
@@ -130,9 +134,10 @@ class TestOutcomes:
             store=store, execute_fn=_ok, on_task_started=started, task_timeout=5
         )
 
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
-        started.assert_called_once_with(task.id, "hello")
+        (event,) = started.call_args.args
+        assert (event.task_id, event.description) == (task.id, "hello")
 
 
 class TestACallbackThatRaises:
@@ -146,7 +151,7 @@ class TestACallbackThatRaises:
         )
 
         with caplog.at_level(logging.ERROR):
-            await runner._execute_task(task.id, task.description)
+            await runner._execute_task(task)
 
         assert (await store.get(task.id)).status == TaskStatus.completed
         assert "listener broke" in caplog.text
@@ -160,7 +165,7 @@ class TestACallbackThatRaises:
             task_timeout=5,
         )
 
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         assert (await store.get(task.id)).status == TaskStatus.completed
         assert len(await store.get_all()) == 1  # the next occurrence is pending

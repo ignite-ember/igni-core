@@ -485,6 +485,8 @@ scheduler:
   poll_interval: 30                # Seconds between checking for due tasks
   task_timeout: 300                # Max seconds per scheduled task (5 min)
   max_concurrent: 1                # Max tasks running at once (bounded by semaphore)
+  approval_wait_hours: 24          # How long a run paused on an approval waits before it gives up
+  keep_runs: 30                    # A task keeps the sessions of its last N runs; older ones are deleted
 
 # Agents & Skills
 # By default, igni scans its own directories AND Claude Code's. Codex

@@ -3850,7 +3850,7 @@
         {
           "name": "scheduled_at",
           "type": "str",
-          "doc": "ISO 8601, when it is next due.",
+          "doc": "ISO 8601 wall time in `time_zone`, when it is next due.",
           "optional": false
         },
         {
@@ -3881,6 +3881,30 @@
           "name": "recurrence",
           "type": "str",
           "doc": "How it repeats, when it does.",
+          "optional": false
+        },
+        {
+          "name": "series_id",
+          "type": "str",
+          "doc": "The id every occurrence of a recurring task shares.",
+          "optional": false
+        },
+        {
+          "name": "permission_mode",
+          "type": "str",
+          "doc": "How its runs treat approvals: `default` (Ask), `bypassPermissions` (Auto), `dontAsk` (Strict).",
+          "optional": false
+        },
+        {
+          "name": "time_zone",
+          "type": "str",
+          "doc": "The IANA zone `scheduled_at` is read in.",
+          "optional": false
+        },
+        {
+          "name": "due_at",
+          "type": "str",
+          "doc": "ISO 8601 in UTC, when it is next due.",
           "optional": false
         }
       ]

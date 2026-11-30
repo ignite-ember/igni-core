@@ -31,19 +31,22 @@ from datetime import datetime, timedelta
 import dateparser
 
 
-def parse_time(text: str) -> datetime | None:
+def parse_time(text: str, now: datetime | None = None) -> datetime | None:
     """Parse a natural language time expression into a datetime.
 
     Uses dateparser for multilingual support. Falls back to None
-    if the text can't be parsed.
+    if the text can't be parsed. ``now`` is the wall-clock time the
+    phrase is read against (the task's zone); the machine's when omitted.
     """
     text = text.strip()
+    base = now or datetime.now()
 
     result = dateparser.parse(
         text,
         settings={
             "PREFER_DATES_FROM": "future",
             "RETURN_AS_TIMEZONE_AWARE": False,
+            "RELATIVE_BASE": base,
         },
     )
 

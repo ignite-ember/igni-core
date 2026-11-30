@@ -39,7 +39,7 @@ from typing import Any
 
 from igni_core.core.session.event_log_schema import SessionEvent
 from igni_core.core.session.persistence.data_service import SessionDataService
-from igni_core.core.session.persistence.db_protocol import AgnoSessionDb
+from igni_core.core.session.persistence.db_protocol import AgnoSessionDb, DeletableSessionDb
 from igni_core.core.session.persistence.event_log_store import EventLogStore
 from igni_core.core.session.persistence.forker import SessionForker
 from igni_core.core.session.persistence.listing import SessionListing
@@ -51,6 +51,7 @@ from igni_core.core.session.persistence.todos_store import TodoSnapshotStore
 from igni_core.core.session.schemas import (
     ForkResult,
     PersistResult,
+    ScheduledRunTag,
     SessionListRow,
 )
 from igni_core.core.tools.plan import PlanDecisionsBlob
@@ -159,6 +160,20 @@ class SessionPersistence:
     async def get_name(self) -> str:
         """Get the current session's name from the database."""
         return await self._namer.get_name()
+
+    async def tag_scheduled_run(self, tag: ScheduledRunTag) -> PersistResult:
+        """Record on the session that a scheduled task's run is what it holds."""
+        return await self._data.write_key(ScheduledRunTag.KEY, tag.model_dump())
+
+    async def delete_session(self, session_id: str) -> bool:
+        """Delete a session of this project and its runs; ``False`` when nothing was deleted."""
+        if not isinstance(self._db, DeletableSessionDb):
+            return False
+        try:
+            return bool(await self._db.delete_session(session_id))
+        except Exception as exc:
+            logger.debug("Failed to delete session %s: %s", session_id, exc)
+            return False
 
     async def _get_name_raw(self) -> str:
         """Read the persisted session name verbatim (no cleanup).

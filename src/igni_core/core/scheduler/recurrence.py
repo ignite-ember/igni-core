@@ -28,13 +28,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
 from igni_core.core.scheduler.parser import parse_time
+from igni_core.core.scheduler.task_zone import TaskTimeZone
 
 
 class RecurrenceUnit(str, Enum):
@@ -120,12 +121,14 @@ class Recurrence(BaseModel):
     # ── Construction ──────────────────────────────────────────────
 
     @classmethod
-    def parse(cls, text: str) -> RecurrenceParseResult | None:
+    def parse(cls, text: str, now: datetime | None = None) -> RecurrenceParseResult | None:
         """Parse a natural-language recurrence phrase.
 
         Args:
             text: e.g. ``"every 30 minutes"``, ``"daily"``,
                 ``"daily at 9am"``, ``"hourly"``.
+            now: The wall-clock time the phrase is read against, in the
+                task's zone; the machine's clock when omitted.
 
         Returns:
             A :class:`RecurrenceParseResult` on a hit, or ``None`` when
@@ -141,7 +144,7 @@ class Recurrence(BaseModel):
             if text.startswith(alias):
                 recurrence = cls(amount=amount, unit=unit)
                 rest = text[len(alias) :].strip()
-                first = recurrence._first_from_suffix(rest)
+                first = recurrence._first_from_suffix(rest, now)
                 if first is not None:
                     return RecurrenceParseResult(recurrence=recurrence, first_scheduled=first)
 
@@ -155,7 +158,7 @@ class Recurrence(BaseModel):
             if phrase is None:
                 return None
             rest = text[m.end() :].strip()
-            first = phrase._first_from_suffix(rest)
+            first = phrase._first_from_suffix(rest, now)
             if first is not None:
                 return RecurrenceParseResult(recurrence=phrase, first_scheduled=first)
 
@@ -225,6 +228,27 @@ class Recurrence(BaseModel):
         # a week is 10k iterations of the naive version.
         return nxt + step * ((not_before - nxt) // step + 1)
 
+    def next_in(
+        self, zone: TaskTimeZone, anchor: datetime, anchor_due: datetime, *, now: datetime
+    ) -> datetime:
+        """The next occurrence after the one at ``anchor`` (wall, in ``zone``) and
+        ``anchor_due`` (its UTC instant) that is later than ``now``: a UTC instant.
+
+        Minutes and hours are elapsed time, so they step from the instant;
+        days and weeks are the wall clock, so ``daily at 9am`` stays at 9am
+        across a daylight-saving change.
+        """
+        after = now.astimezone(UTC).replace(tzinfo=None)
+        if self.unit in (RecurrenceUnit.MINUTES, RecurrenceUnit.HOURS):
+            start = anchor_due.astimezone(UTC).replace(tzinfo=None)
+            return self.next_after(start, not_before=after).replace(tzinfo=UTC)
+        wall = self.next_after(anchor.replace(fold=0), not_before=zone.to_wall(now))
+        due = zone.to_utc(wall)
+        while due.replace(tzinfo=None) <= after:
+            wall = wall + self.to_delta()
+            due = zone.to_utc(wall)
+        return due
+
     def first_occurrence(self, now: datetime | None = None) -> datetime:
         """The first occurrence relative to ``now`` (default: wall-clock now).
 
@@ -235,16 +259,16 @@ class Recurrence(BaseModel):
 
     # ── Internal helpers ──────────────────────────────────────────
 
-    def _first_from_suffix(self, rest: str) -> datetime | None:
+    def _first_from_suffix(self, rest: str, now: datetime | None = None) -> datetime | None:
         """Compute the first-scheduled datetime given the tail after the recurrence phrase.
 
         ``rest`` is either ``""`` (schedule one period from now) or
         ``"at <time>"`` (schedule at the requested clock time).
         """
         if not rest:
-            return self.first_occurrence()
+            return self.first_occurrence(now)
         if rest.startswith("at"):
-            return parse_time(rest)
+            return parse_time(rest, now)
         # Anything else after the recurrence phrase is unrecognised —
         # treat as no hit so the caller can surface a parse error.
         return None

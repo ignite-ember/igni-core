@@ -367,3 +367,47 @@ class TestClosingTheRouter:
 
         assert report.evicted == []
         router.close.assert_not_awaited()
+
+
+class TestARuntimeHeldOrClosed:
+    """A scheduled run waiting on the person holds its session; retention closes old ones."""
+
+    @pytest.mark.asyncio
+    async def test_a_held_runtime_is_busy_until_every_holder_lets_go(self):
+        rt = _runtime("run-1")
+        rt.backend.processing = False
+        rt.hold("scheduled-run:a")
+        rt.hold("scheduled-run:b")
+        assert rt.is_busy()
+        rt.release("scheduled-run:a")
+        assert rt.is_busy()
+        rt.release("scheduled-run:b")
+        rt.release("scheduled-run:b")
+        assert not rt.is_busy()
+
+    @pytest.mark.asyncio
+    async def test_the_evictor_spares_a_held_runtime(self):
+        now = [1000.0]
+        pool = SessionPool(
+            _runtime("default-s"),
+            lambda sid: asyncio.sleep(0, _runtime(sid)),
+            config=SessionPoolConfig(idle_timeout_seconds=10),
+            clock=lambda: now[0],
+        )
+        held = await pool.get_or_create("run-1")
+        held.backend.processing = False
+        held.hold("scheduled-run:a")
+        now[0] += 60
+        report = await pool.evict_idle()
+        assert report.evicted == [] and pool.find("run-1") is held
+
+    @pytest.mark.asyncio
+    async def test_closing_a_session_shuts_it_down_and_lets_it_go(self):
+        pool = _pool("default-s")
+        rt = await pool.get_or_create("run-1")
+        assert await pool.close("run-1") is True
+        rt.backend.shutdown.assert_awaited_once()
+        assert pool.find("run-1") is None
+        assert await pool.close("run-1") is False, "nothing loaded"
+        assert await pool.close("default-s") is False, "the boot session stays"
+        assert pool.find("") is pool.default

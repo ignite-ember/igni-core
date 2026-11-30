@@ -21,6 +21,7 @@ from igni_core.backend.igni_server_access import IgniServerAccess
 from igni_core.backend.login_coordinator import LoginCoordinator
 from igni_core.backend.observed_transport import ObservedTransport
 from igni_core.backend.pool_rpcs import ApproverTokenRpc, TerminalRpc
+from igni_core.backend.pool_scheduled_runs import PoolScheduledRuns
 from igni_core.backend.pool_wiring import PoolWiring
 from igni_core.backend.process_environment import ProcessEnvironment
 from igni_core.backend.push_bridge import PushNotificationBridge
@@ -236,11 +237,6 @@ class BackendApp:
         # knowledge load is GIL-heavy enough to look like a hang.
         builder.ready_line().emit()
         backend.start_boot_background_services()
-        # Idempotent; the window can retry with the ``start_scheduler`` RPC.
-        try:
-            push_bridge.start_scheduler(backend)
-        except Exception:
-            logger.exception("Auto-start of scheduler failed; will retry on client RPC")
 
         orchestrator = SessionOrchestrator.start(
             boot=BootRuntime(
@@ -286,6 +282,13 @@ class BackendApp:
         transport.watch_connections(terminals.connection_watcher)
         pool = orchestrator.pool
         supervisor.set_pool(pool)
+        # Each scheduled run in a session of the pool of its own. Idempotent;
+        # the window can retry with the ``start_scheduler`` RPC.
+        push_bridge.bind_scheduled_runs(PoolScheduledRuns.factory(orchestrator))
+        try:
+            push_bridge.start_scheduler(backend)
+        except Exception:
+            logger.exception("Auto-start of scheduler failed; will retry on client RPC")
         host = HostModelRuntime.build(
             orchestrator=orchestrator,
             transport=transport,

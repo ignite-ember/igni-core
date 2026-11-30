@@ -52,6 +52,7 @@ from igni_core.backend.schemas_loop import LoopStatusSnapshot
 from igni_core.backend.schemas_mcp import MCPServerSnapshot
 from igni_core.core.agents.schemas import AgentInfo
 from igni_core.core.scheduler.models import ScheduledTask
+from igni_core.core.scheduler.run_record import ScheduledRun
 from igni_core.notifications.schemas import (
     FloorNotification,
     NotificationCounts,
@@ -104,6 +105,8 @@ RPC_PAYLOAD_MODELS: Mapping[str, type[BaseModel]] = MappingProxyType(
         "agent_info": AgentInfo,
         # backend/server_scheduler.py::list_all
         "scheduled_task": ScheduledTask,
+        # backend/server_scheduler.py::runs_of
+        "scheduled_run": ScheduledRun,
     }
 )
 

@@ -114,6 +114,21 @@ NOT_REACHABLE: tuple[Unreachable, ...] = (
         "scheduled task's outcome on `scheduler_completed` (the scheduler's own "
         "`scheduler.event` is a broadcast, and it is in the model).",
     ),
+    Unreachable(
+        key="run_mode",
+        what="A scheduled task's run mode (`set_scheduled_task_mode`)",
+        why="Auto runs a task without asking, which is the person's decision, made in igni's own window: an extension that could set it could let tasks run unasked.",
+    ),
+    Unreachable(
+        key="time_zone",
+        what="The person's time zone (`set_time_zone`)",
+        why="The person's own app reports it; an extension that set it would move when every new task fires.",
+    ),
+    Unreachable(
+        key="run_log",
+        what="A scheduled task's runs (`get_scheduled_task_runs`)",
+        why="Not modelled yet: each run is a session of the project, which an extension reaches through `host.sessions`; the list itself is the Scheduled tasks page's.",
+    ),
 )
 
 _ROWS = {row.key for row in NOT_REACHABLE}
@@ -244,6 +259,9 @@ RPC_UNREACHABLE: dict[RpcMethod, str] = {
     RpcMethod.TERMINAL_RESIZE: "terminal",
     RpcMethod.TERMINAL_CLOSE: "terminal",
     RpcMethod.REPORT_VISUALIZATION_VERDICT: "verdict",
+    RpcMethod.SET_SCHEDULED_TASK_MODE: "run_mode",
+    RpcMethod.SET_TIME_ZONE: "time_zone",
+    RpcMethod.GET_SCHEDULED_TASK_RUNS: "run_log",
 }
 
 
