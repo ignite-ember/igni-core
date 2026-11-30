@@ -161,7 +161,8 @@ def test_the_session_totals_are_the_sum_of_its_runs(serve, tmp_path):
 
 
 @pytest.mark.usefixtures("composed")
-def test_a_run_left_paused_adds_nothing_yet(serve, tmp_path):
+def test_a_run_left_paused_keeps_what_its_calls_used(serve, tmp_path):
+    """A paused run's calls are spent: the session keeps what they used."""
     server = serve(calls=1)
 
     async def pause_only() -> Any:
@@ -179,15 +180,16 @@ def test_a_run_left_paused_adds_nothing_yet(serve, tmp_path):
     session = asyncio.run(pause_only())
 
     totals = (session.session_data or {}).get("session_metrics") or {}
-    assert totals.get("input_tokens", 0) == 0
+    assert totals.get("input_tokens", 0) == PROMPT_TOKENS
 
 
 @pytest.mark.usefixtures("composed")
 @pytest.mark.parametrize(
     ("status", "counted"),
-    [(RunStatus.paused, 0), (RunStatus.running, 0), (RunStatus.completed, 7)],
+    [(RunStatus.paused, 7), (RunStatus.running, 0), (RunStatus.completed, 7)],
 )
-def test_a_team_run_is_counted_only_once_it_ends(status, counted):
+def test_a_team_run_is_counted_once(status, counted):
+    """A paused run's calls are spent; a running run has said nothing yet."""
     team = Team(members=[], telemetry=False)
     session = TeamSession(session_id="s", session_data={})
     run = TeamRunOutput(run_id="r", status=status, metrics=RunMetrics(input_tokens=7))
