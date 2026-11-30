@@ -192,7 +192,7 @@ class TestACancelledRunIsOver:
         task = asyncio.create_task(_consume())
         await _wait_for_streaming(controller)
 
-        controller.cancel_run()
+        await controller.cancel_run()
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.wait_for(task, timeout=2)
 
@@ -212,7 +212,7 @@ class TestACancelledRunIsOver:
         task = asyncio.create_task(_consume())
         await _wait_for_streaming(controller)
 
-        controller.cancel_run()
+        await controller.cancel_run()
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.wait_for(task, timeout=2)
 
@@ -229,7 +229,7 @@ class TestACancelledRunIsOver:
         task = asyncio.create_task(_consume())
         await _wait_for_streaming(controller)
 
-        controller.cancel_run()
+        await controller.cancel_run()
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.wait_for(task, timeout=2)
 

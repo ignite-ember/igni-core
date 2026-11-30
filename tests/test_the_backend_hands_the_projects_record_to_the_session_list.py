@@ -75,8 +75,8 @@ def _journal(settings: Settings, project: Path) -> ApprovalJournal:
     return ApprovalJournal(StorageLocator.from_settings(settings).project_database(project))
 
 
-def _record(journal: ApprovalJournal, session_id: str = SESSION) -> None:
-    journal.record(
+async def _record(journal: ApprovalJournal, session_id: str = SESSION) -> None:
+    await journal.record(
         requirement_id="req-1",
         session_id=session_id,
         run_id="run-1",
@@ -86,10 +86,10 @@ def _record(journal: ApprovalJournal, session_id: str = SESSION) -> None:
     )
 
 
-def test_the_bootstrap_keeps_the_projects_record(settings: Settings, project: Path) -> None:
+async def test_the_bootstrap_keeps_the_projects_record(settings: Settings, project: Path) -> None:
     """The bootstrap holds the journal the list will ask."""
     journal = _journal(settings, project)
-    _record(journal)
+    await _record(journal)
 
     def session(*args, **kw):
         return SimpleNamespace(
@@ -137,7 +137,7 @@ async def test_the_registry_wires_the_record_into_the_session_list(
 ) -> None:
     """The list the person reads marks the session that waits."""
     journal = _journal(settings, project)
-    _record(journal)
+    await _record(journal)
 
     session = MagicMock()
     session.cloud_auth.access_token = None

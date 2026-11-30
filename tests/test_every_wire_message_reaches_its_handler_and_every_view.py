@@ -134,8 +134,9 @@ class _Backend:
         self.calls.append(("toggle_mcp", (server_name, connect)))
         return msg.Info(text="toggled")
 
-    def cancel_run(self) -> None:
+    async def cancel_run(self) -> bool:
         self.cancelled += 1
+        return True
 
     async def maybe_auto_name_session(self) -> AutoNameResult:
         if self.auto_name:

@@ -195,13 +195,13 @@ class TestBackendHITLResolution:
         )
         # Force the sub-agent coordinator to NOT claim this requirement,
         # so the main-team resolve path runs and we can assert on it.
-        session.sub_agent_hitl.resolve = MagicMock(return_value=False)
+        session.sub_agent_hitl.resolve = AsyncMock(return_value=False)
         hitl_store = PendingRequirementsStore()
         server = make_backend(session, settings=MagicMock(), hitl_store=hitl_store)
 
         # Store a mock requirement
         req = MagicMock()
-        hitl_store.register("r1", PendingRequirement(req=req, run_id="run-1"))
+        await hitl_store.register("r1", PendingRequirement(req=req, run_id="run-1"))
 
         # Resolve it
         results = []
@@ -220,13 +220,13 @@ class TestBackendHITLResolution:
         session.hook_executor.execute = AsyncMock(
             return_value=MagicMock(should_continue=True, message="")
         )
-        session.sub_agent_hitl.resolve = MagicMock(return_value=False)
+        session.sub_agent_hitl.resolve = AsyncMock(return_value=False)
         hitl_store = PendingRequirementsStore()
         server = make_backend(session, settings=MagicMock(), hitl_store=hitl_store)
 
         req = MagicMock()
         req.tool_execution = SimpleNamespace(tool_name="run_shell_command", tool_args={})
-        hitl_store.register("r1", PendingRequirement(req=req, run_id="run-1"))
+        await hitl_store.register("r1", PendingRequirement(req=req, run_id="run-1"))
 
         results = []
         async for proto in server.resolve_hitl("r1", "reject"):
@@ -241,7 +241,7 @@ class TestBackendHITLResolution:
     async def test_resolve_unknown_requirement_returns_error(self):
         """Backend returns error for unknown requirement ID."""
         session = MagicMock()
-        session.sub_agent_hitl.resolve = MagicMock(return_value=False)
+        session.sub_agent_hitl.resolve = AsyncMock(return_value=False)
         hitl_store = PendingRequirementsStore()
         server = make_backend(session, settings=MagicMock(), hitl_store=hitl_store)
 

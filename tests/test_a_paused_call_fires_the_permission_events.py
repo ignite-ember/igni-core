@@ -53,7 +53,7 @@ async def test_the_backend_fires_request_for_what_it_asks_and_denied_for_what_it
     evaluator = FakeEvaluator({"run_shell_command": _deny("read-only session")})
     handler = PauseHandler(evaluator, PendingRequirementsStore(), notices=_notices(executor))
 
-    handler.handle(
+    await handler.handle(
         _event(
             [
                 FakeRequirement("run_shell_command", {"command": "mkdir d"}),

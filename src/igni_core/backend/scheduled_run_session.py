@@ -164,7 +164,7 @@ class ScheduledRunSession(ScheduledRunHandle):
     async def abort(self, reason: str) -> ScheduledRun:
         runtime = self._orchestrator.pool.find(self._run.session_id)
         if runtime is not None:
-            runtime.backend.cancel_run()
+            await runtime.backend.cancel_run()
         await self._finish(self._run.ended(RunOutcome.FAILED, reason))
         return self._run
 
@@ -213,7 +213,7 @@ class ScheduledRunSession(ScheduledRunHandle):
             "The call it was waiting on was not run."
         )
         runtime = await self._runtime()
-        runtime.backend.cancel_run()
+        await runtime.backend.cancel_run()
         await self._show_notice(runtime, "This run gave up", reason)
         await self._finish(self._run.ended(RunOutcome.GAVE_UP, reason))
 

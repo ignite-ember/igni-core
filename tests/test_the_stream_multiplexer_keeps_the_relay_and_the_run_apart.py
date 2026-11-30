@@ -162,7 +162,7 @@ async def test_a_nested_resume_gets_the_explanations_back_and_the_other_events_s
     relay = asyncio.create_task(asyncio.sleep(3600))
     mux._sub_task, mux._queue = relay, queue
 
-    mux._hand_relay_to_nested()
+    await mux._hand_relay_to_nested()
     await asyncio.sleep(0)
 
     assert relay.cancelled()
@@ -206,7 +206,7 @@ async def test_a_question_asked_inside_an_auto_resumed_run_reaches_the_window():
         async for m in mux.stream(_events(RunPausedEvent(run_id="r", requirements=[guard]))):
             out.append(m)
             if isinstance(m, msg.RunPaused):
-                coordinator.resolve(m.requirements[0].requirement_id, "confirm")
+                await coordinator.resolve(m.requirements[0].requirement_id, "confirm")
                 answered.set()
         return out
 
@@ -222,7 +222,7 @@ async def test_handing_over_with_nothing_queued_leaves_the_coordinator_alone():
     queue: asyncio.Queue = asyncio.Queue()
     mux._sub_task, mux._queue = asyncio.create_task(asyncio.sleep(3600)), queue
 
-    mux._hand_relay_to_nested()
+    await mux._hand_relay_to_nested()
     await asyncio.sleep(0)
 
     assert queue.empty() and not coordinator.new_arrival.is_set()

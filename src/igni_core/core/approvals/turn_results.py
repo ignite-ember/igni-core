@@ -17,7 +17,7 @@ from igni_core.core.approvals.tables import TurnResultModel
 class TurnResults(JournalTable):
     """The kept call results of one project's database."""
 
-    def record(self, run_id: str, tool_call_id: str, result: str) -> JournalWrite:
+    async def record(self, run_id: str, tool_call_id: str, result: str) -> JournalWrite:
         def change(session: Session) -> None:
             session.execute(
                 delete(TurnResultModel).where(
@@ -36,7 +36,7 @@ class TurnResults(JournalTable):
                 )
             )
 
-        return self._write(f"turn result {tool_call_id}", change)
+        return await self._write_async(f"turn result {tool_call_id}", change)
 
     def of_run(self, run_id: str) -> dict[str, str]:
         """``tool_call_id → result`` of the calls of ``run_id`` that finished."""
@@ -51,8 +51,8 @@ class TurnResults(JournalTable):
         )
         return {call_id: result for call_id, result in rows}
 
-    def forget(self, run_id: str) -> JournalWrite:
-        return self._write(
+    async def forget(self, run_id: str) -> JournalWrite:
+        return await self._write_async(
             f"forget turn {run_id}",
             lambda session: session.execute(
                 delete(TurnResultModel).where(

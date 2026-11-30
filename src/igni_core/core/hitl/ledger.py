@@ -55,7 +55,7 @@ class ApprovalLedger:
         ]
         return [stored for stored in waiting if stored.origin is ApprovalOrigin.SUB_AGENT]
 
-    def record(self, requirement_id: str, entry: PendingEntry) -> None:
+    async def record(self, requirement_id: str, entry: PendingEntry) -> None:
         """Write the approval ``entry`` holds to the journal."""
         if self._journal is None:
             return
@@ -63,7 +63,7 @@ class ApprovalLedger:
         # serialised; it lives in memory only.
         if not isinstance(entry.requirement, RunRequirement):
             return
-        self._journal.record(
+        await self._journal.record(
             requirement_id=requirement_id,
             session_id=self._session_id(),
             run_id=entry.run_id,
@@ -72,22 +72,22 @@ class ApprovalLedger:
             request=entry.request(requirement_id),
         )
 
-    def update_request(self, requirement_id: str, request: msg.HITLRequest) -> None:
+    async def update_request(self, requirement_id: str, request: msg.HITLRequest) -> None:
         """What the window is shown changed (a better explanation)."""
         if self._journal is not None:
-            self._journal.update_request(requirement_id, request)
+            await self._journal.update_request(requirement_id, request)
 
-    def forget(self, requirement_id: str) -> None:
+    async def forget(self, requirement_id: str) -> None:
         """Answered: the approval is no longer waiting."""
         if self._journal is not None:
-            self._journal.forget(requirement_id)
+            await self._journal.forget(requirement_id)
 
-    def forget_spawn(self, run_id: str) -> None:
+    async def forget_spawn(self, run_id: str) -> None:
         """The run is over: its spawn link is of no use to anybody."""
         if self._journal is not None:
-            self._journal.spawns.forget(run_id)
+            await self._journal.spawns.forget(run_id)
 
-    def record_spawn(self, run_id: str, agent_session_id: str, agent_path: list[str]) -> None:
+    async def record_spawn(self, run_id: str, agent_session_id: str, agent_path: list[str]) -> None:
         """Remember the paused sub-agent run ``run_id``.
 
         ``agent_session_id`` is the sub-agent run's own Agno session:
@@ -100,8 +100,8 @@ class ApprovalLedger:
         if not parents or not agent_session_id or not agent_path:
             return
         for parent in parents:
-            self._turns.link(parent.run_id)
-        self._journal.spawns.record(
+            await self._turns.link(parent.run_id)
+        await self._journal.spawns.record(
             SpawnLink(
                 run_id=run_id,
                 session_id=self._session_id(),

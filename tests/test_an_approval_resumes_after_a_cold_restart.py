@@ -528,7 +528,7 @@ async def test_the_main_agents_approval_is_answered_after_a_cold_restart(
         if isinstance(event, agent_events.RunPausedEvent):
             paused = event
     assert paused is not None
-    [shown] = PauseHandler(evaluator=None, store=before.store).handle(paused).messages
+    [shown] = (await PauseHandler(evaluator=None, store=before.store).handle(paused)).messages
     requirement_id = shown.requirements[0].requirement_id  # type: ignore[attr-defined]
     assert side.calls == []
     del before  # the backend is gone
@@ -631,7 +631,7 @@ async def test_a_spawn_waits_for_its_approval_as_long_as_the_person_takes(
 
     await asyncio.sleep(1.5)  # longer than the spawn may work
     assert not running.done()
-    backend.coordinator.resolve(paused.requirements[0].requirement_id, "confirm")
+    await backend.coordinator.resolve(paused.requirements[0].requirement_id, "confirm")
     await asyncio.wait_for(running, timeout=10)
 
     assert side.calls == ["remove build"]
@@ -701,7 +701,7 @@ async def test_a_nested_chain_asks_again_deeper_and_higher_without_a_restart(
     for _ in range(3):
         [request] = await _until_waiting(backend.coordinator)
         asked.append((request.tool_name, request.agent_path))
-        backend.coordinator.resolve(request.requirement_id, "confirm")
+        await backend.coordinator.resolve(request.requirement_id, "confirm")
     await asyncio.wait_for(running, timeout=10)
 
     assert asked == [
@@ -919,7 +919,7 @@ async def test_a_continuation_cut_by_a_restart_is_reported_and_the_parent_goes_o
 
     running = asyncio.create_task(run_main())
     [request] = await _until_waiting(before.coordinator)
-    before.coordinator.resolve(request.requirement_id, "confirm")
+    await before.coordinator.resolve(request.requirement_id, "confirm")
     for _ in range(200):
         if "remove build started" in side.calls:
             break
@@ -961,7 +961,7 @@ async def test_a_team_members_approval_is_answered_without_a_restart(
 
     running = asyncio.create_task(run_main())
     [request] = await _until_waiting(backend.coordinator)
-    backend.coordinator.resolve(request.requirement_id, "confirm")
+    await backend.coordinator.resolve(request.requirement_id, "confirm")
     await asyncio.wait_for(running, timeout=10)
 
     assert side.calls == ["write notes", "remove build"]
@@ -1009,7 +1009,7 @@ async def test_a_main_agent_run_cut_while_continuing_is_reported_once(
         if isinstance(event, agent_events.RunPausedEvent):
             paused = event
     assert paused is not None
-    [shown] = PauseHandler(evaluator=None, store=before.store).handle(paused).messages
+    [shown] = (await PauseHandler(evaluator=None, store=before.store).handle(paused)).messages
     answering = asyncio.create_task(
         before.answer(shown.requirements[0].requirement_id)  # type: ignore[attr-defined]
     )

@@ -103,7 +103,7 @@ async def test_an_approval_is_asked_again_after_a_restart_and_resumes_its_run(
 ):
     db = Database(database_url, scope=Scopes.fresh())
     before = _store(db)
-    paused = PauseHandler(evaluator=None, store=before).handle(
+    paused = await PauseHandler(evaluator=None, store=before).handle(
         SimpleNamespace(run_id="run-1", active_requirements=[_requirement("call-1")])
     )
     (shown,) = paused.messages
@@ -141,27 +141,27 @@ async def test_what_the_policy_decided_is_kept_for_the_resume(database_url: Data
     db = Database(database_url, scope=Scopes.fresh())
     decided = _requirement("call-2", "ls")
     decided.confirm()
-    _store(db).stash_auto_resolved("run-2", [decided])
+    await _store(db).stash_auto_resolved("run-2", [decided])
 
     after = _store(db)
-    (kept,) = after.drain_auto_resolved("run-2")
+    (kept,) = await after.drain_auto_resolved("run-2")
     assert kept.tool_execution.tool_call_id == "call-2"
     assert kept.confirmation is True
-    assert _store(db).drain_auto_resolved("run-2") == [], "drained once"
+    assert await _store(db).drain_auto_resolved("run-2") == [], "drained once"
 
 
 async def test_a_run_that_ended_leaves_nothing_waiting(database_url: DatabaseUrl):
     db = Database(database_url, scope=Scopes.fresh())
-    PauseHandler(evaluator=None, store=_store(db)).handle(
+    await PauseHandler(evaluator=None, store=_store(db)).handle(
         SimpleNamespace(run_id="run-3", active_requirements=[_requirement("call-3")])
     )
-    _store(db).sweep_run("run-3")
+    await _store(db).sweep_run("run-3")
     assert _store(db).waiting_messages() == []
 
 
 async def test_another_producers_approvals_are_not_shown(database_url: DatabaseUrl):
     mine, theirs = Scopes.pair(database_url)
-    PauseHandler(evaluator=None, store=_store(mine)).handle(
+    await PauseHandler(evaluator=None, store=_store(mine)).handle(
         SimpleNamespace(run_id="run-4", active_requirements=[_requirement("call-4")])
     )
     assert len(_store(mine).waiting_messages()) == 1
@@ -178,7 +178,7 @@ async def test_a_sub_agents_approval_is_asked_again_and_can_be_answered(
     requirement_id = await before.push_requirement(
         _requirement("call-5", "rm -rf build"), run_id="sub-run", agent_path=["architect"]
     )
-    before.update_details(requirement_id, "Cleans the build directory.")
+    await before.update_details(requirement_id, "Cleans the build directory.")
 
     after = SubAgentHITLCoordinator()
     after.attach_journal(ApprovalJournal(db), lambda: SESSION)
@@ -192,7 +192,7 @@ async def test_a_sub_agents_approval_is_asked_again_and_can_be_answered(
     assert [r.requirement_id for m in controller.waiting_messages() for r in m.requirements] == [
         requirement_id
     ]
-    assert after.resolve(requirement_id, "confirm") is True
+    assert await after.resolve(requirement_id, "confirm") is True
     assert after.waiting_requests() == []
 
     fresh = SubAgentHITLCoordinator()
@@ -296,7 +296,7 @@ async def test_a_window_attaching_is_shown_what_waits(database_url: DatabaseUrl)
     """The dialog is shown again where the person will see it: to the
     window that attaches to the session, after a reload or a restart."""
     db = Database(database_url, scope=Scopes.fresh())
-    PauseHandler(evaluator=None, store=_store(db)).handle(
+    await PauseHandler(evaluator=None, store=_store(db)).handle(
         SimpleNamespace(run_id="run-6", active_requirements=[_requirement("call-6")])
     )
     restarted = HitlController(
@@ -323,7 +323,7 @@ async def test_the_host_model_sees_a_real_backends_waiting_approval(
     :class:`BackendServer`, reached through its controllers."""
     db = Database(database_url, scope=Scopes.fresh())
     store = _store(db)
-    PauseHandler(evaluator=None, store=store).handle(
+    await PauseHandler(evaluator=None, store=store).handle(
         SimpleNamespace(run_id="run-7", active_requirements=[_requirement("call-7")])
     )
     session = MagicMock()

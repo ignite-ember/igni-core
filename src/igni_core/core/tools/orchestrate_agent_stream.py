@@ -230,7 +230,7 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
                 await coordinator.wait_resolved(req_id)
         finally:
             for req_id in req_ids:
-                coordinator.cleanup(req_id)
+                await coordinator.cleanup(req_id)
         # ``run_id`` + ``session_id`` is enough for Agno to find the
         # paused run — but only when the agent has a ``db=`` so the
         # run was actually persisted. The pool wires ``InMemoryDb``
