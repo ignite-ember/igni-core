@@ -166,16 +166,29 @@ class UnboundRefusal:
     """Answers every client request while no producer is bound."""
 
     REASON = "igni is not bound to a producer yet; retry shortly"
+    #: How long a refusal already taken may finish once the refusing is stopped.
+    FINISH_SECONDS = 5.0
 
     def __init__(self, transport: Any) -> None:
         self._transport = transport
 
     async def run(self) -> None:
         async for message in self._transport.receive():
+            # Taken off the transport, the request is refused even when binding
+            # stops the refusing now: a request dropped here is never answered,
+            # and its client waits for ever.
+            refusing = asyncio.ensure_future(self._refuse(message))
             try:
-                await self._transport.send(self.answer(message))
-            except Exception as exc:
-                logger.debug("could not refuse %s: %s", message.type, exc)
+                await asyncio.shield(refusing)
+            except asyncio.CancelledError:
+                await asyncio.wait({refusing}, timeout=self.FINISH_SECONDS)
+                raise
+
+    async def _refuse(self, message: msg.Message) -> None:
+        try:
+            await self._transport.send(self.answer(message))
+        except Exception as exc:
+            logger.debug("could not refuse %s: %s", message.type, exc)
 
     @classmethod
     def answer(cls, message: msg.Message) -> msg.Message:
