@@ -48,6 +48,7 @@ from igni_core.core.session.persistence.plan_decisions_store import (
     PlanDecisionsStore,
 )
 from igni_core.core.session.persistence.todos_store import TodoSnapshotStore
+from igni_core.core.session.persistence.usage_store import SessionUsageStore
 from igni_core.core.session.schemas import (
     ForkResult,
     PersistResult,
@@ -90,6 +91,7 @@ class SessionPersistence:
         self._plan_store = PlanDecisionsStore(self._data)
         self._todos_store = TodoSnapshotStore(self._data)
         self._event_log_store = EventLogStore(self._data)
+        self._usage_store = SessionUsageStore(self._data)
 
     # ── Legacy attribute exposure ──────────────────────────────
     #
@@ -248,6 +250,23 @@ class SessionPersistence:
         write can see it; callers that don't are unaffected.
         """
         return await self._todos_store.save(todos)
+
+    # ── Token usage ──────────────────────────────────────────
+
+    async def record_usage(
+        self, run_id: str, input_tokens: int, output_tokens: int
+    ) -> PersistResult:
+        """Add what a model call used to its run's entry in the session's ledger.
+
+        A run that ends reports its own usage, but a run that is
+        killed before it ends never does, and the tokens its calls
+        spent are then lost. The calls are counted as they finish, so
+        the session's total keeps them either way.
+
+        The store's :class:`PersistResult` is returned as-is: a
+        failed write is reported, not raised.
+        """
+        return await self._usage_store.record(run_id, input_tokens, output_tokens)
 
     # ── Event log ────────────────────────────────────────────
 

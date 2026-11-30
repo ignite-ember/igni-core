@@ -138,6 +138,21 @@ class SessionDataService:
         different keys concurrently can't clobber each other on
         the merge step.
         """
+        return await self.update_key(key, lambda _current: value)
+
+    async def update_key(self, key: str, update: Callable[[object], object]) -> PersistResult:
+        """Merge what ``update`` makes of the stored value into ``session_data[key]`` and upsert.
+
+        The update runs inside the lock and sees the value that is
+        stored now, so a read-modify-write of one key cannot lose a
+        concurrent write's change — the caller counts on what is
+        already there, not on what it read before the lock.
+
+        The same create-if-missing branch as :meth:`write_key`: a
+        session that has never been through Agno's run path gets a
+        minimal :class:`AgentSession`, so the upsert lands as an
+        INSERT.
+        """
         if self._db is None:
             return PersistResult(ok=True)
         try:
@@ -158,13 +173,13 @@ class SessionDataService:
                     session = AgentSession(
                         session_id=self._session_id,
                         user_id=self._user_id,
-                        session_data={key: value},
+                        session_data={key: update(None)},
                         created_at=now,
                         updated_at=now,
                     )
                 else:
                     sd = dict(session.session_data or {})
-                    sd[key] = value
+                    sd[key] = update(sd.get(key))
                     session.session_data = sd
                 await self._db.upsert_session(session, deserialize=True)
         except Exception as exc:
