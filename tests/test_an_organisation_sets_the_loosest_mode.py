@@ -415,7 +415,7 @@ class TestARefusedFlipFromAnApprovalReachesThePerson:
         )
         session.sub_agent_hitl = SubAgentHITLCoordinator()
         store = PendingRequirementsStore()
-        store.register("req-1", PendingRequirement(req=MagicMock(), run_id="run-1"))
+        await store.register("req-1", PendingRequirement(req=MagicMock(), run_id="run-1"))
 
         decisions = [
             msg.HITLDecision(

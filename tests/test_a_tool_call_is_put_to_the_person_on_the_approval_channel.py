@@ -39,7 +39,7 @@ async def _answered(action: msg.HITLAction, *, reason="why", follow_up=None, arg
         )
     )
     handle = await _open_question(coordinator, task)
-    coordinator.resolve(handle.requirement_id, action)
+    await coordinator.resolve(handle.requirement_id, action)
     return await asyncio.wait_for(task, timeout=2), coordinator, handle
 
 
@@ -73,7 +73,7 @@ async def test_the_question_carries_the_call_the_reason_and_a_safety_check_path(
     assert handle.entry.run_id == "bypass-guard-run_shell_command"
     assert handle.entry.agent_path == ["main", "worker", "safety check"]
 
-    coordinator.resolve(handle.requirement_id, msg.HITLAction.CONFIRM)
+    await coordinator.resolve(handle.requirement_id, msg.HITLAction.CONFIRM)
     assert await asyncio.wait_for(task, timeout=2) is True
 
 
@@ -86,7 +86,7 @@ async def test_an_empty_agent_path_is_just_the_safety_check():
     assert handle.entry.agent_path == ["safety check"]
     assert handle.entry.requirement.tool_execution.tool_args == {}
 
-    coordinator.resolve(handle.requirement_id, msg.HITLAction.REJECT)
+    await coordinator.resolve(handle.requirement_id, msg.HITLAction.REJECT)
     await asyncio.wait_for(task, timeout=2)
 
 
@@ -96,7 +96,7 @@ async def test_the_callers_agent_path_is_not_changed():
     path = ["main"]
     task = asyncio.create_task(ToolCallApprovalChannel(coordinator).ask("t", {}, "r", path))
     handle = await _open_question(coordinator, task)
-    coordinator.resolve(handle.requirement_id, msg.HITLAction.CONFIRM)
+    await coordinator.resolve(handle.requirement_id, msg.HITLAction.CONFIRM)
     await asyncio.wait_for(task, timeout=2)
 
     assert path == ["main"]
@@ -170,7 +170,7 @@ class TestTheModelsDescription:
             await asyncio.sleep(0.01)
         assert requirement.details == "Pushes over origin/main"
 
-        coordinator.resolve(handle.requirement_id, msg.HITLAction.CONFIRM)
+        await coordinator.resolve(handle.requirement_id, msg.HITLAction.CONFIRM)
         assert await asyncio.wait_for(task, timeout=2) is True
 
     @pytest.mark.parametrize("nothing", [None, ""])
@@ -192,7 +192,7 @@ class TestTheModelsDescription:
             await asyncio.sleep(0.01)
 
         assert handle.entry.requirement.details == "stock reason"
-        coordinator.resolve(handle.requirement_id, msg.HITLAction.CONFIRM)
+        await coordinator.resolve(handle.requirement_id, msg.HITLAction.CONFIRM)
         await asyncio.wait_for(task, timeout=2)
 
     async def test_a_description_that_fails_does_not_break_the_question(self):
@@ -222,7 +222,7 @@ class TestTheModelsDescription:
         )
         handle = await _open_question(coordinator, task)
         await started.wait()
-        coordinator.resolve(handle.requirement_id, msg.HITLAction.REJECT)
+        await coordinator.resolve(handle.requirement_id, msg.HITLAction.REJECT)
         await asyncio.wait_for(task, timeout=2)
         await asyncio.sleep(0.05)
 

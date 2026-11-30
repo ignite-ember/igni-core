@@ -91,10 +91,10 @@ def _request(requirement_id: str = "req-1") -> msg.HITLRequest:
     )
 
 
-def _store_with_one_waiting(requirement_id: str = "req-1") -> PendingRequirementsStore:
+async def _store_with_one_waiting(requirement_id: str = "req-1") -> PendingRequirementsStore:
     """A store holding one approval waiting on the person."""
     store = PendingRequirementsStore()
-    store.register(
+    await store.register(
         requirement_id,
         PendingRequirement(req=_requirement(), run_id="run-1", request=_request(requirement_id)),
     )
@@ -174,7 +174,7 @@ async def _attach(
 
 async def test_the_approval_the_session_waits_on_is_shown_again() -> None:
     """The window that attaches is shown the question it lost."""
-    runtime, _ = _runtime("s1", _store_with_one_waiting(), SubAgentHITLCoordinator())
+    runtime, _ = _runtime("s1", await _store_with_one_waiting(), SubAgentHITLCoordinator())
 
     _, shown = await _attach({"s1": runtime})
 
@@ -186,7 +186,7 @@ async def test_the_approval_the_session_waits_on_is_shown_again() -> None:
 
 async def test_the_card_carries_what_the_person_is_asked_to_allow() -> None:
     """The tool and its arguments: the card the person answers."""
-    runtime, _ = _runtime("s1", _store_with_one_waiting(), SubAgentHITLCoordinator())
+    runtime, _ = _runtime("s1", await _store_with_one_waiting(), SubAgentHITLCoordinator())
 
     _, shown = await _attach({"s1": runtime})
 
@@ -199,7 +199,7 @@ async def test_the_card_carries_what_the_person_is_asked_to_allow() -> None:
 
 async def test_everything_the_attach_brought_carries_the_attachs_id() -> None:
     """The window can tell what its attach brought back."""
-    runtime, _ = _runtime("s1", _store_with_one_waiting(), SubAgentHITLCoordinator())
+    runtime, _ = _runtime("s1", await _store_with_one_waiting(), SubAgentHITLCoordinator())
 
     _, shown = await _attach({"s1": runtime})
 
@@ -220,8 +220,8 @@ async def test_a_session_with_nothing_waiting_shows_no_card() -> None:
 
 async def test_an_answered_approval_is_not_shown_again() -> None:
     """The person answered it: there is nothing left to answer."""
-    store = _store_with_one_waiting()
-    store.pop("req-1")
+    store = await _store_with_one_waiting()
+    await store.pop("req-1")
     runtime, _ = _runtime("s1", store, SubAgentHITLCoordinator())
 
     _, shown = await _attach({"s1": runtime})
@@ -231,9 +231,9 @@ async def test_an_answered_approval_is_not_shown_again() -> None:
 
 async def test_another_sessions_approval_is_not_shown() -> None:
     """A window is shown the session it attached to, not another one."""
-    mine, _ = _runtime("s1", _store_with_one_waiting(), SubAgentHITLCoordinator())
+    mine, _ = _runtime("s1", await _store_with_one_waiting(), SubAgentHITLCoordinator())
     other, other_transport = _runtime(
-        "s2", _store_with_one_waiting("req-2"), SubAgentHITLCoordinator()
+        "s2", await _store_with_one_waiting("req-2"), SubAgentHITLCoordinator()
     )
 
     _, shown = await _attach({"s1": mine, "s2": other})

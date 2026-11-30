@@ -215,7 +215,7 @@ async def test_the_next_message_after_a_stop_is_answered(rig: Rig, brain: Brain)
     first = rig.send(msg.UserMessage(id="m-1", text=HANG))
     await asyncio.wait_for(brain.holding.wait(), 10)
 
-    rig.backend.cancel_run()
+    await rig.backend.cancel_run()
     await asyncio.wait_for(first, 30)
     await rig.settle()
 
@@ -237,7 +237,7 @@ async def test_the_stopped_turn_is_not_quoted_back_at_the_model(rig: Rig, brain:
     first = rig.send(msg.UserMessage(id="m-1", text=HANG))
     await asyncio.wait_for(brain.holding.wait(), 10)
 
-    rig.backend.cancel_run()
+    await rig.backend.cancel_run()
     await asyncio.wait_for(first, 30)
     await rig.settle()
 
@@ -255,7 +255,7 @@ async def test_the_stopped_turn_stays_in_what_the_model_is_shown(rig: Rig, brain
     first = rig.send(msg.UserMessage(id="m-1", text=HANG))
     await asyncio.wait_for(brain.holding.wait(), 10)
 
-    rig.backend.cancel_run()
+    await rig.backend.cancel_run()
     await asyncio.wait_for(first, 30)
     await rig.settle()
 
@@ -278,7 +278,7 @@ async def test_the_next_message_after_a_stop_ends_a_paused_turn_is_answered(
         await asyncio.sleep(0.01)
     assert rig.waiting(), "the turn paused on an approval"
 
-    rig.backend.cancel_run()
+    await rig.backend.cancel_run()
     await rig.settle()
 
     assert rig.waiting() == [], "the approval is gone"

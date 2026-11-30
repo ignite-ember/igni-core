@@ -63,6 +63,9 @@ def _runtime_for(session_id: str, ws_transport) -> SessionRuntime:
     backend = MagicMock()
     backend.session_id = session_id
     backend.shutdown = AsyncMock()
+    # Production awaits the backend's cancel; the stand-in must be
+    # awaitable too, or the caller awaits a plain MagicMock.
+    backend.cancel_run = AsyncMock()
     stamping = SessionStampingTransport(ws_transport, backend)
     return SessionRuntime(
         backend=backend,
@@ -607,7 +610,7 @@ async def test_real_dispatcher_routes_two_sessions_through_production_path():
         # A MagicMock flag is truthy; nothing armed ``/plan`` here.
         session.plan.consume_research_flag.return_value = False
         be = make_backend(session, settings=MagicMock())
-        be.cancel_run = MagicMock()
+        be.cancel_run = AsyncMock()
         be.shutdown = AsyncMock()
         be.handle_command = AsyncMock()
         be.switch_model = MagicMock()
@@ -870,7 +873,7 @@ async def test_cancel_targets_only_the_emitting_session():
             # ``cancel_run`` cancels every run task; the
             # invariant we care about is *which* runtime's hook got
             # called, not what cancellation actually does.
-            rt.backend.cancel_run()
+            await rt.backend.cancel_run()
             cancels[sid] = cancels.get(sid, 0) + 1
 
     # Patch the cancel_run MagicMocks to record sid → count.

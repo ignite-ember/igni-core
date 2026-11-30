@@ -225,7 +225,7 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
                 await coordinator.wait_resolved(req_id)
         finally:
             for req_id in req_ids:
-                coordinator.cleanup(req_id)
+                await coordinator.cleanup(req_id)
         return self._context.runnable.acontinue_run(
             run_id=run_id,
             session_id=session_id,

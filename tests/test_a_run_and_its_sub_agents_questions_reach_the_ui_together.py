@@ -108,7 +108,7 @@ def _requirement(tool: str, **args: Any) -> RunRequirement:
 async def test_content_and_completion_pass_through_and_the_run_is_tidied_up():
     bus = _Bus()
     mux, session, store = _setup(bus=bus)
-    store.register(
+    await store.register(
         "stale",
         PendingRequirement(
             req=object(), run_id="r1", request=msg.HITLRequest(requirement_id="stale")
@@ -187,7 +187,7 @@ async def test_a_sub_agent_s_question_surfaces_while_the_team_is_still_streaming
             _requirement("save_file", file_name="a.py"), run_id="sub-1", agent_path=["architect"]
         )
         await answered.wait()
-        coordinator.update_details(asked["id"], "It overwrites a.py")
+        await coordinator.update_details(asked["id"], "It overwrites a.py")
         await asyncio.sleep(0.05)
         yield RunCompletedEvent(run_id="r")
 
@@ -248,7 +248,7 @@ async def test_a_mixed_pause_keeps_the_policy_s_decisions_for_the_answer():
 
     (paused,) = out
     assert [r.tool_args for r in paused.requirements] == [{"command": "make"}]
-    assert store.drain_auto_resolved("r") == [denied]
+    assert await store.drain_auto_resolved("r") == [denied]
     assert denied.confirmation is False
 
 

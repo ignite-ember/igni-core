@@ -79,15 +79,16 @@ def test_the_sqlite_setup_hands_the_driver_its_timeout():
 
 
 class _Cursor:
-    def __init__(self, fails: bool) -> None:
+    def __init__(self, fails: bool, error: str = "disk I/O error") -> None:
         self.fails = fails
+        self.error = error
         self.closed = False
         self.statements: list[str] = []
 
     def execute(self, statement: str) -> None:
         self.statements.append(statement)
         if self.fails:
-            raise sqlite3.OperationalError("disk I/O error")
+            raise sqlite3.OperationalError(self.error)
 
     def close(self) -> None:
         self.closed = True
@@ -113,6 +114,29 @@ def test_the_wal_pragma_cursor_is_closed_when_it_fails_and_the_failure_surfaces(
     with pytest.raises(sqlite3.OperationalError):
         SqliteConnectionSetup.on_connect(_Connection(cursor), None)
     assert cursor.closed
+
+
+def test_a_connection_survives_another_connection_holding_the_file():
+    """SQLite does not wait for a journal-mode change — the connection lives on."""
+    cursor = _Cursor(fails=True, error="database is locked")
+    SqliteConnectionSetup.on_connect(_Connection(cursor), None)
+    assert cursor.closed
+
+
+def test_a_sqlite_file_is_put_in_wal_mode(tmp_path: Path):
+    path = tmp_path / "state.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE t (n INTEGER)")
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+    SqliteConnectionSetup.in_wal_mode(path)
+    with sqlite3.connect(path) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def test_a_file_that_is_not_there_is_not_made_for_the_journal_mode(tmp_path: Path):
+    path = tmp_path / "state.db"
+    SqliteConnectionSetup.in_wal_mode(path)
+    assert not path.exists()
 
 
 def test_a_postgresql_connection_fails_fast_and_keeps_alive():

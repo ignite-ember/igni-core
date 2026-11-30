@@ -82,7 +82,7 @@ async def _auto_approve_loop(coord) -> None:
             await coord.new_arrival.wait()
             entries = coord.list_new_pending()
             for handle in entries:
-                coord.resolve(handle.requirement_id, "confirm")
+                await coord.resolve(handle.requirement_id, "confirm")
         except asyncio.CancelledError:
             return
         except Exception as exc:

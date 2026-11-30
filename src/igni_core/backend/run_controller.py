@@ -50,6 +50,7 @@ from igni_core.backend.run_hook_gate import RunHookGate
 from igni_core.backend.schemas_hitl import StreamFactory
 from igni_core.backend.schemas_lifecycle import InterruptedRunSummary
 from igni_core.backend.schemas_run import CancelAgentRunResult, RunPhase
+from igni_core.backend.server_interrupted_run import turn_is_shown, visible_runs
 from igni_core.backend.session_checkpointer import SessionCheckpointer
 from igni_core.backend.stream_event_dispatcher import StreamEventDispatcher
 from igni_core.core.activity import BusyKind, background
@@ -115,7 +116,7 @@ class RunController:
     #: Drops the approvals the session's runs left waiting; returns how
     #: many. A cancel calls it, so no later answer continues a run the
     #: person stopped (:meth:`HitlController.drop_waiting`).
-    _drop_approvals: Callable[[], int] | None = None
+    _drop_approvals: Callable[[], Awaitable[int]] | None = None
     #: Drops them for a new message, and keeps each paused run's turn in
     #: the history with its calls declined (:meth:`HitlController.abandon_waiting`).
     _abandon_approvals: Callable[[], Awaitable[list[str]]] | None = None
@@ -132,7 +133,7 @@ class RunController:
         supervisor: ProcessSupervisor,
         gate: RunGate,
         http_client_manager: ModelHttpClientManager | None = None,
-        drop_approvals: Callable[[], int] | None = None,
+        drop_approvals: Callable[[], Awaitable[int]] | None = None,
         abandon_approvals: Callable[[], Awaitable[list[str]]] | None = None,
     ) -> None:
         self._session = session
@@ -175,7 +176,7 @@ class RunController:
         self._cancelled_by_person: set[asyncio.Task] = set()
         # The pending-message id stamped by :meth:`_run_locked`
         # before streaming starts. Held on the instance so the
-        # sync :meth:`cancel_run` can mark the row as interrupted
+        # :meth:`cancel_run` can mark the row as interrupted
         # without an async hop — see ``_stamp_interrupted``.
         self._pending_id_for_cancel: str | None = None
 
@@ -257,6 +258,30 @@ class RunController:
             await asyncio.gather(*self._stamps, return_exceptions=True)
         self._interrupted_summary = await self._recall.take()
         return self._interrupted_summary.pending_ids_to_drop if self._interrupted_summary else []
+
+    async def _prune_interrupted_summary(self) -> None:
+        """The recap names only the turns the model does not see yet.
+
+        The recap is built at startup, before anyone has spoken; the turn it
+        names may reach the history before the recap is delivered — a run
+        that was continued after a restart ends, and its turn is in the
+        history the model is shown. Naming it again would show the model the
+        same turn twice, so the turns the history holds by now are dropped,
+        and a recap with nothing left to say is not delivered at all.
+        """
+        summary = self._interrupted_summary
+        if summary is None or not summary.asked:
+            return
+        runs = await visible_runs(self._session)
+        kept = [turn for turn in summary.asked if not any(turn_is_shown(run, turn) for run in runs)]
+        if len(kept) == len(summary.asked):
+            return
+        pruned = summary.without(kept)
+        if pruned is None:
+            logger.info(
+                "The interrupted-run recap has nothing left to say: its turn is in the history"
+            )
+        self._interrupted_summary = pruned
 
     def _consume_interrupted_note(self, text: str | None) -> str | None:
         """Render the one-shot interrupted-run note for *this* delivery, or
@@ -494,7 +519,7 @@ class RunController:
             await self._withdraw(withdrawn)
             dropped = len(withdrawn)
         else:
-            dropped = self._drop_approvals() if self._drop_approvals is not None else 0
+            dropped = await self._drop_approvals() if self._drop_approvals is not None else 0
         if dropped:
             logger.info("A new message dropped %d waiting approval(s)", dropped)
         pending_id = self._paused_pending_id
@@ -544,7 +569,7 @@ class RunController:
             finally:
                 self._end_run(task)
 
-    def cancel_run(self) -> bool:
+    async def cancel_run(self) -> bool:
         """Cancel the currently running agent and kill any
         foreground process.
 
@@ -576,7 +601,7 @@ class RunController:
         self._cancel_own_foreground()
 
         self._stamp_interrupted("cancelled", last_error=None)
-        ended_a_pause = self._end_pause()
+        ended_a_pause = await self._end_pause()
 
         live = [t for t in (*self._run_tasks, *self._passengers) if not t.done()]
         for task in live:
@@ -637,7 +662,7 @@ class RunController:
             kind=BusyKind.POST_RUN,
         )
 
-    def _end_pause(self) -> bool:
+    async def _end_pause(self) -> bool:
         """End the run that stands paused for a person; ``True`` when one did.
 
         Its approvals go — the ones this backend asked and the ones a
@@ -649,7 +674,7 @@ class RunController:
         if paused:
             self._paused_pending_id = None
             self._pending_id_for_cancel = None
-        dropped = self._drop_approvals() if self._drop_approvals is not None else 0
+        dropped = await self._drop_approvals() if self._drop_approvals is not None else 0
         if dropped:
             logger.info("Cancel dropped %d waiting approval(s)", dropped)
         return paused or dropped > 0
@@ -886,6 +911,10 @@ class RunController:
         # message below is read after it and not as a repeat of it.
         await self._close_unfinished_run()
 
+        # The recap is built at startup; the turns it names may have reached
+        # the history since, so it is pruned before it is delivered.
+        await self._prune_interrupted_summary()
+
         # Consume the one-shot interrupted-summary — a message the hook
         # blocked leaves it for the next — and drain the ids
         # detect_interrupted_run queued.
@@ -927,7 +956,7 @@ class RunController:
         # lose it. On success the row is marked completed; on crash
         # it stays pending and the next --continue boot surfaces it.
         pending_id = await self._pending_journal.record(text, carrying=recalled_ids)
-        # Stash on the instance so the sync ``cancel_run`` can
+        # Stash on the instance so ``cancel_run`` can
         # stamp the row as interrupted without an async hop. Cleared
         # below on natural completion + in the error branch so a
         # later cancel that arrives after completion is a no-op.

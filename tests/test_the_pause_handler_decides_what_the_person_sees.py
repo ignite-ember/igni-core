@@ -67,15 +67,15 @@ def _event(reqs: Any, run_id: Any = "run-1") -> SimpleNamespace:
     return SimpleNamespace(run_id=run_id, active_requirements=reqs)
 
 
-def _handle(evaluator: Any, reqs: Any, run_id: Any = "run-1"):
+async def _handle(evaluator: Any, reqs: Any, run_id: Any = "run-1"):
     store = PendingRequirementsStore()
-    result = PauseHandler(evaluator, store).handle(_event(reqs, run_id))
+    result = await PauseHandler(evaluator, store).handle(_event(reqs, run_id))
     return result, store
 
 
-def test_a_denied_call_is_rejected_with_the_reason_and_the_person_is_not_asked():
+async def test_a_denied_call_is_rejected_with_the_reason_and_the_person_is_not_asked():
     req = FakeRequirement("edit_file")
-    result, store = _handle(FakeEvaluator({"edit_file": _deny("plan mode")}), [req])
+    result, store = await _handle(FakeEvaluator({"edit_file": _deny("plan mode")}), [req])
 
     assert req.calls == [("reject", "Blocked: plan mode")]
     assert result.messages == []
@@ -83,17 +83,17 @@ def test_a_denied_call_is_rejected_with_the_reason_and_the_person_is_not_asked()
     assert store.pending_ids() == []
 
 
-def test_a_denial_without_a_reason_still_rejects():
+async def test_a_denial_without_a_reason_still_rejects():
     req = FakeRequirement("edit_file")
-    result, _ = _handle(FakeEvaluator({"edit_file": _deny("")}), [req])
+    result, _ = await _handle(FakeEvaluator({"edit_file": _deny("")}), [req])
 
     assert req.calls == [("reject", "Blocked: ")]
     assert result.auto_resolved == [req]
 
 
-def test_an_allowed_call_is_confirmed_and_the_person_is_not_asked():
+async def test_an_allowed_call_is_confirmed_and_the_person_is_not_asked():
     req = FakeRequirement("read_file")
-    result, store = _handle(FakeEvaluator({"read_file": _allow()}), [req])
+    result, store = await _handle(FakeEvaluator({"read_file": _allow()}), [req])
 
     assert req.calls == [("confirm", None)]
     assert result.messages == []
@@ -101,10 +101,10 @@ def test_an_allowed_call_is_confirmed_and_the_person_is_not_asked():
     assert store.pending_ids() == []
 
 
-def test_an_undecided_call_is_registered_and_shown_in_one_paused_message():
+async def test_an_undecided_call_is_registered_and_shown_in_one_paused_message():
     first = FakeRequirement("run_shell_command", {"command": "make deploy"})
     second = FakeRequirement("write_file", {"path": "a.txt"})
-    result, store = _handle(FakeEvaluator({}), [first, second], run_id="run-9")
+    result, store = await _handle(FakeEvaluator({}), [first, second], run_id="run-9")
 
     (paused,) = result.messages
     assert isinstance(paused, msg.RunPaused)
@@ -118,10 +118,10 @@ def test_an_undecided_call_is_registered_and_shown_in_one_paused_message():
     assert first.calls == [] and second.calls == []
 
 
-def test_a_mixed_pause_decides_some_and_asks_for_the_rest():
+async def test_a_mixed_pause_decides_some_and_asks_for_the_rest():
     denied = FakeRequirement("edit_file")
     asked = FakeRequirement("run_shell_command")
-    result, store = _handle(FakeEvaluator({"edit_file": _deny("no")}), [denied, asked])
+    result, store = await _handle(FakeEvaluator({"edit_file": _deny("no")}), [denied, asked])
 
     (paused,) = result.messages
     assert [r.tool_name for r in paused.requirements] == ["run_shell_command"]
@@ -129,9 +129,9 @@ def test_a_mixed_pause_decides_some_and_asks_for_the_rest():
     assert len(store.pending_ids()) == 1
 
 
-def test_without_an_evaluator_every_call_goes_to_the_person():
+async def test_without_an_evaluator_every_call_goes_to_the_person():
     req = FakeRequirement("edit_file")
-    result, store = _handle(None, [req])
+    result, store = await _handle(None, [req])
 
     assert len(result.messages) == 1
     assert req.calls == []
@@ -139,9 +139,9 @@ def test_without_an_evaluator_every_call_goes_to_the_person():
     assert len(store.pending_ids()) == 1
 
 
-def test_an_evaluator_that_raises_sends_the_call_to_the_person_not_through():
+async def test_an_evaluator_that_raises_sends_the_call_to_the_person_not_through():
     req = FakeRequirement("edit_file")
-    result, store = _handle(FakeEvaluator({"edit_file": RuntimeError("boom")}), [req])
+    result, store = await _handle(FakeEvaluator({"edit_file": RuntimeError("boom")}), [req])
 
     assert len(result.messages) == 1
     assert req.calls == []
@@ -149,9 +149,9 @@ def test_an_evaluator_that_raises_sends_the_call_to_the_person_not_through():
     assert len(store.pending_ids()) == 1
 
 
-def test_a_requirement_that_cannot_be_confirmed_is_shown_instead():
+async def test_a_requirement_that_cannot_be_confirmed_is_shown_instead():
     req = FakeRequirement("read_file", fail="confirm")
-    result, store = _handle(FakeEvaluator({"read_file": _allow()}), [req])
+    result, store = await _handle(FakeEvaluator({"read_file": _allow()}), [req])
 
     assert result.auto_resolved == []
     (paused,) = result.messages
@@ -159,36 +159,36 @@ def test_a_requirement_that_cannot_be_confirmed_is_shown_instead():
     assert len(store.pending_ids()) == 1
 
 
-def test_a_requirement_that_cannot_be_rejected_is_shown_instead():
+async def test_a_requirement_that_cannot_be_rejected_is_shown_instead():
     req = FakeRequirement("edit_file", fail="reject")
-    result, store = _handle(FakeEvaluator({"edit_file": _deny("no")}), [req])
+    result, store = await _handle(FakeEvaluator({"edit_file": _deny("no")}), [req])
 
     assert result.auto_resolved == []
     assert len(result.messages) == 1
     assert len(store.pending_ids()) == 1
 
 
-def test_an_event_without_requirements_decides_and_shows_nothing():
+async def test_an_event_without_requirements_decides_and_shows_nothing():
     for reqs in (None, []):
-        result, store = _handle(FakeEvaluator({}), reqs)
+        result, store = await _handle(FakeEvaluator({}), reqs)
         assert result.messages == []
         assert result.auto_resolved == []
         assert store.pending_ids() == []
 
     store = PendingRequirementsStore()
-    result = PauseHandler(None, store).handle(SimpleNamespace())
+    result = await PauseHandler(None, store).handle(SimpleNamespace())
     assert result.messages == [] and result.run_id is None
 
 
-def test_an_event_without_a_run_id_is_shown_with_an_empty_one():
-    result, _ = _handle(None, [FakeRequirement("edit_file")], run_id=None)
+async def test_an_event_without_a_run_id_is_shown_with_an_empty_one():
+    result, _ = await _handle(None, [FakeRequirement("edit_file")], run_id=None)
 
     assert result.run_id is None
     assert result.messages[0].run_id == ""
 
 
-def test_a_requirement_without_a_tool_execution_is_shown_with_an_empty_name_and_args():
-    result, store = _handle(None, [FakeRequirement(None)])
+async def test_a_requirement_without_a_tool_execution_is_shown_with_an_empty_name_and_args():
+    result, store = await _handle(None, [FakeRequirement(None)])
 
     (request,) = result.messages[0].requirements
     assert request.tool_name == ""
@@ -196,8 +196,8 @@ def test_a_requirement_without_a_tool_execution_is_shown_with_an_empty_name_and_
     assert len(store.pending_ids()) == 1
 
 
-def test_a_long_unicode_tool_name_reaches_the_person_unchanged():
+async def test_a_long_unicode_tool_name_reaches_the_person_unchanged():
     name = "outil_é世界_" + "x" * 300
-    result, _ = _handle(None, [FakeRequirement(name)])
+    result, _ = await _handle(None, [FakeRequirement(name)])
 
     assert result.messages[0].requirements[0].tool_name == name

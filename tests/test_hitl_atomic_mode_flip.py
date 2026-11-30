@@ -78,10 +78,10 @@ def _fake_session() -> MagicMock:
     return session
 
 
-def _push(store: PendingRequirementsStore, req_id: str, run_id: str = "run-1") -> None:
+async def _push(store: PendingRequirementsStore, req_id: str, run_id: str = "run-1") -> None:
     """Seed the store with a single requirement. The resolver reads
     ``entry.req`` and ``entry.run_id`` off the store entry."""
-    store.register(
+    await store.register(
         req_id,
         PendingRequirement(req=MagicMock(), run_id=run_id),
     )
@@ -108,7 +108,7 @@ class TestAtomicModeFlip:
         records every child call in invocation order)."""
         session = _fake_session()
         store = PendingRequirementsStore()
-        _push(store, "req-1")
+        await _push(store, "req-1")
 
         controller = HitlController(session, store)
 
@@ -149,7 +149,7 @@ class TestAtomicModeFlip:
         shape so old clients don't accidentally fire a flip."""
         session = _fake_session()
         store = PendingRequirementsStore()
-        _push(store, "req-1")
+        await _push(store, "req-1")
         controller = HitlController(session, store)
 
         d = msg.HITLDecision(
@@ -171,7 +171,7 @@ class TestAtomicModeFlip:
         schema's default and the FE's existing pre-fix behavior."""
         session = _fake_session()
         store = PendingRequirementsStore()
-        _push(store, "req-1")
+        await _push(store, "req-1")
         controller = HitlController(session, store)
 
         d = msg.HITLDecision(
@@ -196,8 +196,8 @@ class TestAtomicModeFlip:
         leave blank"."""
         session = _fake_session()
         store = PendingRequirementsStore()
-        _push(store, "req-1")
-        _push(store, "req-2")
+        await _push(store, "req-1")
+        await _push(store, "req-2")
         controller = HitlController(session, store)
 
         decisions = [
@@ -226,7 +226,7 @@ class TestAtomicModeFlip:
         assert session.mode.set_permission_mode.call_args == call("acceptEdits")
 
     @pytest.mark.asyncio
-    def test_an_unknown_mode_is_refused_on_the_wire(self) -> None:
+    async def test_an_unknown_mode_is_refused_on_the_wire(self) -> None:
         """``set_permission_mode`` names one of the modes, or none: a mode
         that does not exist is refused when the message is read, not
         forwarded for the session to refuse later."""

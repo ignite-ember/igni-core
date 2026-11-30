@@ -101,7 +101,7 @@ class ToolCallApprovalChannel:
         )
 
         async def explain_on_screen(explain: FollowUp) -> None:
-            hitl.update_details(req_id, await explain() or request.reason)
+            await hitl.update_details(req_id, await explain() or request.reason)
 
         explaining = (
             background.start(
@@ -115,7 +115,7 @@ class ToolCallApprovalChannel:
         finally:
             if explaining is not None:
                 explaining.cancel()
-            hitl.cleanup(req_id)
+            await hitl.cleanup(req_id)
         return requirement.confirmed
 
 
