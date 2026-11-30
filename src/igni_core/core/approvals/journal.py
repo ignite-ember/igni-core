@@ -66,7 +66,7 @@ class ApprovalJournal(JournalTable):
         self.spawns = SpawnLinks(self._db)
         self.turns = TurnResults(self._db)
 
-    def record(
+    async def record(
         self,
         *,
         requirement_id: str,
@@ -98,7 +98,7 @@ class ApprovalJournal(JournalTable):
                 )
             )
 
-        written = self._write(f"record {requirement_id}", change)
+        written = await self._write_async(f"record {requirement_id}", change)
         if origin.asks_a_person:
             approval_events.announce(
                 ApprovalChange(
@@ -112,10 +112,10 @@ class ApprovalJournal(JournalTable):
             )
         return written
 
-    def record_continuing(self, *, session_id: str, run_id: str) -> JournalWrite:
+    async def record_continuing(self, *, session_id: str, run_id: str) -> JournalWrite:
         """The main agent's run ``run_id`` is being continued after its
         approvals were answered — until :meth:`forget_continuing`."""
-        return self.record(
+        return await self.record(
             requirement_id=f"continuing-{run_id}",
             session_id=session_id,
             run_id=run_id,
@@ -123,13 +123,13 @@ class ApprovalJournal(JournalTable):
             requirement=RunRequirement(tool_execution=ToolExecution(tool_name="continue")),
         )
 
-    def forget_continuing(self, run_id: str) -> JournalWrite:
-        return self.forget(f"continuing-{run_id}")
+    async def forget_continuing(self, run_id: str) -> JournalWrite:
+        return await self.forget(f"continuing-{run_id}")
 
-    def record_auto_resolved(
+    async def record_auto_resolved(
         self, *, session_id: str, run_id: str, requirement: RunRequirement
     ) -> JournalWrite:
-        return self.record(
+        return await self.record(
             requirement_id=f"auto-{uuid.uuid4().hex[:12]}",
             session_id=session_id,
             run_id=run_id,
@@ -137,9 +137,9 @@ class ApprovalJournal(JournalTable):
             requirement=requirement,
         )
 
-    def update_request(self, requirement_id: str, request: msg.HITLRequest) -> JournalWrite:
+    async def update_request(self, requirement_id: str, request: msg.HITLRequest) -> JournalWrite:
         """What the window is shown changed (a better explanation)."""
-        return self._write(
+        return await self._write_async(
             f"update {requirement_id}",
             lambda session: session.execute(
                 update(WaitingApprovalModel)
@@ -151,15 +151,17 @@ class ApprovalJournal(JournalTable):
             ),
         )
 
-    def forget(self, requirement_id: str) -> JournalWrite:
+    async def forget(self, requirement_id: str) -> JournalWrite:
         """Answered: the approval is no longer waiting."""
-        return self._delete(WaitingApprovalModel.requirement_id == requirement_id)
+        return await self._delete(WaitingApprovalModel.requirement_id == requirement_id)
 
-    def forget_run(self, run_id: str, *, origin: ApprovalOrigin | None = None) -> JournalWrite:
+    async def forget_run(
+        self, run_id: str, *, origin: ApprovalOrigin | None = None
+    ) -> JournalWrite:
         """The run ended or resumed: nothing of it is waiting any more."""
         if origin is None:
-            return self._delete(WaitingApprovalModel.run_id == run_id)
-        return self._delete(
+            return await self._delete(WaitingApprovalModel.run_id == run_id)
+        return await self._delete(
             WaitingApprovalModel.run_id == run_id,
             WaitingApprovalModel.origin == origin.value,
         )
@@ -212,7 +214,7 @@ class ApprovalJournal(JournalTable):
         )
         return set(rows)
 
-    def _delete(self, *conditions: ColumnElement[bool]) -> JournalWrite:
+    async def _delete(self, *conditions: ColumnElement[bool]) -> JournalWrite:
         mine = (self._db.scope.where(WaitingApprovalModel), *conditions)
         gone: list[tuple[str, str, str, str]] = []
 
@@ -229,7 +231,7 @@ class ApprovalJournal(JournalTable):
             )
             session.execute(delete(WaitingApprovalModel).where(*mine))
 
-        written = self._write("delete", change)
+        written = await self._write_async("delete", change)
         if not written.ok:
             return written
         asks_a_person = {o.value for o in ApprovalOrigin if o.asks_a_person}

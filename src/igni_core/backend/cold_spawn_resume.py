@@ -98,7 +98,7 @@ class ColdSpawnResume:
                 session_id=link.agent_session_id,
                 requirements=ready.requirements,
             )
-        self._session.sub_agent_hitl.forget_spawn(ready.run_id)
+        await self._session.sub_agent_hitl.forget_spawn(ready.run_id)
         async for proto in self._answer_parents(link, result):
             yield proto
 
@@ -110,7 +110,7 @@ class ColdSpawnResume:
         Not run again — the approved tool or member may already have done
         what it does, and running it twice is worse than saying so.
         """
-        self._session.sub_agent_hitl.forget_spawn(link.run_id)
+        await self._session.sub_agent_hitl.forget_spawn(link.run_id)
         if not link.parents:
             return
         async for proto in self._answer_parents(link, self.INTERRUPTED_SPAWN):
@@ -123,7 +123,7 @@ class ColdSpawnResume:
         coordinator = self._session.sub_agent_hitl
         for depth, parent in enumerate(link.parents):
             run_output = self.paused_run(parent, answer, coordinator.turn_results(parent.run_id))
-            coordinator.forget_turn(parent.run_id)
+            await coordinator.forget_turn(parent.run_id)
             if self._is_main(parent):
                 main = self._session.main_team
                 async for proto in self._stream_factory(

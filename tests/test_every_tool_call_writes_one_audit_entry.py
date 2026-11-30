@@ -373,7 +373,7 @@ async def test_a_paused_call_the_person_refused_in_the_dialog_is_written_as_bloc
     session.main_team.acontinue_run = MagicMock(return_value=_no_events())
     session.hook_executor.execute = AsyncMock(return_value=HookResult())
     store = PendingRequirementsStore()
-    store.register(
+    await store.register(
         "r1",
         PendingRequirement(req=_requirement("run_shell_command", command=SECRET), run_id="run-1"),
     )
@@ -408,7 +408,7 @@ async def test_a_paused_call_the_person_confirmed_in_the_dialog_writes_nothing_y
     session.main_team.acontinue_run = MagicMock(return_value=_no_events())
     session.hook_executor.execute = AsyncMock(return_value=HookResult())
     store = PendingRequirementsStore()
-    store.register(
+    await store.register(
         "r1", PendingRequirement(req=_requirement("run_shell_command", command="ls"), run_id="r")
     )
     async for _ in HitlController(session, store).resolve_batch(
@@ -418,7 +418,7 @@ async def test_a_paused_call_the_person_confirmed_in_the_dialog_writes_nothing_y
     assert _lines(log_path) == []
 
 
-def test_a_paused_call_the_policy_refuses_in_the_backend_is_written_as_blocked(
+async def test_a_paused_call_the_policy_refuses_in_the_backend_is_written_as_blocked(
     audit: ToolAudit, log_path: Path
 ) -> None:
     handler = PauseHandler(
@@ -430,7 +430,7 @@ def test_a_paused_call_the_policy_refuses_in_the_backend_is_written_as_blocked(
         run_id="run-1",
         active_requirements=[_requirement("edit_file", file_path="a.py", new_string=SECRET)],
     )
-    result = handler.handle(event)
+    result = await handler.handle(event)
     assert len(result.auto_resolved) == 1
     details = _base(_only(log_path), agent="igni", tool="edit_file", status="blocked")
     assert details["decision"] == "deny"
@@ -439,7 +439,7 @@ def test_a_paused_call_the_policy_refuses_in_the_backend_is_written_as_blocked(
     assert details["arg_names"] == ["file_path", "new_string"]
 
 
-def test_a_paused_call_the_policy_allows_in_the_backend_writes_nothing_yet(
+async def test_a_paused_call_the_policy_allows_in_the_backend_writes_nothing_yet(
     audit: ToolAudit, log_path: Path
 ) -> None:
     handler = PauseHandler(
@@ -447,7 +447,7 @@ def test_a_paused_call_the_policy_allows_in_the_backend_writes_nothing_yet(
         store=PendingRequirementsStore(),
         audit=audit,
     )
-    handler.handle(
+    await handler.handle(
         SimpleNamespace(
             run_id="r", active_requirements=[_requirement("run_shell_command", command="ls")]
         )
@@ -623,7 +623,7 @@ async def test_a_sub_agents_paused_call_the_person_refused_is_written_as_blocked
         run_id="sub-run",
         agent_path=["igni", "editor"],
     )
-    assert coordinator.resolve(req_id, msg.HITLAction.REJECT)
+    assert await coordinator.resolve(req_id, msg.HITLAction.REJECT)
     details = _base(_only(log_path), agent="editor", tool="run_shell_command", status="blocked")
     assert details == {"decision": "deny", "decided_by": "person", "arg_names": ["command"]}
 

@@ -33,6 +33,10 @@ def _pending_store() -> MagicMock:
 def _backend(session: MagicMock) -> BackendServer:
     """A composed backend over ``session`` whose periodic checkpoint is
     stubbed — the run body is what these tests exercise."""
+    # The run path drops what the session's sub-agents left waiting, and
+    # the drop is awaited now: the real coordinator, with nothing waiting,
+    # rather than a mock's unanswerable count.
+    session.sub_agent_hitl = SubAgentHITLCoordinator()
     server = make_backend(session, settings=MagicMock(), pending_store=_pending_store())
     server.controllers.runs.periodic_checkpoint = AsyncMock()
     return server
@@ -105,7 +109,7 @@ class TestBackendRunMessageErrors:
 class TestBackendCancelRun:
     """Test run cancellation via backend."""
 
-    def test_cancel_run_no_crash_when_no_team(self):
+    async def test_cancel_run_no_crash_when_no_team(self):
         """cancel_run should not crash even if no team/run active."""
         session = MagicMock()
         session.main_team = MagicMock(spec=[])  # no run_id attr
@@ -116,7 +120,7 @@ class TestBackendCancelRun:
         server = make_backend(session, settings=MagicMock())
 
         # Should not raise
-        server.cancel_run()
+        await server.cancel_run()
 
 
 class TestToolExceptionRecovery:

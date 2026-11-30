@@ -50,10 +50,10 @@ class _Coordinator:
         if self.wait_error is not None:
             raise self.wait_error
 
-    def cleanup(self, req_id: str) -> None:
+    async def cleanup(self, req_id: str) -> None:
         self.cleaned.append(req_id)
 
-    def forget_spawn(self, run_id: str) -> None:
+    async def forget_spawn(self, run_id: str) -> None:
         pass
 
 

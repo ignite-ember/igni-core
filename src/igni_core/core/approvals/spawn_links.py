@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 class SpawnLinks(JournalTable):
     """The paused sub-agent runs of one project's database."""
 
-    def record(self, link: SpawnLink) -> JournalWrite:
+    async def record(self, link: SpawnLink) -> JournalWrite:
         """Remember a paused sub-agent run (once per run)."""
 
         def change(session: Session) -> None:
@@ -47,7 +47,7 @@ class SpawnLinks(JournalTable):
                 )
             )
 
-        return self._write(f"record spawn {link.run_id}", change)
+        return await self._write_async(f"record spawn {link.run_id}", change)
 
     def get(self, run_id: str) -> SpawnLink | None:
         row = self._read(
@@ -78,8 +78,8 @@ class SpawnLinks(JournalTable):
         )
         return [link for row in rows if (link := self._link(row)) is not None]
 
-    def forget(self, run_id: str) -> JournalWrite:
-        return self._write(
+    async def forget(self, run_id: str) -> JournalWrite:
+        return await self._write_async(
             f"forget spawn {run_id}",
             lambda session: session.execute(
                 delete(WaitingSpawnModel).where(

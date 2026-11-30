@@ -544,7 +544,7 @@ class TestCancellingARun:
         rig = _Rig()
         task = await self._streaming(rig)
 
-        assert rig.controller.cancel_run() is True
+        assert await rig.controller.cancel_run() is True
         await asyncio.wait_for(task, 2)
 
         assert [(type(m), m.text) for m in rig.got] == [(msg.Info, "Run cancelled by user.")]  # type: ignore[attr-defined]
@@ -555,7 +555,7 @@ class TestCancellingARun:
         rig = _Rig()
         task = await self._streaming(rig)
 
-        rig.controller.cancel_run()
+        await rig.controller.cancel_run()
         await asyncio.wait_for(task, 2)
         await _until(
             lambda: ("interrupted", "pending-0123456789", "cancelled", "") in rig.journal.events
@@ -574,7 +574,7 @@ class TestCancellingARun:
         rig = _Rig()
         task = await self._streaming(rig)
 
-        assert rig.controller.cancel_run() is True
+        assert await rig.controller.cancel_run() is True
         await asyncio.wait_for(task, 2)
 
         assert rig.controller.phase is RunPhase.done
@@ -582,7 +582,7 @@ class TestCancellingARun:
     async def test_cancelling_an_idle_session_answers_false_and_changes_nothing(self):
         rig = _Rig()
 
-        assert rig.controller.cancel_run() is False
+        assert await rig.controller.cancel_run() is False
 
         assert rig.journal.events == []
         assert rig.foreground_kills == 0
@@ -593,7 +593,7 @@ class TestCancellingARun:
         await rig.run()
         events = list(rig.journal.events)
 
-        assert rig.controller.cancel_run() is False
+        assert await rig.controller.cancel_run() is False
         await asyncio.sleep(0.05)
 
         assert rig.journal.events == events
@@ -601,7 +601,7 @@ class TestCancellingARun:
     async def test_a_cancelled_run_leaves_the_lock_for_the_next_submit(self):
         rig = _Rig()
         task = await self._streaming(rig)
-        rig.controller.cancel_run()
+        await rig.controller.cancel_run()
         await asyncio.wait_for(task, 2)
         rig.stream_script = [msg.StreamingDone()]
 
@@ -669,7 +669,7 @@ class TestUnstreamedWork:
 
         running = asyncio.create_task(rig.controller.run_unstreamed(work))
         await started.wait()
-        rig.controller.cancel_run()
+        await rig.controller.cancel_run()
 
         with pytest.raises(RunCancelledError, match="cancelled by user"):
             await running

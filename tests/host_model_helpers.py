@@ -407,8 +407,8 @@ class FakeSession:
             self.output_style = text.split(" ", 1)[1]
         return CommandResult.info(f"ran {text}")
 
-    def cancel_run(self) -> None:
-        return None
+    async def cancel_run(self) -> bool:
+        return False
 
     # ── Reads ─────────────────────────────────────────────────────
 

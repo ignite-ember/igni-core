@@ -148,7 +148,7 @@ class BaseStreamHandler(Generic[_TState]):
                 # Whatever waited above this run has its answer now (or
                 # never will): nothing hangs from it any more.
                 if coordinator is not None:
-                    coordinator.forget_spawn(run_id)
+                    await coordinator.forget_spawn(run_id)
 
         self._ensure_agent_completed_emitted()
         final = await self._finalizer().final_content()

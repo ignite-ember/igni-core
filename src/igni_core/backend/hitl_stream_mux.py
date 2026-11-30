@@ -249,7 +249,7 @@ class HITLStreamMultiplexer:
             # ``resolve_hitl_batch`` already pops the entries it
             # resolves; this catches the "user closed the UI
             # mid-pause and the run later wrapped up" path.
-            self._store.sweep_run(run_id)
+            await self._store.sweep_run(run_id)
             self._think_splitter.end_run(run_id)
 
         serialized = serialize_event(event)
@@ -267,7 +267,7 @@ class HITLStreamMultiplexer:
             # its subscribers' failures itself.
             self._session.broadcast_bus.drain_post_run(run_id=run_id)
 
-    def _hand_relay_to_nested(self) -> None:
+    async def _hand_relay_to_nested(self) -> None:
         """Stand this stream's relay down before a nested resume stream starts.
 
         The resume runs *inside* this stream's loop, so until it ends this
@@ -298,7 +298,7 @@ class HITLStreamMultiplexer:
                 handed_back = True
             elif isinstance(event, SubagentDetails):
                 for update in event.updates:
-                    coordinator.update_details(update.requirement_id, update.details)
+                    await coordinator.update_details(update.requirement_id, update.details)
                 handed_back = True
             else:
                 kept.append(event)
@@ -310,7 +310,7 @@ class HITLStreamMultiplexer:
     async def _handle_paused(self, event: PausedRun) -> AsyncIterator[msg.Message]:
         """Route a paused team event through the evaluator and
         either resume or forward to the FE."""
-        result = self._pause_handler.handle(event)
+        result = await self._pause_handler.handle(event)
         for pause_msg in result.messages:
             yield pause_msg
         if result.messages:
@@ -319,7 +319,7 @@ class HITLStreamMultiplexer:
             # ``resolve_hitl_batch`` can merge them into the
             # eventual ``acontinue_run`` call.
             if result.auto_resolved and result.run_id:
-                self._store.stash_auto_resolved(result.run_id, result.auto_resolved)
+                await self._store.stash_auto_resolved(result.run_id, result.auto_resolved)
             return
         if result.auto_resolved and result.run_id:
             # Every req was decided by the evaluator. Resume the
@@ -332,7 +332,7 @@ class HITLStreamMultiplexer:
                 result.run_id,
                 len(result.auto_resolved),
             )
-            self._hand_relay_to_nested()
+            await self._hand_relay_to_nested()
             resume_mux = HITLStreamMultiplexer(
                 session=self._session,
                 store=self._store,

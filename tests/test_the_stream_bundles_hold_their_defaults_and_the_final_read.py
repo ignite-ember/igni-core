@@ -297,7 +297,7 @@ class _Coordinator:
     def __init__(self) -> None:
         self.forgotten: list[str] = []
 
-    def forget_spawn(self, run_id: str) -> None:
+    async def forget_spawn(self, run_id: str) -> None:
         self.forgotten.append(run_id)
 
 

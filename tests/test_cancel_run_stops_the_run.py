@@ -116,7 +116,7 @@ async def test_a_resumed_run_is_the_session_s_run_and_cancel_reaches_it() -> Non
     await _first_of(resumed.wait(), consumer)
     assert controller._phase.is_active(), "a resumed run is the session's run"
 
-    controller.cancel_run()
+    await controller.cancel_run()
     await asyncio.wait_for(consumer, 2)
 
     assert [type(m) for m in got] == [msg.ContentDelta, msg.Info]
@@ -184,7 +184,7 @@ async def test_a_resume_passing_through_a_running_turn_is_cancelled_with_it() ->
     consumer = asyncio.create_task(consume())
     await _first_of(resumed.wait(), consumer)
 
-    assert controller.cancel_run() is True
+    assert await controller.cancel_run() is True
     await asyncio.wait_for(consumer, 2)
     await asyncio.gather(turn, return_exceptions=True)
 
@@ -214,7 +214,7 @@ async def test_a_scheduled_task_run_now_is_the_session_s_run() -> None:
     await _first_of(started.wait(), running)
     assert controller._phase.is_active()
 
-    controller.cancel_run()
+    await controller.cancel_run()
     with pytest.raises(RunCancelledError, match="cancelled by user"):
         await asyncio.wait_for(running, 2)
     assert not controller._phase.is_active()

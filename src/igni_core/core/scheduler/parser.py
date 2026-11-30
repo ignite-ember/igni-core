@@ -57,8 +57,7 @@ def parse_time(text: str, now: datetime | None = None) -> datetime | None:
     if re.search(r"\d{4}[-/]", text) or "tomorrow" in text.lower():
         return result
 
-    now = datetime.now()
-    if result > now:
+    if result > base:
         return result
 
     # A clock time that has already passed today comes back as the first
@@ -66,12 +65,12 @@ def parse_time(text: str, now: datetime | None = None) -> datetime | None:
     # The time of day is what the text says: it is placed at the next
     # occurrence of that clock time — today when it is still ahead,
     # tomorrow when today's has gone.
-    occurrence = now.replace(
+    occurrence = base.replace(
         hour=result.hour,
         minute=result.minute,
         second=result.second,
         microsecond=result.microsecond,
     )
-    if occurrence <= now:
+    if occurrence <= base:
         occurrence += timedelta(days=1)
     return occurrence

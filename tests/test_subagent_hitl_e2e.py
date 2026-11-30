@@ -195,7 +195,7 @@ class TestSubAgentHITLPlumbing:
 
         # Clean up: resolve so the task can finish
         req_id = coordinator.pending.ids()[0]
-        coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
+        await coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
         await asyncio.wait_for(spawn_task, timeout=2)
 
     @pytest.mark.asyncio
@@ -210,7 +210,7 @@ class TestSubAgentHITLPlumbing:
         req_id = coordinator.pending.ids()[0]
 
         # Simulate user clicking "allow"
-        handled = coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
+        handled = await coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
         assert handled, "coordinator.resolve should report it owned the req"
 
         result, activity = await asyncio.wait_for(spawn_task, timeout=2)
@@ -245,7 +245,7 @@ class TestSubAgentHITLPlumbing:
         await _wait_until(lambda: bool(coordinator.pending.ids()))
         req_id = coordinator.pending.ids()[0]
 
-        coordinator.resolve(req_id, msg.HITLAction.REJECT)
+        await coordinator.resolve(req_id, msg.HITLAction.REJECT)
         await asyncio.wait_for(spawn_task, timeout=2)
 
         assert agent._requirement.rejected
@@ -279,7 +279,7 @@ class TestSubAgentHITLPlumbing:
 
         await _wait_until(lambda: bool(coordinator.pending.ids()))
         req_id = coordinator.pending.ids()[0]
-        coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
+        await coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
         await asyncio.wait_for(spawn_task, timeout=2)
 
         assert coordinator.pending.ids() == [], "coordinator should be empty after resolve"
@@ -311,7 +311,7 @@ class TestSubAgentHITLPlumbing:
         req = _FakeRequirement()
         req_id = await coordinator.push_requirement(req, run_id="run-wire")
 
-        assert coordinator.resolve(req_id, "confirm") is True
+        assert await coordinator.resolve(req_id, "confirm") is True
         assert req.confirmed is True
         assert req.rejected is False
 
@@ -329,7 +329,7 @@ class TestSubAgentHITLPlumbing:
 
         await _wait_until(lambda: bool(coordinator.pending.ids()))
         req_id = coordinator.pending.ids()[0]
-        coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
+        await coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
 
         result, activity = await asyncio.wait_for(spawn_task, timeout=2)
         assert "Final answer delivered in completion" in result, (
@@ -398,12 +398,12 @@ class TestPendingEntryModel:
         assert coord.list_new_pending() == []
         assert coord.has_unresolved() is True
         # Resolve → future wait resolves.
-        assert coord.resolve(req_id, msg.HITLAction.CONFIRM) is True
+        assert await coord.resolve(req_id, msg.HITLAction.CONFIRM) is True
         resolved = await coord.wait_resolved(req_id)
         assert resolved is req
         # Confirm side effect on the fake requirement.
         assert req.confirmed is True
         assert coord.has_unresolved() is False
         # Cleanup drops the record.
-        coord.cleanup(req_id)
+        await coord.cleanup(req_id)
         assert coord.list_new_pending() == []
