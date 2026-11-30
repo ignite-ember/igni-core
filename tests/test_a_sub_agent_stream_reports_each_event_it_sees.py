@@ -576,10 +576,10 @@ class TestPause:
             async def wait_resolved(self, req_id):
                 waited.append(req_id)
 
-            def cleanup(self, req_id):
+            async def cleanup(self, req_id):
                 cleaned.append(req_id)
 
-            def forget_spawn(self, run_id):
+            async def forget_spawn(self, run_id):
                 pass
 
         assert isinstance(_Bridge(), HitlCoordinatorProtocol)
@@ -607,10 +607,10 @@ class TestPause:
             async def wait_resolved(self, req_id):
                 return None
 
-            def cleanup(self, req_id):
+            async def cleanup(self, req_id):
                 pass
 
-            def forget_spawn(self, run_id):
+            async def forget_spawn(self, run_id):
                 pass
 
         paused = ev.RunPausedEvent(run_id="r", session_id="s", requirements=[_Req()])
@@ -631,10 +631,10 @@ class TestPause:
             async def wait_resolved(self, req_id):
                 raise RuntimeError("window closed")
 
-            def cleanup(self, req_id):
+            async def cleanup(self, req_id):
                 cleaned.append(req_id)
 
-            def forget_spawn(self, run_id):
+            async def forget_spawn(self, run_id):
                 pass
 
         paused = ev.RunPausedEvent(run_id="r", session_id="s", requirements=[_Req("a"), _Req("b")])
@@ -657,10 +657,10 @@ class TestPause:
             async def wait_resolved(self, req_id):
                 return None
 
-            def cleanup(self, req_id):
+            async def cleanup(self, req_id):
                 pass
 
-            def forget_spawn(self, run_id):
+            async def forget_spawn(self, run_id):
                 pass
 
         paused = ev.RunPausedEvent(requirements=[_Req()])

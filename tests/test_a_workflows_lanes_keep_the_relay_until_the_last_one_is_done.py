@@ -151,12 +151,12 @@ async def test_a_lane_that_finishes_leaves_its_siblings_question_answered() -> N
     assert session.sub_agent_hitl.has_relay is True, "the sibling still needs the relay"
 
     # The sibling asks again, now that its sibling lane is done.
-    session.sub_agent_hitl.resolve(first_pause.requirements[0].requirement_id, "confirm")
+    await session.sub_agent_hitl.resolve(first_pause.requirements[0].requirement_id, "confirm")
     second_pause = (await _wait_for_pause(transport, count=2))[1]
     assert second_pause.requirements[0].tool_name == "shell"
     assert second_pause.requirements[0].tool_args == {"cmd": "cat"}
 
-    session.sub_agent_hitl.resolve(second_pause.requirements[0].requirement_id, "confirm")
+    await session.sub_agent_hitl.resolve(second_pause.requirements[0].requirement_id, "confirm")
     reply = await asyncio.wait_for(sibling_call, timeout=5)
 
     assert reply.ok is True
@@ -225,7 +225,7 @@ async def test_the_person_s_still_answers_the_lane_that_is_left(action: str) -> 
     release.set()
     await asyncio.wait_for(slow_call, timeout=5)
 
-    session.sub_agent_hitl.resolve(pause.requirements[0].requirement_id, action)
+    await session.sub_agent_hitl.resolve(pause.requirements[0].requirement_id, action)
     reply = await asyncio.wait_for(sibling_call, timeout=5)
 
     assert reply.ok is (action == "confirm")
