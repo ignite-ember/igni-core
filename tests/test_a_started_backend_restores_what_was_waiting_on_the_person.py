@@ -69,9 +69,9 @@ def _boot(settings: Settings, project: Path | None, **kwargs):
         return BackendBootstrap(settings, project_dir=project, **kwargs), built
 
 
-def test_the_approvals_a_previous_backend_left_waiting_are_asked_again(settings, project):
+async def test_the_approvals_a_previous_backend_left_waiting_are_asked_again(settings, project):
     journal = ApprovalJournal(StorageLocator.from_settings(settings).project_database(project))
-    PauseHandler(
+    await PauseHandler(
         evaluator=None, store=PendingRequirementsStore(journal, session_id=lambda: SESSION)
     ).handle(
         SimpleNamespace(run_id="run-1", active_requirements=[_requirement("c1", "make deploy")])
@@ -79,12 +79,8 @@ def test_the_approvals_a_previous_backend_left_waiting_are_asked_again(settings,
     sub = SubAgentHITLCoordinator()
     sub.attach_journal(journal, session_id=lambda: SESSION)
 
-    import asyncio
-
-    sub_id = asyncio.run(
-        sub.push_requirement(
-            _requirement("c2", "rm -rf build"), run_id="sub-run", agent_path=["architect"]
-        )
+    sub_id = await sub.push_requirement(
+        _requirement("c2", "rm -rf build"), run_id="sub-run", agent_path=["architect"]
     )
 
     boot, _ = _boot(settings, project)
@@ -110,12 +106,12 @@ def test_the_queue_and_the_pending_store_are_the_projects(settings, project):
     assert boot.settings is settings
 
 
-def test_no_project_dir_means_the_working_directory(settings, tmp_path, monkeypatch):
+async def test_no_project_dir_means_the_working_directory(settings, tmp_path, monkeypatch):
     elsewhere = tmp_path / "cwd"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
     journal = ApprovalJournal(StorageLocator.from_settings(settings).project_database(Path.cwd()))
-    PauseHandler(
+    await PauseHandler(
         evaluator=None, store=PendingRequirementsStore(journal, session_id=lambda: SESSION)
     ).handle(SimpleNamespace(run_id="run-1", active_requirements=[_requirement("c1", "ls")]))
 

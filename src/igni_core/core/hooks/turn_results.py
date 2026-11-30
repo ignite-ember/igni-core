@@ -12,7 +12,7 @@ which keeps it with the waiting spawn
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol, runtime_checkable
 
 from igni_core.core.hooks.queue.agno_adapter import AgnoCallableAdapter
@@ -21,7 +21,9 @@ from igni_core.core.tools.spawn_context import ParentCall
 
 @runtime_checkable
 class TurnResultSink(Protocol):
-    def tool_finished(self, run_id: str, tool_call_id: str, result: str) -> None: ...
+    def tool_finished(
+        self, run_id: str, tool_call_id: str, result: str
+    ) -> None | Awaitable[None]: ...
 
 
 class TurnResultHook(AgnoCallableAdapter):
@@ -48,7 +50,9 @@ class TurnResultHook(AgnoCallableAdapter):
                 list(getattr(run_context, "messages", None) or []), name, args or {}
             )
             if call_id:
-                self._sink.tool_finished(str(run_context.run_id), call_id, str(result))
+                told = self._sink.tool_finished(str(run_context.run_id), call_id, str(result))
+                if inspect.isawaitable(told):
+                    await told
         return result
 
 

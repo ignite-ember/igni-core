@@ -32,7 +32,22 @@ from unittest.mock import MagicMock
 import pytest
 from pydantic import ValidationError
 
+from igni_core.core.scheduler.run_event import ScheduledRunEvent
+from igni_core.core.scheduler.run_outcome import RunOutcome
 from igni_core.protocol.schemas.push_payloads import SchedulerCompletedPayload
+
+
+def _ev(
+    task_id: str, description: str, succeeded: bool | None = None, detail: str = ""
+) -> ScheduledRunEvent:
+    """A run event as the runner sends it: started when ``succeeded`` is None."""
+    if succeeded is None:
+        outcome = RunOutcome.RUNNING
+    else:
+        outcome = RunOutcome.SUCCEEDED if succeeded else RunOutcome.FAILED
+    return ScheduledRunEvent(
+        task_id=task_id, description=description, outcome=outcome, detail=detail
+    )
 
 
 @pytest.fixture
@@ -68,7 +83,7 @@ class TestTheCompletionPushIsSendable:
             "igni_core.backend.push_bridge.background.daemon", lambda work, **_: work
         )
 
-        bridge._on_scheduler_completed("t1", "nightly report", True, "42 rows written")
+        bridge._on_scheduler_completed(_ev("t1", "nightly report", True, "42 rows written"))
 
         payload = _sent_payload(bridge)
         assert payload["result"] == "42 rows written"
@@ -79,7 +94,9 @@ class TestTheCompletionPushIsSendable:
             "igni_core.backend.push_bridge.background.daemon", lambda work, **_: work
         )
 
-        bridge._on_scheduler_completed("t2", "nightly report", False, "Task timed out after 300s")
+        bridge._on_scheduler_completed(
+            _ev("t2", "nightly report", False, "Task timed out after 300s")
+        )
 
         assert _sent_payload(bridge)["result"] == "Task timed out after 300s"
 
@@ -94,7 +111,7 @@ class TestTheCompletionPushIsSendable:
             "igni_core.backend.push_bridge.background.daemon", lambda work, **_: work
         )
 
-        bridge._on_scheduler_completed("t3", "nightly report", False)
+        bridge._on_scheduler_completed(_ev("t3", "nightly report", False))
 
         assert _sent_payload(bridge)["result"] == "failed"
 

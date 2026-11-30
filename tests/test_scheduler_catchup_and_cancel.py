@@ -79,7 +79,7 @@ class TestCatchUp:
         await store.update_status(task.id, TaskStatus.running)
 
         runner = SchedulerRunner(store=store, execute_fn=_ok, task_timeout=5)
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         pending = [t for t in await store.get_all() if t.id != task.id]
         assert len(pending) == 1
@@ -124,10 +124,12 @@ class TestCancelDuringExecution:
         runner = SchedulerRunner(
             store=store,
             execute_fn=cancel_midway,
-            on_task_completed=lambda *a: completions.append(a),
+            on_task_completed=lambda e: completions.append(
+                (e.task_id, e.description, e.succeeded, e.detail)
+            ),
             task_timeout=5,
         )
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         assert (await store.get(task.id)).status == TaskStatus.cancelled
         assert [t.id for t in await store.get_all(include_done=True)] == [task.id]
@@ -145,7 +147,7 @@ class TestCancelDuringExecution:
         await store.update_status(task.id, TaskStatus.running)
 
         runner = SchedulerRunner(store=store, execute_fn=_ok, task_timeout=5)
-        await runner._execute_task(task.id, task.description)
+        await runner._execute_task(task)
 
         assert (await store.get(task.id)).status == TaskStatus.completed
         assert len(await store.get_all(include_done=True)) == 2

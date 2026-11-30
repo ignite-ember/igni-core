@@ -93,7 +93,7 @@ async def test_waiting_requests_group_the_unanswered_questions_by_run():
     a1 = await coordinator.push_requirement(_requirement("c1"), run_id="run-1", agent_path=["x"])
     a2 = await coordinator.push_requirement(_requirement("c2"), run_id="run-1")
     b1 = await coordinator.push_requirement(_requirement("c3"), run_id="run-2")
-    assert coordinator.resolve(b1, "confirm")
+    assert await coordinator.resolve(b1, "confirm")
 
     (paused,) = coordinator.waiting_requests()
     assert paused.run_id == "run-1"
@@ -110,7 +110,7 @@ async def test_waiting_requests_group_the_unanswered_questions_by_run():
 async def test_an_explanation_before_surfacing_rides_the_request():
     coordinator = SubAgentHITLCoordinator()
     rid = await coordinator.push_requirement(_requirement(), run_id="run-1")
-    coordinator.update_details(rid, "Deploys the build.")
+    await coordinator.update_details(rid, "Deploys the build.")
     (handle,) = coordinator.list_new_pending()
     assert handle.entry.request(rid).details == "Deploys the build."
     assert coordinator.take_detail_updates() == []
@@ -121,7 +121,7 @@ async def test_an_explanation_after_surfacing_is_queued_once_as_an_update():
     rid = await coordinator.push_requirement(_requirement(), run_id="run-1")
     coordinator.list_new_pending()
     coordinator.new_arrival.clear()
-    coordinator.update_details(rid, "Deploys the build.")
+    await coordinator.update_details(rid, "Deploys the build.")
     assert coordinator.new_arrival.is_set()
     assert coordinator.take_detail_updates() == [
         DetailUpdate(requirement_id=rid, details="Deploys the build.")
@@ -134,9 +134,9 @@ async def test_an_explanation_for_an_answered_or_unknown_question_is_ignored():
     coordinator = SubAgentHITLCoordinator()
     rid = await coordinator.push_requirement(_requirement(), run_id="run-1")
     coordinator.list_new_pending()
-    coordinator.resolve(rid, "confirm")
-    coordinator.update_details(rid, "too late")
-    coordinator.update_details("missing", "nobody")
+    await coordinator.resolve(rid, "confirm")
+    await coordinator.update_details(rid, "too late")
+    await coordinator.update_details("missing", "nobody")
     assert coordinator.take_detail_updates() == []
     assert coordinator.request_for(rid).details == ""
 
@@ -147,7 +147,7 @@ async def test_an_explanation_for_an_answered_or_unknown_question_is_ignored():
 async def test_confirming_confirms_the_requirement_and_closes_the_question():
     coordinator = SubAgentHITLCoordinator()
     rid = await coordinator.push_requirement(_requirement(), run_id="run-1")
-    assert coordinator.resolve(rid, "confirm") is True
+    assert await coordinator.resolve(rid, "confirm") is True
     requirement = await coordinator.wait_resolved(rid)
     assert requirement.confirmation is True
     assert coordinator.has_unresolved() is False
@@ -157,7 +157,7 @@ async def test_confirming_confirms_the_requirement_and_closes_the_question():
 async def test_rejecting_tells_the_model_which_tool_was_declined():
     coordinator = SubAgentHITLCoordinator()
     rid = await coordinator.push_requirement(_requirement(tool="edit_file"), run_id="run-1")
-    assert coordinator.resolve(rid, "reject") is True
+    assert await coordinator.resolve(rid, "reject") is True
     requirement = await coordinator.wait_resolved(rid)
     assert requirement.confirmation is False
     assert requirement.confirmation_note == "Blocked: the person declined 'edit_file'."
@@ -167,12 +167,12 @@ async def test_rejecting_tells_the_model_which_tool_was_declined():
 async def test_a_string_that_is_not_a_confirm_rejects(action):
     coordinator = SubAgentHITLCoordinator()
     rid = await coordinator.push_requirement(_requirement(), run_id="run-1")
-    assert coordinator.resolve(rid, action) is True
+    assert await coordinator.resolve(rid, action) is True
     assert (await coordinator.wait_resolved(rid)).confirmation is False
 
 
-def test_resolving_an_unknown_question_is_not_handled_here():
-    assert SubAgentHITLCoordinator().resolve("missing", "confirm") is False
+async def test_resolving_an_unknown_question_is_not_handled_here():
+    assert await SubAgentHITLCoordinator().resolve("missing", "confirm") is False
 
 
 async def test_waiting_on_an_unknown_question_is_a_key_error():
@@ -195,7 +195,7 @@ async def test_a_waiter_has_no_deadline_and_is_counted_until_answered_or_cancell
         await doomed
     assert coordinator.waiting_count == 1, "a cancelled wait is not counted as waiting"
 
-    coordinator.resolve(answered, "confirm")
+    await coordinator.resolve(answered, "confirm")
     assert (await waiter).confirmation is True
     assert coordinator.waiting_count == 0
 
@@ -208,8 +208,8 @@ async def test_cleanup_drops_the_question_but_a_restart_still_finds_the_run_inte
     rid = await before.push_requirement(
         _requirement(), run_id="sub-run", agent_path=["architect"], session_id="agent-session"
     )
-    before.resolve(rid, "confirm")
-    before.cleanup(rid)
+    await before.resolve(rid, "confirm")
+    await before.cleanup(rid)
     assert before.request_for(rid) is None
     with pytest.raises(KeyError):
         await before.wait_resolved(rid)
@@ -236,7 +236,7 @@ async def test_an_answered_question_is_not_asked_again_after_a_restart(
     open_one = await before.push_requirement(
         _requirement("c2"), run_id="sub-run", agent_path=["architect"], session_id="agent-session"
     )
-    before.resolve(answered, "confirm")  # answered, but the spawn has not cleaned up yet
+    await before.resolve(answered, "confirm")  # answered, but the spawn has not cleaned up yet
 
     after = _durable(db)
     assert after.restore(SESSION) == 1
@@ -252,8 +252,8 @@ async def test_a_run_that_is_over_leaves_no_link_to_continue(
     rid = await before.push_requirement(
         _requirement(), run_id="sub-run", agent_path=["architect"], session_id="agent-session"
     )
-    before.resolve(rid, "confirm")
-    before.forget_spawn("sub-run")
+    await before.resolve(rid, "confirm")
+    await before.forget_spawn("sub-run")
     after = _durable(db)
     after.restore(SESSION)
     assert after.take_interrupted() == []
@@ -270,7 +270,7 @@ async def test_a_restart_brings_back_what_waited_marked_shown_with_its_explanati
     rid = await before.push_requirement(
         _requirement(), run_id="sub-run", agent_path=["architect"], session_id="agent-session"
     )
-    before.update_details(rid, "Deploys the build.")
+    await before.update_details(rid, "Deploys the build.")
 
     after = _durable(db)
     assert after.restore(SESSION) == 1
@@ -302,9 +302,9 @@ async def test_a_restored_run_is_ready_once_all_its_questions_are_answered(
     after = _durable(db)
     assert after.restore(SESSION) == 2
     assert after.take_ready_restored() == []
-    after.resolve(first, "confirm")
+    await after.resolve(first, "confirm")
     assert after.take_ready_restored() == [], "one answer of two is not enough"
-    after.resolve(second, "reject")
+    await after.resolve(second, "reject")
 
     (ready,) = after.take_ready_restored()
     assert ready.run_id == "sub-run"
@@ -325,16 +325,16 @@ async def test_the_finished_calls_of_a_turn_a_spawn_waits_in_are_kept_until_it_i
     database_url: DatabaseUrl, under_a_spawn
 ):
     coordinator = _durable(Database(database_url, scope=Scopes.fresh()))
-    coordinator.tool_finished("main-run", "c1", "first result")
+    await coordinator.tool_finished("main-run", "c1", "first result")
     await coordinator.push_requirement(
         _requirement(), run_id="sub-run", agent_path=["architect"], session_id="agent-session"
     )
-    coordinator.tool_finished("main-run", "c2", "second result")
-    coordinator.tool_finished("other-run", "c9", "not kept: nothing of it waits")
+    await coordinator.tool_finished("main-run", "c2", "second result")
+    await coordinator.tool_finished("other-run", "c9", "not kept: nothing of it waits")
     assert coordinator.turn_results("main-run") == {"c1": "first result", "c2": "second result"}
     assert coordinator.turn_results("other-run") == {}
 
-    coordinator.forget_turn("main-run")
+    await coordinator.forget_turn("main-run")
     assert coordinator.turn_results("main-run") == {}
 
 

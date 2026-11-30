@@ -84,13 +84,13 @@ def journal(db: Database) -> ApprovalJournal:
     return ApprovalJournal(db)
 
 
-def _record(
+async def _record(
     journal: ApprovalJournal,
     session_id: str,
     requirement_id: str = "req-1",
     origin: ApprovalOrigin = ApprovalOrigin.MAIN,
 ) -> None:
-    journal.record(
+    await journal.record(
         requirement_id=requirement_id,
         session_id=session_id,
         run_id="run-1",
@@ -102,7 +102,7 @@ def _record(
 
 async def test_the_session_that_waits_is_marked(journal: ApprovalJournal) -> None:
     """The one with an approval waiting; the others are not."""
-    _record(journal, "s2")
+    await _record(journal, "s2")
     controller = _controller(journal, "s1", "s2", "s3")
 
     listed = await controller.list_sessions()
@@ -130,7 +130,7 @@ async def test_the_mark_survives_a_restart(db: Database, tmp_path: Path) -> None
     own memory would say no session is waiting, and the person would
     never find the run to answer.
     """
-    _record(ApprovalJournal(db), "s2")
+    await _record(ApprovalJournal(db), "s2")
     restarted = ApprovalJournal(Database(tmp_path / "approvals.db"))
 
     listed = await _controller(restarted, "s1", "s2").list_sessions()
@@ -143,11 +143,11 @@ async def test_the_mark_survives_a_restart(db: Database, tmp_path: Path) -> None
 
 async def test_answering_the_approval_clears_the_mark(journal: ApprovalJournal) -> None:
     """The person answered: the session is not waiting any more."""
-    _record(journal, "s1")
+    await _record(journal, "s1")
     controller = _controller(journal, "s1")
     assert (await controller.list_sessions()).sessions[0].has_paused_run is True
 
-    journal.forget("req-1")
+    await journal.forget("req-1")
 
     assert (await controller.list_sessions()).sessions[0].has_paused_run is False
 
@@ -156,7 +156,7 @@ async def test_a_requirement_the_policy_decided_is_not_a_person_waiting(
     journal: ApprovalJournal,
 ) -> None:
     """The evaluator's own decision is kept for the run's resume, not for a person."""
-    journal.record_auto_resolved(
+    await journal.record_auto_resolved(
         session_id="s1", run_id="run-1", requirement=_requirement("auto-1")
     )
     controller = _controller(journal, "s1")
@@ -168,7 +168,7 @@ async def test_a_requirement_the_policy_decided_is_not_a_person_waiting(
 
 async def test_a_sub_agents_approval_marks_the_session(journal: ApprovalJournal) -> None:
     """A sub-agent's question is a question the person has to answer."""
-    _record(journal, "s1", "req-sub", ApprovalOrigin.SUB_AGENT)
+    await _record(journal, "s1", "req-sub", ApprovalOrigin.SUB_AGENT)
     controller = _controller(journal, "s1")
 
     listed = await controller.list_sessions()

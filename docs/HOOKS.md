@@ -89,8 +89,8 @@ these cover the longer-lived scheduled-execution layer.
 
 | Event | When It Fires | Can Block? | Payload |
 |---|---|---|---|
-| `TaskCreated` | The scheduler picks a due task up and starts running it — not when it is scheduled | No | `{session_id, task_id, description}` |
-| `TaskCompleted` | The run ends, in success, an error or a timeout | No | `{session_id, task_id, description, status: "completed"\|"error"}` |
+| `TaskCreated` | The scheduler picks a due task up and starts running it — not when it is scheduled | No | `{session_id, task_id, description, run_session_id}` |
+| `TaskCompleted` | The run ends, in success, an error or a timeout | No | `{session_id, task_id, description, status: "completed"\|"error", run_session_id}` |
 
 `session_id` is the scheduler's own session that runs the task, not the
 session that scheduled it.

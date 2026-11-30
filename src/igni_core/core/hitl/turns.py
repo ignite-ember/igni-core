@@ -32,27 +32,27 @@ class TurnLedger:
         """Write the results through to ``journal`` from now on."""
         self._journal = journal
 
-    def tool_finished(self, run_id: str, tool_call_id: str, result: str) -> None:
+    async def tool_finished(self, run_id: str, tool_call_id: str, result: str) -> None:
         """A call of ``run_id`` finished."""
         turn = self._results.setdefault(run_id, {})
         turn[tool_call_id] = result
         while len(self._results) > self.TURNS_KEPT:
             self._results.pop(next(iter(self._results)))
         if self._journal is not None and run_id in self._linked:
-            self._journal.turns.record(run_id, tool_call_id, result)
+            await self._journal.turns.record(run_id, tool_call_id, result)
 
     def results(self, run_id: str) -> dict[str, str]:
         """The stored results of ``run_id``'s finished calls."""
         return self._journal.turns.of_run(run_id) if self._journal is not None else {}
 
-    def forget(self, run_id: str) -> None:
+    async def forget(self, run_id: str) -> None:
         """``run_id`` is over: its results are of no use to anybody."""
         self._linked.discard(run_id)
         self._results.pop(run_id, None)
         if self._journal is not None:
-            self._journal.turns.forget(run_id)
+            await self._journal.turns.forget(run_id)
 
-    def link(self, run_id: str) -> None:
+    async def link(self, run_id: str) -> None:
         """``run_id`` has a spawn waiting under it: keep its results.
 
         What is in memory is written to the journal now, so a backend
@@ -64,7 +64,7 @@ class TurnLedger:
         if self._journal is None:
             return
         for call_id, result in self._results.get(run_id, {}).items():
-            self._journal.turns.record(run_id, call_id, result)
+            await self._journal.turns.record(run_id, call_id, result)
 
 
 __all__ = ["TurnLedger"]

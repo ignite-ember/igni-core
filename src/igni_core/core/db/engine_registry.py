@@ -20,6 +20,11 @@ A SQLite connection is opened with a five-second busy timeout and put
 in WAL mode, so readers do not block the writer and a contended write
 waits instead of failing with ``database is locked`` — what the raw
 ``sqlite3`` stores used to set on every connection of their own.
+Putting a file in WAL mode is the one thing SQLite does not wait for:
+it needs the file to itself, so a connection that finds another one
+holding it leaves the file as it is and carries on, and the file is put
+in WAL mode once, when it is created
+(:meth:`SqliteConnectionSetup.in_wal_mode`).
 PostgreSQL needs neither; its connections get TCP keepalives and a
 timeout instead (:class:`PostgresConnectionSetup`), so a connection a
 snapshot restore left dead fails fast and the pool replaces it.
@@ -34,6 +39,7 @@ exact bug the registry exists to prevent).
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -73,8 +79,40 @@ class SqliteConnectionSetup:
         cursor = dbapi_connection.cursor()
         try:
             cursor.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.OperationalError as exc:
+            # SQLite does not wait for a journal-mode change: another
+            # connection holding the file makes it say "database is
+            # locked" at once, before the busy timeout is ever
+            # consulted. The connection is still good — the file keeps
+            # the mode it has until a later connection finds it free —
+            # so a write behind this one waits, rather than this
+            # connection dying before it can try.
+            if "locked" not in str(exc):
+                raise
+            logger.debug("SQLite file left in the journal mode it had: %s", exc)
         finally:
             cursor.close()
+
+    @staticmethod
+    def in_wal_mode(path: Path) -> None:
+        """Put the SQLite file at ``path`` in WAL mode.
+
+        A file starts in the rollback-journal mode, where a writer locks
+        every reader out; WAL lets them work at the same time, which is
+        what a backend needs while one writer holds the lock another
+        write waits for. The mode belongs to the file, so it is set once
+        — when the file is created — and every connection after that
+        finds it already set.
+        """
+        if not path.is_file():
+            return
+        connection = sqlite3.connect(path)
+        try:
+            connection.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.OperationalError as exc:
+            logger.debug("SQLite file left in the journal mode it had: %s", exc)
+        finally:
+            connection.close()
 
     @classmethod
     def attach(cls, engine: Engine) -> None:

@@ -147,8 +147,10 @@ async def test_a_due_task_runs_through_the_started_runner_and_fires_callbacks_an
     completed: list[tuple[str, str, bool, str]] = []
 
     runner = controller.start(
-        on_task_started=lambda i, d: started.append((i, d)),
-        on_task_completed=lambda i, d, ok, detail: completed.append((i, d, ok, detail)),
+        on_task_started=lambda e: started.append((e.task_id, e.description)),
+        on_task_completed=lambda e: completed.append(
+            (e.task_id, e.description, e.succeeded, e.detail)
+        ),
     )
     try:
         assert runner.is_running and controller.runner is runner
@@ -189,7 +191,11 @@ async def test_a_failing_task_fires_the_completed_hook_with_status_error(store, 
     await store.add(task)
     completed: list[tuple] = []
 
-    controller.start(on_task_completed=lambda *a: completed.append(a))
+    controller.start(
+        on_task_completed=lambda e: completed.append(
+            (e.task_id, e.description, e.succeeded, e.detail)
+        )
+    )
     try:
         for _ in range(100):
             if completed:
@@ -273,7 +279,11 @@ async def test_a_task_fires_the_hooks_of_the_session_as_it_is_now(store, tmp_pat
     settings = SimpleNamespace(scheduler=SchedulerConfig(poll_interval=1))
     controller = SchedulerController(session, settings, gate=RunGate())  # type: ignore[arg-type]
     completed: list[tuple] = []
-    controller.start(on_task_completed=lambda *a: completed.append(a))
+    controller.start(
+        on_task_completed=lambda e: completed.append(
+            (e.task_id, e.description, e.succeeded, e.detail)
+        )
+    )
     try:
         session.hook_executor = reloaded
         session.session_id = "sess-2"

@@ -71,7 +71,7 @@ class PauseHandler:
         #: ``PermissionDenied`` for what the policy refuses here.
         self._notices = notices
 
-    def handle(self, event: Any) -> PauseHandleResult:
+    async def handle(self, event: Any) -> PauseHandleResult:
         """Route each requirement through the evaluator, deferring
         only what the policy left undecided.
 
@@ -121,7 +121,7 @@ class PauseHandler:
                 friendly_name=ToolFriendlyNames.friendly_name(raw_name),
                 tool_args=tool_args,
             )
-            self._store.register(
+            await self._store.register(
                 req_id, PendingRequirement(req=req, run_id=run_id, request=request)
             )
             requirements.append(request)

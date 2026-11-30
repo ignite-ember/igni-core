@@ -114,7 +114,7 @@ class HitlController:
         """
         if not decisions:
             return
-        batch = self._take_main_requirements(decisions)
+        batch = await self._take_main_requirements(decisions)
         for error in batch.errors:
             yield error
 
@@ -168,7 +168,7 @@ class HitlController:
             mode=str(mode) if mode is not None else None,
         )
 
-    def _take_main_requirements(self, decisions: list[msg.HITLDecision]) -> ResolvedBatch:
+    async def _take_main_requirements(self, decisions: list[msg.HITLDecision]) -> ResolvedBatch:
         """Apply each decision the main team owns; route the rest to the
         sub-agent coordinator. Every applied requirement shares one run,
         and the run's auto-resolved requirements join them."""
@@ -176,17 +176,21 @@ class HitlController:
         for d in decisions:
             # The wire carries the action as a plain string; the
             # coordinator reads it as the domain action it names.
-            if self._session.sub_agent_hitl.resolve(d.requirement_id, msg.HITLAction(d.action)):
+            if await self._session.sub_agent_hitl.resolve(
+                d.requirement_id, msg.HITLAction(d.action)
+            ):
                 # Sub-agent coordinator owns this req — drop any
                 # main-team entry under the same id.
-                self._store.pop(d.requirement_id)
+                await self._store.pop(d.requirement_id)
                 continue
-            entry = self._store.pop(d.requirement_id)
+            entry = await self._store.pop(d.requirement_id)
             if entry is None:
                 batch.errors.append(msg.Error(text=f"Unknown requirement: {d.requirement_id}"))
                 continue
             if not batch.claim(entry.run_id):
-                self._store.register(d.requirement_id, entry)  # back as it was, request and all
+                await self._store.register(
+                    d.requirement_id, entry
+                )  # back as it was, request and all
                 batch.errors.append(
                     msg.Error(
                         text=(
@@ -212,7 +216,7 @@ class HitlController:
                     "persist_choice: skipped for %s — %s", d.requirement_id, persisted.reason
                 )
         if batch.run_id is not None:
-            batch.requirements.extend(self._store.drain_auto_resolved(batch.run_id))
+            batch.requirements.extend(await self._store.drain_auto_resolved(batch.run_id))
         return batch
 
     def _flip_mode(self, decisions: list[msg.HITLDecision]) -> msg.Error | None:
@@ -276,7 +280,7 @@ class HitlController:
         # leaves the mark, and the next one reports the run interrupted
         # rather than leave it paused with nothing to answer.
         if run_id:
-            self._store.begin_continuing(run_id)
+            await self._store.begin_continuing(run_id)
         for proto in self._declined_cards(batch):
             yield proto
         try:
@@ -292,15 +296,15 @@ class HitlController:
                 yield proto
         finally:
             if run_id:
-                self._store.end_continuing(run_id)
+                await self._store.end_continuing(run_id)
 
     # ── Pause / stream lifecycle ────────────────────────────────
 
-    def handle_pause(self, event: PausedRun) -> PauseHandleResult:
+    async def handle_pause(self, event: PausedRun) -> PauseHandleResult:
         """Convert a paused team event into a typed
         :class:`PauseHandleResult`, through the controller's one
         :class:`PauseHandler` (the multiplexer shares it)."""
-        return self._pause_handler.handle(event)
+        return await self._pause_handler.handle(event)
 
     async def stream_with_subagent(
         self, team_stream: AsyncIterator[Any]
@@ -348,17 +352,17 @@ class HitlController:
                 with contextlib.suppress(Exception):
                     await asyncio.shield(task)
 
-    def sweep_run(self, run_id: str) -> None:
+    async def sweep_run(self, run_id: str) -> None:
         """Drop pending + auto-resolved entries for a finished run."""
-        self._store.sweep_run(run_id)
+        await self._store.sweep_run(run_id)
 
-    def drop_waiting(self) -> int:
+    async def drop_waiting(self) -> int:
         """The person cancelled the session's run: drop every approval it
         left waiting — the main agent's, and the sub-agents' a previous
         backend left — so no later answer runs the call it asked about,
         and no window attaching afterwards is offered it. Returns how
         many approvals were dropped."""
-        return self._store.drop_waiting() + self._session.sub_agent_hitl.drop_restored()
+        return await self._store.drop_waiting() + await self._session.sub_agent_hitl.drop_restored()
 
     async def abandon_waiting(self) -> list[str]:
         """The person wrote again instead of answering: drop every approval, as
@@ -372,7 +376,7 @@ class HitlController:
         """
         asked = self._waiting_ids()
         runs = self._store.waiting_runs()
-        self.drop_waiting()
+        await self.drop_waiting()
         left = set(self._waiting_ids())
         dropped = [requirement_id for requirement_id in asked if requirement_id not in left]
         db = self._session.main_team.db
@@ -419,7 +423,7 @@ class HitlController:
         (``ColdSpawnResume.interrupted``). None is run again; each is
         taken once.
         """
-        for run_id in self._store.take_interrupted_runs():
+        for run_id in await self._store.take_interrupted_runs():
             if await self._close_interrupted_run(run_id):
                 yield msg.Info(text=self.INTERRUPTED_RUN)
         for link in self._session.sub_agent_hitl.take_interrupted():

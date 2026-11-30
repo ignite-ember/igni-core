@@ -6521,6 +6521,18 @@
       "title": "RunErrorEvent",
       "type": "object"
     },
+    "RunOutcome": {
+      "description": "Where one run of a scheduled task stands.",
+      "enum": [
+        "running",
+        "succeeded",
+        "failed",
+        "waiting",
+        "gave_up"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
     "RunPaused": {
       "description": "The run is paused until the person approves or rejects one or more tool calls.\n\nAnswer every request with `hitl_response_batch` (or each one with\n`hitl_response`) to let the run continue.",
       "properties": {
@@ -6709,6 +6721,140 @@
       "title": "SavePermissionRuleArgs",
       "type": "object"
     },
+    "ScheduledRun": {
+      "description": "One firing of a scheduled task, its session, and how it ended.",
+      "properties": {
+        "clamped": {
+          "default": false,
+          "description": "True when the organisation's policy made the run stricter than its task asked.",
+          "title": "Clamped",
+          "type": "boolean"
+        },
+        "detail": {
+          "default": "",
+          "description": "Why it failed or gave up, or its answer's opening; for the person.",
+          "title": "Detail",
+          "type": "string"
+        },
+        "duration_seconds": {
+          "description": "How long the run took, in seconds; so far, while it has not ended.",
+          "readOnly": true,
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "effective_mode": {
+          "default": "",
+          "description": "The permission mode the run's session actually ran in.",
+          "title": "Effective Mode",
+          "type": "string"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the run ended, as a UTC instant; null until it has.",
+          "title": "Ended At"
+        },
+        "fired_at": {
+          "description": "When the run started, as a UTC instant.",
+          "format": "date-time",
+          "title": "Fired At",
+          "type": "string"
+        },
+        "give_up_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "While waiting on an approval: when the run gives up, as a UTC instant.",
+          "title": "Give Up At"
+        },
+        "input_tokens": {
+          "default": 0,
+          "description": "Tokens sent to the model over the run.",
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "mode": {
+          "$ref": "#/defs/TaskRunMode",
+          "default": "default",
+          "description": "The run mode the task asked for when it fired."
+        },
+        "occurrence_id": {
+          "description": "The `id` of the occurrence that fired.",
+          "title": "Occurrence Id",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/defs/RunOutcome",
+          "default": "running",
+          "description": "Where the run stands."
+        },
+        "output_tokens": {
+          "default": 0,
+          "description": "Tokens the model produced over the run.",
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "run_id": {
+          "description": "The run's id.",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "session_deleted": {
+          "default": false,
+          "description": "True once the run's session was deleted to keep the task's last runs only.",
+          "title": "Session Deleted",
+          "type": "boolean"
+        },
+        "session_id": {
+          "description": "The session the run ran in; open it to watch the run.",
+          "title": "Session Id",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "The task the run belongs to: its `series_id`, shared by every occurrence.",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "description": "The run session's title.",
+          "title": "Title",
+          "type": "string"
+        },
+        "tokens": {
+          "description": "Every token the run spent: `input_tokens` plus `output_tokens`.",
+          "readOnly": true,
+          "title": "Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run_id",
+        "task_id",
+        "occurrence_id",
+        "session_id",
+        "fired_at",
+        "duration_seconds",
+        "tokens"
+      ],
+      "title": "ScheduledRun",
+      "type": "object"
+    },
     "ScheduledTask": {
       "description": "A prompt scheduled to run at a later time, once or repeatedly.\n\nWhen a recurring task completes, igni schedules its next occurrence\nas a new task.",
       "properties": {
@@ -6723,6 +6869,20 @@
           "title": "Description",
           "type": "string"
         },
+        "due_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the task is due, as a UTC instant: `scheduled_at` read in `time_zone`.",
+          "title": "Due At"
+        },
         "error": {
           "default": "",
           "description": "Error message when the run failed. Empty otherwise.",
@@ -6733,6 +6893,11 @@
           "description": "Short identifier of the task (8 hex characters).",
           "title": "Id",
           "type": "string"
+        },
+        "permission_mode": {
+          "$ref": "#/defs/TaskRunMode",
+          "default": "default",
+          "description": "How the task's runs treat approvals: `default` (Ask: pause and ask), `bypassPermissions` (Auto: run without asking), `dontAsk` (Strict: refuse what is not allowed)."
         },
         "recurrence": {
           "default": "",
@@ -6747,15 +6912,27 @@
           "type": "string"
         },
         "scheduled_at": {
-          "description": "When the task is due to run, in the machine's local time.",
+          "description": "When the task is due to run, as a wall-clock time in its `time_zone`.",
           "format": "date-time",
           "title": "Scheduled At",
+          "type": "string"
+        },
+        "series_id": {
+          "default": "",
+          "description": "The id of the task's first occurrence: every occurrence of a recurring task shares it, and its runs are listed under it. A one-time task's own `id`.",
+          "title": "Series Id",
           "type": "string"
         },
         "status": {
           "$ref": "#/defs/TaskStatus",
           "default": "pending",
           "description": "Where the task is in its lifecycle."
+        },
+        "time_zone": {
+          "default": "",
+          "description": "The IANA time zone `scheduled_at` is read in, e.g. `Europe/Amsterdam`; empty means the machine's own zone.",
+          "title": "Time Zone",
+          "type": "string"
         }
       },
       "required": [
@@ -6780,6 +6957,27 @@
         "task_id"
       ],
       "title": "ScheduledTaskArgs",
+      "type": "object"
+    },
+    "ScheduledTaskModeArgs": {
+      "additionalProperties": false,
+      "description": "Arguments for setting how a scheduled task's runs treat approvals.",
+      "properties": {
+        "permission_mode": {
+          "$ref": "#/defs/TaskRunMode",
+          "description": "`default` (Ask: pause and ask), `bypassPermissions` (Auto: run without asking; deny and ask rules and secret protection still hold) or `dontAsk` (Strict: refuse what is not allowed)."
+        },
+        "task_id": {
+          "description": "The task's `id` (any occurrence's), as listed.",
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "permission_mode"
+      ],
+      "title": "ScheduledTaskModeArgs",
       "type": "object"
     },
     "ScheduledTaskRunResult": {
@@ -6825,9 +7023,27 @@
           "title": "Description",
           "type": "string"
         },
+        "outcome": {
+          "default": "",
+          "description": "How the run ended: `succeeded`, `failed` or `gave_up`. Empty from an older igni.",
+          "title": "Outcome",
+          "type": "string"
+        },
         "result": {
           "description": "The task's outcome, as text.",
           "title": "Result",
+          "type": "string"
+        },
+        "run_id": {
+          "default": "",
+          "description": "The run's id, as `get_scheduled_task_runs` lists it.",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "session_id": {
+          "default": "",
+          "description": "The session the run ran in; open it to see the run. Empty when the run had no session of its own.",
+          "title": "Session Id",
           "type": "string"
         },
         "task_id": {
@@ -6906,6 +7122,24 @@
         "description": {
           "description": "What the task does, as it was scheduled.",
           "title": "Description",
+          "type": "string"
+        },
+        "fired_at": {
+          "default": "",
+          "description": "When the run fired, as an ISO-8601 UTC instant.",
+          "title": "Fired At",
+          "type": "string"
+        },
+        "run_id": {
+          "default": "",
+          "description": "The run's id, as `get_scheduled_task_runs` lists it.",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "session_id": {
+          "default": "",
+          "description": "The session the run runs in; open it to watch the run. Empty when the run has no session of its own.",
+          "title": "Session Id",
           "type": "string"
         },
         "task_id": {
@@ -7655,6 +7889,18 @@
           "description": "How many runs the session holds.",
           "title": "Run Count",
           "type": "integer"
+        },
+        "scheduled_fired_at": {
+          "default": "",
+          "description": "When the scheduled run fired, as an ISO-8601 UTC instant; empty otherwise.",
+          "title": "Scheduled Fired At",
+          "type": "string"
+        },
+        "scheduled_task_id": {
+          "default": "",
+          "description": "Set when the session is a run of a scheduled task: the task's `series_id`. Group such sessions under their task. Empty for a chat the person started.",
+          "title": "Scheduled Task Id",
+          "type": "string"
         },
         "session_id": {
           "default": "",
@@ -8529,6 +8775,16 @@
       "title": "TaskIteration",
       "type": "object"
     },
+    "TaskRunMode": {
+      "description": "The permission mode a scheduled task's run sessions start in.",
+      "enum": [
+        "default",
+        "bypassPermissions",
+        "dontAsk"
+      ],
+      "title": "TaskRunMode",
+      "type": "string"
+    },
     "TaskSnapshot": {
       "description": "One task of a team run, as it stands now.",
       "properties": {
@@ -8980,6 +9236,37 @@
         }
       },
       "title": "ThinkingTurn",
+      "type": "object"
+    },
+    "TimeZoneArgs": {
+      "additionalProperties": false,
+      "description": "Arguments naming the person's time zone.",
+      "properties": {
+        "time_zone": {
+          "description": "An IANA zone name, e.g. `Europe/Amsterdam` (`Intl.DateTimeFormat().resolvedOptions().timeZone`).",
+          "title": "Time Zone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time_zone"
+      ],
+      "title": "TimeZoneArgs",
+      "type": "object"
+    },
+    "TimeZoneResult": {
+      "description": "The zone new scheduled tasks are read in from now on.",
+      "properties": {
+        "time_zone": {
+          "description": "The zone, as recorded.",
+          "title": "Time Zone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time_zone"
+      ],
+      "title": "TimeZoneResult",
       "type": "object"
     },
     "Toast": {
@@ -12542,6 +12829,28 @@
       "summary": "Read how long, in seconds, a client should wait for one run.",
       "timeout_seconds": 10
     },
+    "get_scheduled_task_runs": {
+      "access": "client",
+      "area": "scheduler",
+      "args": {
+        "$ref": "#/defs/ScheduledTaskArgs"
+      },
+      "correlate": null,
+      "doc": "List the runs of a scheduled task of this session's project, newest first.\n\n`task_id` is any occurrence's `id`: every occurrence of a recurring\ntask shares its `series_id`, and its runs are listed under it. Each\nrun has the session it ran in (`session_id` \u2014 attach it to open the\nrun), when it fired, its `outcome` (`running`, `succeeded`,\n`failed`, `waiting` on the person, or `gave_up`), how long it\ntook, the tokens it spent, the mode it ran in and whether the\norganisation's policy made that stricter. A task keeps the sessions of\nits last runs only; an older run's line stays with `session_deleted`.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "items": {
+          "$ref": "#/defs/ScheduledRun"
+        },
+        "type": "array"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "List the runs of a scheduled task of this session's project, newest first.",
+      "timeout_seconds": 30
+    },
     "get_scheduled_tasks": {
       "access": "client",
       "area": "scheduler",
@@ -13685,6 +13994,25 @@
       "summary": "Switch an installed plugin on or off.",
       "timeout_seconds": 30
     },
+    "set_scheduled_task_mode": {
+      "access": "window",
+      "area": "scheduler",
+      "args": {
+        "$ref": "#/defs/ScheduledTaskModeArgs"
+      },
+      "correlate": null,
+      "doc": "Set how a scheduled task's runs treat approvals, from its next run on.\n\nOnly igni's window may call this: Auto runs without asking, which is\nthe person's decision, so neither the agent nor a program reaches it.\nThe mode goes to every occurrence of the task still to run. At each\nrun the organisation's policy may still make it stricter. Returns the\ntask. Fails for an id the project has no task for.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/ScheduledTask"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Set how a scheduled task's runs treat approvals, from its next run on.",
+      "timeout_seconds": 30
+    },
     "set_server": {
       "access": "window",
       "area": "auth",
@@ -13703,6 +14031,25 @@
       "streams": [],
       "summary": "Choose the igni server to sign in to, and remember it for the next launch.",
       "timeout_seconds": 30
+    },
+    "set_time_zone": {
+      "access": "client",
+      "area": "scheduler",
+      "args": {
+        "$ref": "#/defs/TimeZoneArgs"
+      },
+      "correlate": null,
+      "doc": "Tell igni the person's time zone: new scheduled tasks are read in it.\n\nA task keeps the zone it was made in, and its runs fire by that zone's\nwall clock, daylight saving included. Until a client says, new tasks\ntake the machine's zone. Fails for a name the zone database does not know.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/TimeZoneResult"
+      },
+      "scope": "igni",
+      "streams": [],
+      "summary": "Tell igni the person's time zone: new scheduled tasks are read in it.",
+      "timeout_seconds": 10
     },
     "set_workspace_trust": {
       "access": "window",

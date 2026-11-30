@@ -112,7 +112,7 @@ class MessageDispatcher:
             case msg.Typing():
                 await self._on_typing(message)
             case msg.Cancel():
-                self._on_cancel()
+                await self._on_cancel()
             case msg.CancelLogin():
                 await self._on_cancel_login()
             case msg.RPCRequest():
@@ -295,6 +295,18 @@ class MessageDispatcher:
         )
         await self._run_turn(ExtensionMessage.wrap(extension_id, text), media.files, "")
 
+    async def post_scheduled(self, description: str, prompt: str) -> None:
+        """A scheduled task's run: its prompt as the session's turn, streamed to every view.
+
+        Every view paints ``description``; the agent is given ``prompt``. The
+        session's tag (``scheduled_task_id`` in the session list) says whose run it is. Returns once the turn has ended or paused on the
+        person; a paused turn goes on as any other, when it is answered.
+        """
+        await self._transport.send(msg.UserMessageReceived(text=description, client_id=""))
+        outcome = await self._stream(self._backend.run_message(prompt, media=None), "")
+        if outcome is _RunOutcome.ENDED:
+            await self._run_queued()
+
     async def queue_from_extension(
         self, extension_id: str, text: str, from_service: str = ""
     ) -> None:
@@ -461,8 +473,8 @@ class MessageDispatcher:
         (sender included — it filters by ``client_id``)."""
         await self._transport.send(message)
 
-    def _on_cancel(self) -> None:
-        self._backend.cancel_run()
+    async def _on_cancel(self) -> None:
+        await self._backend.cancel_run()
 
     async def _on_cancel_login(self) -> None:
         if self._login is not None:

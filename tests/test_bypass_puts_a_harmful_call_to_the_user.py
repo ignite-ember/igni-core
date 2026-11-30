@@ -309,7 +309,7 @@ class TestAskingThroughTheSessionsApprovalChannel:
             entry = handle.entry
             assert entry.requirement.details == "deletes ~"
             assert entry.agent_path == ["editor", "safety check"]
-            coordinator.resolve(req_id, msg.HITLAction(action))
+            await coordinator.resolve(req_id, msg.HITLAction(action))
             return await task
 
         assert asyncio.run(scenario("confirm")) is True
@@ -459,7 +459,7 @@ def test_a_nested_resume_takes_over_the_relay():
         queue.put_nowait(other)
         mux._sub_task, mux._queue = relay, queue
 
-        mux._hand_relay_to_nested()
+        await mux._hand_relay_to_nested()
         await asyncio.sleep(0)
 
         assert relay.cancelled()

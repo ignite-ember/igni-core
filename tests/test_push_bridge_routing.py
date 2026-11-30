@@ -19,6 +19,8 @@ from typing import Any
 from igni_core.backend.push_bridge import PushNotificationBridge
 from igni_core.core.activity.background import background
 from igni_core.core.run_context import CURRENT_RUN_ID, run_session
+from igni_core.core.scheduler.run_event import ScheduledRunEvent
+from igni_core.core.scheduler.run_outcome import RunOutcome
 from igni_core.core.tools.edit import FileEditNotifier, default_file_edit_notifier
 from igni_core.core.tools.process_bus import ProcessEventBus
 from igni_core.core.tools.process_events import (
@@ -29,6 +31,19 @@ from igni_core.core.tools.process_events import (
 from igni_core.notifications.schemas import NotificationCounts, NotificationsChanged
 from igni_core.protocol.schemas.enums import PushChannel
 from igni_core.protocol.schemas.push import PushNotification
+
+
+def _ev(
+    task_id: str, description: str, succeeded: bool | None = None, detail: str = ""
+) -> ScheduledRunEvent:
+    """A run event as the runner sends it: started when ``succeeded`` is None."""
+    if succeeded is None:
+        outcome = RunOutcome.RUNNING
+    else:
+        outcome = RunOutcome.SUCCEEDED if succeeded else RunOutcome.FAILED
+    return ScheduledRunEvent(
+        task_id=task_id, description=description, outcome=outcome, detail=detail
+    )
 
 
 class _Transport:
@@ -364,16 +379,32 @@ class TestTheBootBridge:
         bridge.start_scheduler(backend)  # type: ignore[arg-type]
         started = backend.scheduler.kwargs["on_task_started"]
         completed = backend.scheduler.kwargs["on_task_completed"]
-        started("t-1", "nightly")
-        completed("t-1", "nightly", True, "42 rows")
+        started(_ev("t-1", "nightly"))
+        completed(_ev("t-1", "nightly", True, "42 rows"))
 
         await background.drain()
 
         assert [(p.channel, p.payload) for p in transport.sent] == [
-            (PushChannel.SCHEDULER_STARTED, {"task_id": "t-1", "description": "nightly"}),
+            (
+                PushChannel.SCHEDULER_STARTED,
+                {
+                    "task_id": "t-1",
+                    "description": "nightly",
+                    "session_id": "",
+                    "run_id": "",
+                    "fired_at": "",
+                },
+            ),
             (
                 PushChannel.SCHEDULER_COMPLETED,
-                {"task_id": "t-1", "description": "nightly", "result": "42 rows"},
+                {
+                    "task_id": "t-1",
+                    "description": "nightly",
+                    "result": "42 rows",
+                    "session_id": "",
+                    "run_id": "",
+                    "outcome": "succeeded",
+                },
             ),
         ]
 
@@ -382,19 +413,18 @@ class TestASchedulerCompletion:
     async def test_a_success_without_a_detail_says_completed(self):
         bridge, transport = await _bridge()
 
-        bridge._on_scheduler_completed("t-1", "nightly", True)
+        bridge._on_scheduler_completed(_ev("t-1", "nightly", True))
         await background.drain()
 
         [push] = transport.sent
         assert push.payload["result"] == "completed"
 
     async def test_the_runners_positional_call_carries_the_detail_text(self):
-        """The runner calls ``(task_id, description, succeeded, detail)``; a
-        flag that lands in the text slot made the payload raise and the push
-        was never sent."""
+        """The runner's event carries the detail text; a flag that landed in
+        the text slot made the payload raise and the push was never sent."""
         bridge, transport = await _bridge()
 
-        bridge._on_scheduler_completed("t-1", "nightly", False, "exit 3: disk full")
+        bridge._on_scheduler_completed(_ev("t-1", "nightly", False, "exit 3: disk full"))
         await background.drain()
 
         [push] = transport.sent

@@ -332,7 +332,6 @@ async def test_a_trust_change_reloads_the_settings_for_the_folder_and_rebuilds_t
 @pytest.mark.parametrize(
     ("call", "expected"),
     [
-        (lambda s: s.cancel_run(), ("runs.cancel_run",)),
         (lambda s: s.get_status(), ("context.get_status",)),
         (lambda s: s.switch_model("m"), ("model_switcher.switch", "m")),
         (lambda s: s.get_mcp_status(), ("mcp.status",)),
@@ -366,6 +365,7 @@ def test_a_one_line_method_reaches_the_controller_it_is_meant_to(
 @pytest.mark.parametrize(
     ("call", "expected"),
     [
+        (lambda s: s.cancel_run(), ("runs.cancel_run",)),
         (lambda s: s.list_sessions(), ("sessions.list_sessions",)),
         (lambda s: s.title_session("n"), ("sessions.title", "n")),
         (lambda s: s.switch_session("x"), ("sessions.switch_session", "x")),

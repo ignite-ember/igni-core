@@ -9,6 +9,7 @@ and both log the failure as a warning so a lost approval is visible.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from typing import TypeVar
@@ -45,6 +46,16 @@ class JournalTable:
             logger.warning("approval journal: %s failed: %s", what, exc)
             return JournalWrite(ok=False, error=str(exc))
         return JournalWrite(ok=True)
+
+    async def _write_async(self, what: str, change: Callable[[Session], object]) -> JournalWrite:
+        """The write, off the event loop.
+
+        A SQLite write waits for the lock the session writer holds, and
+        that writer can only commit while the event loop runs — so a
+        write that waits for the lock on the loop thread waits for a lock
+        the loop itself cannot release. The wait belongs in a thread.
+        """
+        return await asyncio.to_thread(self._write, what, change)
 
     def _read(self, what: str, query: Callable[[Session], T], empty: T) -> T:
         try:

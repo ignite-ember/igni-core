@@ -42,7 +42,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.util import CommandError
 
-from igni_core.core.db.engine_registry import DatabaseTarget
+from igni_core.core.db.engine_registry import DatabaseTarget, SqliteConnectionSetup
 from igni_core.core.db.urls import DatabaseUrl
 
 
@@ -117,6 +117,12 @@ class Migrator:
             cfg.attributes["configure_logging"] = False
             try:
                 command.upgrade(cfg, "head")
+                if url.is_sqlite and url.file is not None:
+                    # The file alembic just made starts in the
+                    # rollback-journal mode, where a writer locks every
+                    # reader out. It is put in WAL mode here, while
+                    # nothing else holds it.
+                    SqliteConnectionSetup.in_wal_mode(url.file)
             except CommandError as failure:
                 if "Can't locate revision" not in str(failure):
                     raise

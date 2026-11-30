@@ -116,7 +116,7 @@ class RunController:
     #: Drops the approvals the session's runs left waiting; returns how
     #: many. A cancel calls it, so no later answer continues a run the
     #: person stopped (:meth:`HitlController.drop_waiting`).
-    _drop_approvals: Callable[[], int] | None = None
+    _drop_approvals: Callable[[], Awaitable[int]] | None = None
     #: Drops them for a new message, and keeps each paused run's turn in
     #: the history with its calls declined (:meth:`HitlController.abandon_waiting`).
     _abandon_approvals: Callable[[], Awaitable[list[str]]] | None = None
@@ -133,7 +133,7 @@ class RunController:
         supervisor: ProcessSupervisor,
         gate: RunGate,
         http_client_manager: ModelHttpClientManager | None = None,
-        drop_approvals: Callable[[], int] | None = None,
+        drop_approvals: Callable[[], Awaitable[int]] | None = None,
         abandon_approvals: Callable[[], Awaitable[list[str]]] | None = None,
     ) -> None:
         self._session = session
@@ -176,7 +176,7 @@ class RunController:
         self._cancelled_by_person: set[asyncio.Task] = set()
         # The pending-message id stamped by :meth:`_run_locked`
         # before streaming starts. Held on the instance so the
-        # sync :meth:`cancel_run` can mark the row as interrupted
+        # :meth:`cancel_run` can mark the row as interrupted
         # without an async hop — see ``_stamp_interrupted``.
         self._pending_id_for_cancel: str | None = None
 
@@ -519,7 +519,7 @@ class RunController:
             await self._withdraw(withdrawn)
             dropped = len(withdrawn)
         else:
-            dropped = self._drop_approvals() if self._drop_approvals is not None else 0
+            dropped = await self._drop_approvals() if self._drop_approvals is not None else 0
         if dropped:
             logger.info("A new message dropped %d waiting approval(s)", dropped)
         pending_id = self._paused_pending_id
@@ -569,7 +569,7 @@ class RunController:
             finally:
                 self._end_run(task)
 
-    def cancel_run(self) -> bool:
+    async def cancel_run(self) -> bool:
         """Cancel the currently running agent and kill any
         foreground process.
 
@@ -601,7 +601,7 @@ class RunController:
         self._cancel_own_foreground()
 
         self._stamp_interrupted("cancelled", last_error=None)
-        ended_a_pause = self._end_pause()
+        ended_a_pause = await self._end_pause()
 
         live = [t for t in (*self._run_tasks, *self._passengers) if not t.done()]
         for task in live:
@@ -662,7 +662,7 @@ class RunController:
             kind=BusyKind.POST_RUN,
         )
 
-    def _end_pause(self) -> bool:
+    async def _end_pause(self) -> bool:
         """End the run that stands paused for a person; ``True`` when one did.
 
         Its approvals go — the ones this backend asked and the ones a
@@ -674,7 +674,7 @@ class RunController:
         if paused:
             self._paused_pending_id = None
             self._pending_id_for_cancel = None
-        dropped = self._drop_approvals() if self._drop_approvals is not None else 0
+        dropped = await self._drop_approvals() if self._drop_approvals is not None else 0
         if dropped:
             logger.info("Cancel dropped %d waiting approval(s)", dropped)
         return paused or dropped > 0
@@ -956,7 +956,7 @@ class RunController:
         # lose it. On success the row is marked completed; on crash
         # it stays pending and the next --continue boot surfaces it.
         pending_id = await self._pending_journal.record(text, carrying=recalled_ids)
-        # Stash on the instance so the sync ``cancel_run`` can
+        # Stash on the instance so ``cancel_run`` can
         # stamp the row as interrupted without an async hop. Cleared
         # below on natural completion + in the error branch so a
         # later cancel that arrives after completion is a no-op.

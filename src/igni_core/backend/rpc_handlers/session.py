@@ -218,7 +218,7 @@ class SessionRpcHandler(RpcHandler):
         scope=RpcScope.SESSION,
         streams=(msg.Info, msg.StreamEnd),
     )
-    def cancel_run(self, args: NoArgs) -> CancelRunResult:
+    async def cancel_run(self, args: NoArgs) -> CancelRunResult:
         """Stop the turn this session is running.
 
         Takes no arguments. Returns ``cancelled``: whether a turn was
@@ -234,7 +234,7 @@ class SessionRpcHandler(RpcHandler):
         and nothing is dropped. With no turn running or paused nothing
         happens and nothing is streamed.
         """
-        return CancelRunResult(cancelled=self._ctx.backend.cancel_run())
+        return CancelRunResult(cancelled=await self._ctx.backend.cancel_run())
 
     @rpc(RpcMethod.CANCEL_AGENT_RUN, args=AgentRunArgs, scope=RpcScope.IGNI)
     def cancel_agent_run(self, args: AgentRunArgs) -> CancelAgentRunResult:

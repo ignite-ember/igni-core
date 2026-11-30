@@ -16,6 +16,8 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from igni_core.backend.hitl_controller import HitlController
 from igni_core.backend.hitl_stream_mux import HITLStreamMultiplexer
 from igni_core.backend.pending_requirements_store import PendingRequirementsStore
@@ -250,17 +252,18 @@ def test_a_failed_explanation_changes_nothing(tmp_path):
 
 
 class TestTheCoordinator:
-    def _pending(self, coordinator, *, surfaced):
+    async def _pending(self, coordinator, *, surfaced):
         req = SimpleNamespace(details="stock", confirm=lambda: None, reject=lambda note="": None)
-        req_id = asyncio.run(coordinator.push_requirement(req, run_id="r"))
+        req_id = await coordinator.push_requirement(req, run_id="r")
         if surfaced:
             coordinator.list_new_pending()
         return req_id, req
 
-    def test_an_open_question_on_screen_gets_an_update(self):
+    @pytest.mark.asyncio
+    async def test_an_open_question_on_screen_gets_an_update(self):
         coordinator = SubAgentHITLCoordinator()
-        req_id, req = self._pending(coordinator, surfaced=True)
-        coordinator.update_details(req_id, "better")
+        req_id, req = await self._pending(coordinator, surfaced=True)
+        await coordinator.update_details(req_id, "better")
         assert req.details == "better"
         assert coordinator.new_arrival.is_set()
         assert [(u.requirement_id, u.details) for u in coordinator.take_detail_updates()] == [
@@ -268,18 +271,20 @@ class TestTheCoordinator:
         ]
         assert coordinator.take_detail_updates() == []
 
-    def test_one_not_yet_shown_goes_out_with_the_new_text(self):
+    @pytest.mark.asyncio
+    async def test_one_not_yet_shown_goes_out_with_the_new_text(self):
         coordinator = SubAgentHITLCoordinator()
-        req_id, req = self._pending(coordinator, surfaced=False)
-        coordinator.update_details(req_id, "better")
+        req_id, req = await self._pending(coordinator, surfaced=False)
+        await coordinator.update_details(req_id, "better")
         assert req.details == "better"
         assert coordinator.take_detail_updates() == []
 
-    def test_an_answered_question_is_left_alone(self):
+    @pytest.mark.asyncio
+    async def test_an_answered_question_is_left_alone(self):
         coordinator = SubAgentHITLCoordinator()
-        req_id, req = self._pending(coordinator, surfaced=True)
-        coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
-        coordinator.update_details(req_id, "better")
+        req_id, req = await self._pending(coordinator, surfaced=True)
+        await coordinator.resolve(req_id, msg.HITLAction.CONFIRM)
+        await coordinator.update_details(req_id, "better")
         assert req.details == "stock" and coordinator.take_detail_updates() == []
 
 
@@ -382,7 +387,7 @@ def test_answering_first_stops_the_explainer(tmp_path):
         [handle] = coordinator.list_new_pending()
         req_id = handle.requirement_id
         await started.wait()
-        coordinator.resolve(req_id, msg.HITLAction.REJECT)
+        await coordinator.resolve(req_id, msg.HITLAction.REJECT)
         return await asyncio.wait_for(task, timeout=2)
 
     assert asyncio.run(scenario()) is False
