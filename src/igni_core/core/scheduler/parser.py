@@ -50,9 +50,25 @@ def parse_time(text: str) -> datetime | None:
     if result is None:
         return None
 
-    # If the parsed time is in the past, push to tomorrow (for "at 5pm" style)
-    is_explicit_date = re.search(r"\d{4}[-/]", text) or "tomorrow" in text.lower()
-    if result <= datetime.now() and not is_explicit_date:
-        result += timedelta(days=1)
+    # An explicit date is the person's own: it is read as it is written.
+    if re.search(r"\d{4}[-/]", text) or "tomorrow" in text.lower():
+        return result
 
-    return result
+    now = datetime.now()
+    if result > now:
+        return result
+
+    # A clock time that has already passed today comes back as the first
+    # of the month, so the date it carries is not the one the text says.
+    # The time of day is what the text says: it is placed at the next
+    # occurrence of that clock time — today when it is still ahead,
+    # tomorrow when today's has gone.
+    occurrence = now.replace(
+        hour=result.hour,
+        minute=result.minute,
+        second=result.second,
+        microsecond=result.microsecond,
+    )
+    if occurrence <= now:
+        occurrence += timedelta(days=1)
+    return occurrence
