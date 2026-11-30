@@ -29,6 +29,7 @@ import sys
 import tempfile
 import textwrap
 import threading
+import time
 import types
 from collections.abc import Iterator
 from pathlib import Path
@@ -262,6 +263,37 @@ def test_sigint_and_sighup_are_passed_to_the_command_too(bridged, short_dir, sig
 
     killer.join(5)
     assert code == 128 + sig
+
+
+def test_a_signal_that_arrives_before_the_child_is_there_is_not_lost(
+    bridged, short_dir, monkeypatch
+):
+    """The bridge hears the signal even when it comes before the child is started."""
+    real_popen = subprocess.Popen
+    spawning = threading.Event()
+
+    def slow_popen(*args, **kwargs):
+        spawning.set()
+        time.sleep(0.3)
+        return real_popen(*args, **kwargs)
+
+    monkeypatch.setattr(bridge.subprocess, "Popen", slow_popen)
+    # The signal is dropped while the bridge has no child to pass it to, so a
+    # bridge that loses it fails the test instead of stopping the test run.
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    command = _child("import time\ntime.sleep(5)\n")
+
+    def stop_when_spawning() -> None:
+        spawning.wait(5)
+        os.kill(os.getpid(), signal.SIGHUP)
+
+    killer = threading.Thread(target=stop_when_spawning, daemon=True)
+    killer.start()
+
+    code = bridge.main(["--", *command])
+
+    killer.join(5)
+    assert code == 128 + signal.SIGHUP
 
 
 def test_two_forwards_each_reach_their_own_socket(bridged, short_dir):
