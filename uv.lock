@@ -978,6 +978,7 @@ dependencies = [
     { name = "striprtf" },
     { name = "textual" },
     { name = "tokenizers" },
+    { name = "tzlocal" },
     { name = "websockets" },
     { name = "xlrd" },
 ]
@@ -1064,6 +1065,7 @@ requires-dist = [
     { name = "striprtf", specifier = "~=0.0.35" },
     { name = "textual", specifier = "~=8.2.7" },
     { name = "tokenizers", specifier = "~=0.23.3" },
+    { name = "tzlocal", specifier = "~=5.3" },
     { name = "uvicorn", marker = "extra == 'decisions'", specifier = "~=0.54.0" },
     { name = "websockets", specifier = "~=16.0" },
     { name = "xlrd", specifier = "~=2.0.2" },

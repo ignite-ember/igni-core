@@ -56,6 +56,7 @@ class TaskCreatedPayload(BaseModel):
     session_id: str
     task_id: str
     description: str
+    run_session_id: str = ""
 
 
 class TaskCompletedPayload(BaseModel):
@@ -71,6 +72,7 @@ class TaskCompletedPayload(BaseModel):
     task_id: str
     description: str
     status: Literal["completed", "error"]
+    run_session_id: str = ""
 
 
 # ── Chat view models ────────────────────────────────────────────

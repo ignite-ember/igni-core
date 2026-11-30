@@ -87,3 +87,12 @@ class AgnoSessionDb(Protocol):
         """List session rows (returns a list or ``(list, count)``
         tuple depending on the concrete backend)."""
         ...
+
+
+@runtime_checkable
+class DeletableSessionDb(Protocol):
+    """An Agno database that deletes a session's row and its runs."""
+
+    async def delete_session(self, session_id: str, user_id: str | None = None) -> bool:
+        """Delete the session; ``True`` when there was one."""
+        ...

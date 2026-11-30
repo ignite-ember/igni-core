@@ -33,8 +33,13 @@ from igni_core.core.activity import background
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.hooks.events import HookEvent
 from igni_core.core.run_context import CURRENT_RUN_ID
+from igni_core.core.scheduler.launcher import ScheduledRunLauncher
 from igni_core.core.scheduler.models import ScheduledTask
 from igni_core.core.scheduler.prompt import wrap_scheduled_prompt
+from igni_core.core.scheduler.run_event import ScheduledRunEvent
+from igni_core.core.scheduler.run_mode import TaskRunMode
+from igni_core.core.scheduler.run_record import ScheduledRun
+from igni_core.core.scheduler.run_store import RunLog
 from igni_core.core.scheduler.runner import SchedulerRunner
 from igni_core.core.scheduler.store import TaskStore
 from igni_core.core.session.message_outcome import OutcomeKind, TurnOutcome
@@ -53,8 +58,8 @@ logger = logging.getLogger(__name__)
 #: Runs one piece of agent work as the session's run (``RunController.run_unstreamed``).
 AsRun = Callable[[Callable[[], Awaitable[str]]], Awaitable[str]]
 
-TaskStartedCallback = Callable[[str, str], None] | None
-TaskCompletedCallback = Callable[[str, str, bool, str], None] | None
+TaskStartedCallback = Callable[[ScheduledRunEvent], None] | None
+TaskCompletedCallback = Callable[[ScheduledRunEvent], None] | None
 
 
 class SchedulerController:
@@ -168,19 +173,32 @@ class SchedulerController:
         store = TaskStore(project_dir=self._session.project_dir)
         return await store.get_all(include_done=include_done)
 
+    async def runs_of(self, task_id: str) -> list[ScheduledRun]:
+        """Every run of the task — any occurrence's id names its series — newest first."""
+        task = await TaskStore(project_dir=self._session.project_dir).get(task_id)
+        series = task.series_id if task is not None else task_id
+        return await RunLog(project_dir=self._session.project_dir).for_task(series)
+
+    async def set_mode(self, task_id: str, mode: TaskRunMode) -> ScheduledTask:
+        """Give the task's series ``mode`` from its next run on: the person's call alone."""
+        task = await TaskStore(project_dir=self._session.project_dir).set_mode(task_id, mode)
+        if task is None:
+            raise ValueError(f"no scheduled task {task_id!r}")
+        return task
+
     # ── Runner lifecycle ─────────────────────────────────────────
 
     def start(
         self,
         on_task_started: TaskStartedCallback = None,
         on_task_completed: TaskCompletedCallback = None,
+        launcher: ScheduledRunLauncher | None = None,
     ) -> SchedulerRunner:
         """Start the background scheduler poller. Idempotent —
         returns the cached runner when one is already running.
 
-        The positional ``(on_task_started, on_task_completed)``
-        signature is preserved for :meth:`PushNotificationBridge.start_scheduler`,
-        the only production caller of these callbacks.
+        ``launcher`` starts each run in a session of its own; without one
+        (a backend with no pool) a run is :meth:`execute` in this session.
         """
         if self._runner is not None and self._runner.is_running:
             return self._runner
@@ -215,6 +233,7 @@ class SchedulerController:
         runner = SchedulerRunner(
             store=store,
             execute_fn=self._execute_fn,
+            launcher=launcher,
             on_task_started=bridge.on_started,
             on_task_completed=bridge.on_completed,
             poll_interval=sched_cfg.poll_interval,
@@ -282,15 +301,16 @@ class SchedulerController:
             self._user_on_started = user_on_started
             self._user_on_completed = user_on_completed
 
-        def on_started(self, task_id: str, description: str) -> None:
-            """Runner callback for task start. Fires the user callback
+        def on_started(self, event: ScheduledRunEvent) -> None:
+            """Runner callback for a run starting. Fires the user callback
             (if any) then dispatches the typed ``TaskCreated`` hook."""
             if self._user_on_started is not None:
-                self._user_on_started(task_id, description)
+                self._user_on_started(event)
             payload = TaskCreatedPayload(
                 session_id=self._session_id_of(),
-                task_id=task_id,
-                description=description,
+                task_id=event.task_id,
+                description=event.description,
+                run_session_id=event.session_id,
             )
             background.start(
                 self._hook_executor_of().execute(
@@ -301,30 +321,26 @@ class SchedulerController:
                 reason=HookEvent.TASK_CREATED.value,
             )
 
-        def on_completed(
-            self, task_id: str, description: str, success: bool, detail: str = ""
-        ) -> None:
-            """Runner callback for task completion. Fires the user
+        def on_completed(self, event: ScheduledRunEvent) -> None:
+            """Runner callback for a run being over. Fires the user
             callback (if any) then dispatches the typed
             ``TaskCompleted`` hook with a two-value status enum."""
             if self._user_on_completed is not None:
-                self._user_on_completed(task_id, description, success, detail)
+                self._user_on_completed(event)
             # ``status`` wire values match :class:`SchedulerEventType`
             # members — ``COMPLETED`` on success, ``ERROR`` (the
-            # legacy alias for ``FAILED``) on failure. Kept as the
-            # ``ERROR`` alias rather than ``FAILED`` to preserve
-            # backward-compat with the existing hook-payload literal
-            # (``TaskCompletedPayload.status: Literal["completed",
-            # "error"]``) that FE consumers key on.
+            # legacy alias for ``FAILED``) on failure, which the
+            # hook-payload literal FE consumers key on keeps.
             payload = TaskCompletedPayload(
                 session_id=self._session_id_of(),
-                task_id=task_id,
-                description=description,
+                task_id=event.task_id,
+                description=event.description,
                 status=(
                     SchedulerEventType.COMPLETED.value
-                    if success
+                    if event.succeeded
                     else SchedulerEventType.ERROR.value
                 ),
+                run_session_id=event.session_id,
             )
             background.start(
                 self._hook_executor_of().execute(

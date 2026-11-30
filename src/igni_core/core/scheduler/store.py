@@ -14,16 +14,17 @@ knows its columns and the format they hold.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import Select, delete, func, select
+from sqlalchemy import Select, delete, func, select, update
 
 from igni_core.core.activity import ActivityRegistry
 from igni_core.core.db.database import Database
 from igni_core.core.db.locator import StorageLocator
 from igni_core.core.scheduler.db_models import ScheduledTaskModel
 from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
+from igni_core.core.scheduler.run_mode import TaskRunMode
 
 
 class TaskStore:
@@ -106,6 +107,19 @@ class TaskStore:
                 return None
             if before.is_active:
                 row.status = TaskStatus.cancelled.value
+                # The series stops with it: the occurrence a run made when it
+                # paused on an approval is the same task to the person.
+                await session.execute(
+                    update(ScheduledTaskModel)
+                    .where(
+                        self._db.scope.where(ScheduledTaskModel),
+                        ScheduledTaskModel.series_id == (row.series_id or row.id),
+                        ScheduledTaskModel.status.in_(
+                            (TaskStatus.pending.value, TaskStatus.running.value)
+                        ),
+                    )
+                    .values(status=TaskStatus.cancelled.value)
+                )
             return before
 
     async def remove(self, task_id: str) -> bool:
@@ -118,36 +132,63 @@ class TaskStore:
             return (result.rowcount or 0) > 0
 
     async def get_due_tasks(self) -> list[ScheduledTask]:
-        """Get all pending tasks whose scheduled time has passed."""
-        now = datetime.now()
+        """Get all pending tasks whose time has come, each read in its own zone."""
+        now = datetime.now(UTC).replace(tzinfo=None)
         async with self._db.session() as session:
             result = await session.execute(
                 select(ScheduledTaskModel)
                 .where(
                     self._db.scope.where(ScheduledTaskModel),
                     ScheduledTaskModel.status == TaskStatus.pending.value,
-                    ScheduledTaskModel.scheduled_at <= now,
+                    ScheduledTaskModel.due_at <= now,
                 )
-                .order_by(ScheduledTaskModel.scheduled_at)
+                .order_by(ScheduledTaskModel.due_at)
             )
             rows = result.scalars().all()
         return self._tasks(rows)
 
     async def next_pending_at(self) -> datetime | None:
-        """When the earliest pending task is due, or ``None``."""
+        """When the earliest pending task is due, as a UTC instant, or ``None``."""
         async with self._db.session() as session:
             result = await session.execute(
-                select(func.min(ScheduledTaskModel.scheduled_at)).where(
+                select(func.min(ScheduledTaskModel.due_at)).where(
                     self._db.scope.where(ScheduledTaskModel),
                     ScheduledTaskModel.status == TaskStatus.pending.value,
                 )
             )
-            return result.scalar_one_or_none()
+            due = result.scalar_one_or_none()
+        return due.replace(tzinfo=UTC) if due is not None else None
+
+    async def set_mode(self, task_id: str, mode: TaskRunMode) -> ScheduledTask | None:
+        """Give the task's series ``mode`` from its next run on; the task as it now is.
+
+        Every occurrence still to run or running takes it, so the next one a
+        recurring task makes carries it on. ``None`` for a task the store
+        does not have.
+        """
+        task = await self.get(task_id)
+        if task is None:
+            return None
+        async with self._db.session() as session, session.begin():
+            await session.execute(
+                update(ScheduledTaskModel)
+                .where(
+                    self._db.scope.where(ScheduledTaskModel),
+                    ScheduledTaskModel.series_id == task.series_id,
+                    ScheduledTaskModel.status.in_(
+                        (TaskStatus.pending.value, TaskStatus.running.value)
+                    ),
+                )
+                .values(permission_mode=mode.value)
+            )
+            if task.status.is_active:
+                return task.model_copy(update={"permission_mode": mode})
+        return task
 
     async def get_all(self, include_done: bool = False) -> list[ScheduledTask]:
         """Get all tasks, optionally including completed/failed/cancelled.
 
-        Ordered by ``scheduled_at`` descending — tasks set to run
+        Ordered by ``due_at`` descending — tasks set to run
         furthest in the future surface first. Both the TUI tasks
         panel and the agent-facing ``list_scheduled_tasks`` tool
         render the store's order verbatim.
@@ -155,7 +196,7 @@ class TaskStore:
         stmt = (
             select(ScheduledTaskModel)
             .where(self._db.scope.where(ScheduledTaskModel))
-            .order_by(ScheduledTaskModel.scheduled_at.desc())
+            .order_by(ScheduledTaskModel.due_at.desc())
         )
         if not include_done:
             stmt = stmt.where(

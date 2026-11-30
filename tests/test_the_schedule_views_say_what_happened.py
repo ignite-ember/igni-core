@@ -131,7 +131,12 @@ def test_an_unparsable_phrase_answers_with_usage_and_every_example():
 
 def test_a_task_start_hook_payload_needs_all_three_fields():
     payload = TaskCreatedPayload(session_id="s", task_id="t", description="d")
-    assert payload.model_dump() == {"session_id": "s", "task_id": "t", "description": "d"}
+    assert payload.model_dump() == {
+        "session_id": "s",
+        "task_id": "t",
+        "description": "d",
+        "run_session_id": "",
+    }
     with pytest.raises(ValidationError):
         TaskCreatedPayload.model_validate({"session_id": "s", "task_id": "t"})
 

@@ -8,6 +8,7 @@ project's whatever the stamp says.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Protocol
 
 from igni_core.backend.message_dispatcher import MessageDispatcher
@@ -69,6 +70,12 @@ class SessionRouter:
             session_id=runtime.backend.session_id,
             project_dir=str(runtime.backend.project_dir),
         )
+
+    async def open_in(self, session_id: str, project_dir: str | Path) -> SessionRuntime:
+        """``session_id``'s runtime, recorded in ``project_dir`` first when it is new."""
+        if self._pool.find(session_id) is None:
+            self._dirs.record(session_id, project_dir)
+        return await self._pool.get_or_create(session_id)
 
     def dispatcher_for(self, runtime: SessionRuntime) -> MessageDispatcher:
         if runtime is self._pool.default:

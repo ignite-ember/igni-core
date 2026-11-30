@@ -12,10 +12,10 @@ sessions but not decide for the person:
   once: no saved rule (``always``, ``similar``), no change of mode;
 * it speaks for no extension (``caller``), whose grants and service token
   are the page's igni's window hosts;
-* it loosens no rule: no permission mode that skips approvals, no saved
-  permission rule, no trusted workspace, no plugin, marketplace or
-  extension setting, no shell command outside a run, no change of whom
-  igni signs in to;
+* it loosens no rule: no permission mode that skips approvals (a scheduled
+  task's included), no saved permission rule, no trusted workspace, no
+  plugin, marketplace or extension setting, no shell command outside a
+  run, no change of whom igni signs in to;
 * it mints no approver token;
 * it opens no interactive terminal, and types into none;
 * it stops nothing: no ``shutdown`` message, no ``shutdown`` call;
@@ -61,6 +61,7 @@ class ApproverTokens(Protocol):
 WINDOW_ONLY_RPCS: frozenset[str] = frozenset(
     {
         RpcMethod.SAVE_PERMISSION_RULE,
+        RpcMethod.SET_SCHEDULED_TASK_MODE,
         RpcMethod.SET_WORKSPACE_TRUST,
         RpcMethod.SET_MCP_APPROVAL,
         RpcMethod.RUN_SHELL,
