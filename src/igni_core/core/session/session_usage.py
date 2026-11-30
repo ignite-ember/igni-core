@@ -25,6 +25,9 @@ REPORTED = "reported"
 OBSERVED = "observed"
 """The part of a run's entry holding what the run's finished calls used."""
 
+PAUSED = "paused"
+"""The part of a run's entry holding what the run's calls had used when it paused."""
+
 COUNTS = ("input_tokens", "output_tokens", "total_tokens")
 """The token counts a ledger part keeps."""
 
@@ -80,10 +83,19 @@ class SessionUsage:
     def observe(
         cls, ledger: dict[str, Any], run_id: str, input_tokens: int, output_tokens: int
     ) -> dict[str, int]:
-        """Add what a call used to ``run_id``'s observed part; what the run's calls used."""
+        """Add what a call used to ``run_id``'s observed part; what the run's calls used.
+
+        A run that has said what it used is the truth about its own
+        tokens: a call counted after that is the same call counted
+        twice, and it is not counted again.
+        """
         if not run_id:
             return _counts(None)
         entry = ledger.get(run_id)
+        if isinstance(entry, dict) and entry.get(REPORTED):
+            # The run has said what it used, and its own account is the truth:
+            # a call counted after that is the same call counted twice.
+            return _counts(entry.get(REPORTED))
         observed = _counts(entry.get(OBSERVED)) if isinstance(entry, dict) else _counts(None)
         counts = _add(observed, input_tokens, output_tokens)
         cls.keep(ledger, run_id, OBSERVED, counts)
@@ -112,7 +124,7 @@ class SessionUsage:
                     session_data.get("session_metrics") or {}, stored.get("session_metrics") or {}
                 )
                 if base:
-                    session_data[LEDGER_KEY] = {BASE_KEY: {REPORTED: base, OBSERVED: {}}}
+                    session_data[LEDGER_KEY] = {BASE_KEY: {REPORTED: base, OBSERVED: {}, PAUSED: {}}}
                 cls.apply(session_data)
                 return
             session_data[LEDGER_KEY] = {
@@ -123,7 +135,7 @@ class SessionUsage:
         for run_id, entry in stored_ledger.items():
             if not isinstance(entry, dict):
                 continue
-            for part in (REPORTED, OBSERVED):
+            for part in (REPORTED, OBSERVED, PAUSED):
                 counts = entry.get(part)
                 if isinstance(counts, dict) and counts:
                     cls.keep(own_ledger, run_id, part, counts)
@@ -141,9 +153,11 @@ class SessionUsage:
                 continue
             reported = entry.get(REPORTED) or {}
             observed = entry.get(OBSERVED) or {}
+            paused = entry.get(PAUSED) or {}
             if reported:
                 metrics.accumulate_from_run(RunMetrics.from_dict(reported))
-            excess = _excess(_counts(observed), _counts(reported))
+            spent = _most(_counts(observed), _counts(paused))
+            excess = _excess(spent, _counts(reported))
             if excess["input_tokens"] or excess["output_tokens"]:
                 metrics.accumulate_from_run(RunMetrics.from_dict(excess))
         totals = metrics.to_dict()
@@ -159,7 +173,7 @@ class SessionUsage:
             ledger = {}
             base = session_data.get("session_metrics")
             if isinstance(base, dict) and base:
-                ledger[BASE_KEY] = {REPORTED: dict(base), OBSERVED: {}}
+                ledger[BASE_KEY] = {REPORTED: dict(base), OBSERVED: {}, PAUSED: {}}
             session_data[LEDGER_KEY] = ledger
         return ledger
 
@@ -186,6 +200,7 @@ def _entry(entry: dict[str, Any]) -> dict[str, Any]:
     return {
         REPORTED: dict(entry.get(REPORTED) or {}),
         OBSERVED: dict(entry.get(OBSERVED) or {}),
+        PAUSED: dict(entry.get(PAUSED) or {}),
     }
 
 
@@ -208,6 +223,17 @@ def _add(current: dict[str, int], input_tokens: int, output_tokens: int) -> dict
     }
     counts["total_tokens"] = counts["input_tokens"] + counts["output_tokens"]
     return counts
+
+
+def _most(*counts: dict[str, int]) -> dict[str, int]:
+    """What two counts of one run spent at most: the larger of each number."""
+    inputs = max((c.get("input_tokens", 0) for c in counts), default=0)
+    outputs = max((c.get("output_tokens", 0) for c in counts), default=0)
+    return {
+        "input_tokens": inputs,
+        "output_tokens": outputs,
+        "total_tokens": inputs + outputs,
+    }
 
 
 def _excess(observed: dict[str, int], reported: dict[str, int]) -> dict[str, int]:
@@ -291,7 +317,8 @@ def _count_run(session: Any, run_response: Any) -> None:
     Whatever became of the run: a run that was cancelled or that
     ended in an error still spent the tokens its finished calls used.
     A run that paused says what its calls have used so far, and those
-    tokens are spent — they are kept as what was observed, so the run
+    tokens are spent — they are kept as what the run had used when it
+    paused, which says the same as its observed calls do, so the run
     saying the whole again when it ends does not count them twice. A
     run that is still running has said nothing at all.
     """
@@ -310,7 +337,7 @@ def _count_run(session: Any, run_response: Any) -> None:
         SessionUsage.record(data, run_id, metrics)
         return
     ledger = SessionUsage.ledger(data)
-    SessionUsage.keep(ledger, run_id, OBSERVED, _counts(metrics.to_dict()))
+    SessionUsage.keep(ledger, run_id, PAUSED, _counts(metrics.to_dict()))
     SessionUsage.apply(data)
 
 
@@ -382,6 +409,7 @@ __all__ = [
     "BASE_KEY",
     "LEDGER_KEY",
     "OBSERVED",
+    "PAUSED",
     "REPORTED",
     "SessionLocks",
     "SessionUsage",
