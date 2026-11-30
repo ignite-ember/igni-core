@@ -48,10 +48,9 @@ FINDINGS: dict[str, Finding] = {
             racy=True,
             masks=("F07",),
         ),
-        Finding.of("F11", "/fork during a turn leaves that turn out of the fork", "history"),
         Finding.of(
-            "F12",
-            "after a restart the interrupted-run note repeats a turn the model already sees",
+            "F11",
+            "/fork during a delegated turn leaves that turn out of the fork",
             "history",
             racy=True,
         ),
@@ -69,8 +68,12 @@ FINDINGS: dict[str, Finding] = {
 # The findings that main has fixed are gone from this map: F01, F02, F03, F09 and F10
 # by #74 and #76, F04 and F05 by #86, F06 by #86, F13 and F17 by #85, the main
 # agent's part of F07 and igni's credentials in F14 by #63 and #65, F14 itself
-# by #77 — Bypass keeps every secret file from a read — and F15 by the turn
-# limits: a turn that keeps calling tools reaches one of its limits and ends.
+# by #77 — Bypass keeps every secret file from a read — F15 by the turn
+# limits: a turn that keeps calling tools reaches one of its limits and ends,
+# and F12 by the history findings: the recap leaves out a turn the model already
+# sees. F11 is not gone: the fork carries the turn that was in flight, but the
+# turn a sub-agent was given is sometimes left out — so it stays, for that one
+# cell, as a race.
 #
 # A cell whose findings are all races (or masked by one) is a non-strict xfail: Linux CI
 # and macOS land the same save at different moments. Every other cell is strict.
@@ -81,20 +84,16 @@ CELLS: dict[str, tuple[str, ...]] = {
     "cancelled.deny": ("F16",),
     "cancelled.deny_feedback": ("F16",),
     "cancelled.follow_up": ("F16",),
-    "cancelled.fork": ("F11",),
     "cancelled.reconnect": ("F16",),
     "cancelled.reload": ("F16",),
     "cancelled.restart": ("F16",),
     "cancelled.second_window": ("F16",),
     "cancelled.switch_model": ("F16",),
     "cancelled.two_follow_ups": ("F16",),
-    "continuing.fork": ("F11",),
     "continuing.restart": ("F08",),
-    "errored.fork": ("F11",),
     "paused.cancel": ("F16",),
     "paused.cancel_twice": ("F16",),
     "paused.follow_up": ("F16",),
-    "paused.restart": ("F12",),
     "paused.two_follow_ups": ("F16",),
     "subagent.cancel": ("F16",),
     "subagent.cancel_twice": ("F16",),
@@ -102,11 +101,11 @@ CELLS: dict[str, tuple[str, ...]] = {
     "subagent.deny": ("F07",),
     "subagent.deny_feedback": ("F07",),
     "subagent.follow_up": ("F07",),
+    "subagent.fork": ("F11",),
     "subagent.reconnect": ("F07",),
     "subagent.reload": ("F07",),
     "subagent.restart": ("F08",),
     "subagent.second_window": ("F07",),
     "subagent.switch_model": ("F07",),
     "subagent.two_follow_ups": ("F07",),
-    "tool.fork": ("F11",),
 }

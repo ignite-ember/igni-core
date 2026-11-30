@@ -31,6 +31,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from igni_core.backend.schemas_lifecycle import (
     AgnoRunSnapshot,
     InterruptedRunSummary,
+    InterruptedTurn,
 )
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.session.pending_messages import (
@@ -76,7 +77,7 @@ async def visible_runs(session: Session) -> list[Any]:
     return [run for run in runs if getattr(run, "status", None) not in HISTORY_SKIP_STATUSES]
 
 
-def turn_is_shown(run: Any, row: InterruptedMessage) -> bool:
+def turn_is_shown(run: Any, row: PendingMessage | InterruptedMessage | InterruptedTurn) -> bool:
     """Whether ``run`` answered ``row``'s message: started with it, no earlier than it."""
     run_input = getattr(run, "input", None)
     if run_input is None or getattr(run, "created_at", 0) < row.received_at:
@@ -99,7 +100,9 @@ class InterruptedRunEvidence(BaseModel):
     (stamped rows when there are any, otherwise the unstamped pending
     rows). ``error`` is the recorded failure of an ``errored`` stamped
     row. ``snapshot`` is Agno's still-running last run, probed only on
-    the unstamped path.
+    the unstamped path. The recap's prose is assembled in one place —
+    ``InterruptedRunSummary.recap_text`` — so the evidence and the
+    words it is rendered with stay together.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -122,28 +125,25 @@ class InterruptedRunEvidence(BaseModel):
         return bool(self.asked) or self.snapshot is not None
 
     def recap(self) -> str:
-        parts = ["Previous run was interrupted before completion."]
-        if len(self.asked) == 1:
-            parts.append(f"The user had asked: {self.asked[0].text!r}.")
-        elif self.asked:
-            questions = "; ".join(m.text for m in self.asked)
-            parts.append(f"The user had pending question(s): {questions!r}.")
-        if self.error:
-            parts.append(f"Reason: {self.error!r}.")
-        if self.snapshot is not None:
-            if self.snapshot.tool_names:
-                parts.append(f"Tool calls completed: {', '.join(self.snapshot.tool_names)}.")
-            if self.snapshot.content_preview.strip():
-                parts.append(f"Partial response so far: {self.snapshot.content_preview!r}.")
-        return " ".join(parts)
+        return InterruptedRunSummary.recap_text(
+            [m.text for m in self.asked], self.error, self.snapshot
+        )
 
     def summary(self) -> InterruptedRunSummary:
         # The closing instruction is chosen at delivery, not here — see
         # ``InterruptedRunSummary.render``. This runs at startup, where the
-        # only honest thing to say is what happened.
+        # only honest thing to say is what happened. The evidence travels with
+        # it, so the recap can be pruned at delivery of the turns the history
+        # holds by then — see ``InterruptedRunSummary.without``.
         return InterruptedRunSummary(
             recap=self.recap(),
             pending_ids_to_drop=[m.message_id for m in self.asked],
+            asked=[
+                InterruptedTurn(message_id=m.message_id, text=m.text, received_at=m.received_at)
+                for m in self.asked
+            ],
+            error=self.error,
+            snapshot=self.snapshot,
         )
 
 

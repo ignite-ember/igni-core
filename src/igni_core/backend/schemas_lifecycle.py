@@ -20,6 +20,8 @@ Consumers:
   ``(summary_text: str, ids_to_drop: list[str])`` pair currently
   handed from ``LifecycleController.detect_interrupted_run`` to
   ``RunController.set_interrupted_summary``. One value, one type.
+* :class:`InterruptedTurn` — one user turn the interrupted-run recap
+  names: its text, when it arrived, and the pending row it came from.
 * :class:`AgnoRunSnapshot` — boundary adapter that absorbs Agno's
   dynamic attribute shape once (``run_id`` / ``status`` / ``tools``
   / ``content``) so the rest of the lifecycle code reads real
@@ -55,56 +57,6 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from igni_core.core.config.cli_overrides import CliOverrides
-
-
-class InterruptedRunSummary(BaseModel):
-    """One-shot summary + drop list produced by ``detect_interrupted_run``.
-
-    Replaces the ``(summary_text, ids_to_drop)`` positional pair
-    threaded from ``LifecycleController.detect_interrupted_run`` to
-    ``RunController.set_interrupted_summary``. The pair is one
-    semantic value ("what to tell the agent + which pending rows
-    to drop after it acknowledges"), so it lives as one type.
-
-    ``recap`` is the factual part of the ``<system-context>`` note
-    the run pipeline splices into the next user prompt: what was
-    interrupted, what had been asked, and why it stopped.
-    ``pending_ids_to_drop`` is the list of pending-message row ids
-    the ``PendingMessageJournal`` drains once the summary is
-    consumed.
-
-    The closing instruction is **not** part of ``recap``, because
-    it is only true in one of the two deliveries. The recap is
-    built at startup, when nobody has spoken yet, but it is handed
-    to the model on the next ``run_message`` — with the user's new
-    message one line below it. Telling the agent "the user has not
-    yet sent a new message" there was false at the only moment it
-    was ever read, and it offered a choice between three options
-    while the actual instruction sat underneath. :meth:`render`
-    picks the ending that matches the delivery.
-    """
-
-    recap: str
-    pending_ids_to_drop: list[str] = Field(default_factory=list)
-
-    #: Closing line when the recap arrives on its own — a resume with
-    #: no new user text. This is the case the original wording described.
-    AWAITING_USER: ClassVar[str] = (
-        "The user has not yet sent a new message. Decide whether to continue, "
-        "recap what you found, or ask for direction."
-    )
-
-    #: Closing line when the recap rides along with a new user message,
-    #: which is what every delivery through ``RunController`` actually is.
-    WITH_USER_MESSAGE: ClassVar[str] = (
-        "Their message below was sent after that. Answer it, and take the "
-        "interrupted work into account — you cannot see how far it got."
-    )
-
-    def render(self, *, awaiting_user: bool) -> str:
-        """The recap plus the closing line that is true of this delivery."""
-        ending = self.AWAITING_USER if awaiting_user else self.WITH_USER_MESSAGE
-        return f"{self.recap} {ending}"
 
 
 class AgnoRunSnapshot(BaseModel):
@@ -160,6 +112,108 @@ class AgnoRunSnapshot(BaseModel):
             tool_names=tool_names,
             content_preview=content_preview,
         )
+
+
+class InterruptedTurn(BaseModel):
+    """One user turn the interrupted-run recap names.
+
+    The turn's text, when it was received, and the pending row it came from
+    — enough to say whether the model already sees the turn.
+    """
+
+    message_id: str
+    text: str
+    received_at: int
+
+
+class InterruptedRunSummary(BaseModel):
+    """One-shot summary + drop list produced by ``detect_interrupted_run``.
+
+    Replaces the ``(summary_text, ids_to_drop)`` positional pair
+    threaded from ``LifecycleController.detect_interrupted_run`` to
+    ``RunController.set_interrupted_summary``. The pair is one
+    semantic value ("what to tell the agent + which pending rows
+    to drop after it acknowledges"), so it lives as one type.
+
+    ``recap`` is the factual part of the ``<system-context>`` note
+    the run pipeline splices into the next user prompt: what was
+    interrupted, what had been asked, and why it stopped.
+    ``pending_ids_to_drop`` is the list of pending-message row ids
+    the ``PendingMessageJournal`` drains once the summary is
+    consumed.
+
+    The closing instruction is **not** part of ``recap``, because
+    it is only true in one of the two deliveries. The recap is
+    built at startup, when nobody has spoken yet, but it is handed
+    to the model on the next ``run_message`` — with the user's new
+    message one line below it. Telling the agent "the user has not
+    yet sent a new message" there was false at the only moment it
+    was ever read, and it offered a choice between three options
+    while the actual instruction sat underneath. :meth:`render`
+    picks the ending that matches the delivery.
+    """
+
+    recap: str
+    pending_ids_to_drop: list[str] = Field(default_factory=list)
+    asked: list[InterruptedTurn] = Field(default_factory=list)
+    error: str | None = None
+    snapshot: AgnoRunSnapshot | None = None
+
+    #: Closing line when the recap arrives on its own — a resume with
+    #: no new user text. This is the case the original wording described.
+    AWAITING_USER: ClassVar[str] = (
+        "The user has not yet sent a new message. Decide whether to continue, "
+        "recap what you found, or ask for direction."
+    )
+
+    #: Closing line when the recap rides along with a new user message,
+    #: which is what every delivery through ``RunController`` actually is.
+    WITH_USER_MESSAGE: ClassVar[str] = (
+        "Their message below was sent after that. Answer it, and take the "
+        "interrupted work into account — you cannot see how far it got."
+    )
+
+    def render(self, *, awaiting_user: bool) -> str:
+        """The recap plus the closing line that is true of this delivery."""
+        ending = self.AWAITING_USER if awaiting_user else self.WITH_USER_MESSAGE
+        return f"{self.recap} {ending}"
+
+    def without(self, asked: list[InterruptedTurn]) -> InterruptedRunSummary | None:
+        """The summary naming ``asked`` alone; ``None`` when it has nothing left to say.
+
+        The recap is built at startup and delivered with the next message; a
+        turn it names may reach the history in between — a run that was
+        continued after the restart ends, and its turn is in the history the
+        model is shown. Naming it again would show the model the same turn
+        twice, so the turns the history already holds are dropped here, and a
+        recap with nothing left to say is not delivered at all.
+        """
+        if not asked and self.error is None and self.snapshot is None:
+            return None
+        return self.model_copy(
+            update={
+                "asked": asked,
+                "recap": self.recap_text([turn.text for turn in asked], self.error, self.snapshot),
+            }
+        )
+
+    @staticmethod
+    def recap_text(asked: list[str], error: str | None, snapshot: AgnoRunSnapshot | None) -> str:
+        """The recap's factual part, from the turns it names and what stopped them."""
+        parts = ["Previous run was interrupted before completion."]
+        if len(asked) == 1:
+            parts.append(f"The user had asked: {asked[0]!r}.")
+        elif asked:
+            questions = "; ".join(asked)
+            parts.append(f"The user had pending question(s): {questions!r}.")
+        if error:
+            parts.append(f"Reason: {error!r}.")
+        if snapshot is not None:
+            if snapshot.tool_names:
+                parts.append(f"Tool calls completed: {', '.join(snapshot.tool_names)}.")
+            if snapshot.content_preview.strip():
+                parts.append(f"Partial response so far: {snapshot.content_preview!r}.")
+        return " ".join(parts)
 
 
 class SessionEndPayload(BaseModel):
