@@ -34,13 +34,13 @@ SCHEMA = HostSchema(
         PermissionSpec(name="files.read", doc="Read files."),
     ),
     types=(
-        typedef("Note", "A note.", field("text", "str")),
+        typedef("Note", "A note.", field("text", "str", "The text.")),
         typedef(
             "Change",
             "A change.",
-            field("path", "str"),
-            field("value", "json"),
-            field("window", "str", optional=True),
+            field("path", "str", "The path."),
+            field("value", "json", "The value."),
+            field("window", "str", "The window.", optional=True),
         ),
     ),
     objects=(
