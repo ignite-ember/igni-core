@@ -149,7 +149,7 @@ jobs:
           IGNI_SDK_DIR: ${{ github.workspace }}/.siblings/igni-sdk
           IGNI_APP_DIR: ${{ github.workspace }}/.siblings/igni-app
         run: >-
-          uv run pytest tests/ -q -rs -m "not session_lifecycle"
+          uv run pytest tests/ -v -rs -m "not session_lifecycle" -o faulthandler_timeout=240
           --cov=igni_core --cov-branch --cov-report=
           --cov-fail-under=86.5
 
