@@ -587,7 +587,9 @@ async def test_the_vm_signs_in_with_the_person_s_session(tmp_path):
     orchestrator, _, transport = _orchestrator(tmp_path)
     calls: list[tuple[str, str | None]] = []
 
-    async def sign_in(token: str, organisation: str | None) -> _Credential:
+    async def sign_in(
+        token: str, organisation: str | None, occasion: str | None = None
+    ) -> _Credential:
         calls.append((token, organisation))
         return _Credential(state="ready", message=organisation or "")
 
@@ -604,8 +606,9 @@ async def test_the_vm_signs_in_with_the_person_s_session(tmp_path):
     no_keeper, no_token, with_org, bad_org = transport.sent
     assert "a producer's VM takes the person's session_token" in no_keeper.error
     assert no_token.error == no_keeper.error
-    assert with_org.result == {"state": "ready", "message": "acme"}
-    assert bad_org.result == {"state": "ready", "message": ""}
+    unscheduled = {"scheduled": False, "waiting": 0}
+    assert with_org.result == {"state": "ready", "message": "acme", **unscheduled}
+    assert bad_org.result == {"state": "ready", "message": "", **unscheduled}
     assert calls == [("tok", "acme"), ("tok", None)]
 
 
@@ -689,7 +692,9 @@ async def test_a_pool_level_call_that_breaks_is_answered_with_its_error(tmp_path
     failed" for every window. It is answered, to the caller, with the error."""
     orchestrator, _, transport = _orchestrator(tmp_path)
 
-    async def sign_in(token: str, organisation: str | None) -> _Credential:
+    async def sign_in(
+        token: str, organisation: str | None, occasion: str | None = None
+    ) -> _Credential:
         raise OSError("disk full")
 
     orchestrator.mount(VmSignInRpc(sign_in))

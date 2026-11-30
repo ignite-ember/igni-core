@@ -733,7 +733,7 @@ plan steps 3 and 5). With the org database's admin URL:
 token: each VM holds a **VM credential** and exchanges it for every token
 it needs. A person's comes when they sign in through the gateway, which
 hands their session to igni with the `vm_sign_in` RPC
-(`{session_token, organisation?}`, answered with the credential's state)
+(`{session_token, organisation?, occasion?}`, answered with the credential's state)
 on its control stream. **Both platform calls are taken only from the
 platform's control connection:** the node agent adds `X-Igni-Gateway:
 control` to the upgrade of the gateway's `stream?control=1` and strips
@@ -765,6 +765,27 @@ written to `activity.json` (`credential`). A client that connects later
 is sent the state last pushed, to it alone, as it attaches. The node agent no longer
 writes or refreshes tokens; `IGNI_ACCESS_TOKEN` (fixed for the process)
 remains for a VM started without the guest contract.
+
+**A person's scheduled runs and the credential** (`igni_cloud/guest/scheduled_runs.py`,
+`igni_core/core/scheduler/signals.py`). A scheduled run calls the model
+with the VM's token, so without a credential it could only fail with
+"needs sign-in". Instead the scheduler **holds** a person's due runs from
+the moment igni binds to them until the credential is ready, and again
+whenever it is revoked: they stay pending, publish no wake (the VM may
+sleep), and run once — a catch-up — when the person signs the VM in again.
+An app's or a space's runs are never held. Each `vm_credential` push and
+the `vm_sign_in` answer say whether scheduled tasks are pending
+(`scheduled`) and how many due runs wait (`waiting`), and a push is sent
+again when either changes while a sign-in is needed: a task stored then,
+or a client connecting, is the gateway's cue to sign the VM in with that
+connection's own session and `occasion=scheduled_task` (forwarded to
+igni server, which never lets it undo a revocation somebody chose).
+`activity.json` carries `waiting_on_sign_in`, from which the node agent
+asks igni server to tell the person. Every renewal says what the VM was
+used for since the last one (`use`: `client`, `scheduled_run`, `none`);
+a successful scheduled run is said at once, so a person whose nightly
+task succeeds keeps the credential past 90 days and one whose runs only
+fail does not.
 
 **Managed settings** are what the node agent writes to
 `/run/igni/managed-settings.yaml` at every start, after the token and

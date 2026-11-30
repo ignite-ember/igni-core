@@ -36,6 +36,12 @@ igni needs is an exchange of it, and every exchange rotates it:
   is never handed out (:mod:`igni_cloud.credentials`): a call to igni
   server waits in :meth:`VmCredentials.ready` for the renewal, or
   renews at once — the rotation rules above unchanged.
+* **What it was used for.** Each exchange says ``use``: ``client`` when
+  a client was connected since the last one, ``scheduled_run`` after a
+  scheduled run succeeded (renewed at once, so igni server hears it the
+  same day), ``none`` for a bare renewal. igni server moves a person's
+  90-day idle clock only for the first two
+  (``docs/service-identity.md`` §16).
 * ``invalid_grant`` — revoked, reused, expired after 90 idle days, the
   person signed out or was removed, the app deleted: a person's VM
   **needs sign-in**, an app's **needs re-issue**. Said to the windows
@@ -63,6 +69,7 @@ from typing import ClassVar
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from igni_cloud.guest.credential_use import CredentialUse
 from igni_cloud.guest.files import AtomicFile
 from igni_cloud.guest.watch import DirectoryWatch
 from igni_cloud.producer import ProducerRef, UnknownProducer
@@ -142,16 +149,21 @@ class VmCredentialExchange:
         if client is not None:
             await client.aclose()
 
-    async def sign_in(self, session_token: str, organisation: str | None = None) -> TokenGrant:
+    async def sign_in(
+        self, session_token: str, organisation: str | None = None, occasion: str | None = None
+    ) -> TokenGrant:
         form = {"grant_type": self.SIGN_IN_GRANT, "subject_token": session_token}
         if organisation:
             form["organisation"] = organisation
+        if occasion:
+            form["occasion"] = occasion
         return await self._exchange(form)
 
-    async def rotate(self, vm_credential: str) -> TokenGrant:
-        return await self._exchange(
-            {"grant_type": self.CREDENTIAL_GRANT, "vm_credential": vm_credential}
-        )
+    async def rotate(self, vm_credential: str, use: CredentialUse | None = None) -> TokenGrant:
+        form = {"grant_type": self.CREDENTIAL_GRANT, "vm_credential": vm_credential}
+        if use is not None:
+            form["use"] = use.value
+        return await self._exchange(form)
 
     async def _exchange(self, form: dict[str, str]) -> TokenGrant:
         api_url = self._api_url()
@@ -214,6 +226,10 @@ class CredentialFile:
 class StateChange(BaseModel):
     state: CredentialState
     message: str = ""
+    #: Whether scheduled tasks are pending in this VM (a sign-in is wanted for them).
+    scheduled: bool = False
+    #: How many due scheduled runs wait for the sign-in.
+    waiting: int = 0
 
 
 class VmCredentials:
@@ -237,6 +253,7 @@ class VmCredentials:
         producer: str,
         on_state: Callable[[StateChange], None] | None = None,
         after_wake: Callable[..., Awaitable[None]] | None = None,
+        in_use: Callable[[], bool] | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._credential = credential_file
@@ -247,6 +264,10 @@ class VmCredentials:
         self._on_state = on_state
         #: Until the first answer after a wake (``burst=True``: and the requests sent with it).
         self._after_wake = after_wake
+        #: Whether a client is connected now.
+        self._in_use = in_use
+        #: The use seen since the last exchange, said at the next one.
+        self._used: CredentialUse | None = None
         self._clock = clock
         self._lock = asyncio.Lock()
         self._expires_at = 0.0
@@ -327,11 +348,26 @@ class VmCredentials:
         self._timer = self._watcher = None
         await self._exchange.aclose()
 
-    async def sign_in(self, session_token: str, organisation: str | None = None) -> StateChange:
+    def note_use(self, use: CredentialUse) -> None:
+        """Say ``use`` at the next exchange; a scheduled run outranks a client."""
+        if self._used is not CredentialUse.SCHEDULED_RUN:
+            self._used = use
+
+    def use_now(self) -> CredentialUse:
+        """What the next exchange says it was used for."""
+        if self._used is not None:
+            return self._used
+        if self._in_use is not None and self._in_use():
+            return CredentialUse.CLIENT
+        return CredentialUse.NONE
+
+    async def sign_in(
+        self, session_token: str, organisation: str | None = None, occasion: str | None = None
+    ) -> StateChange:
         """The gateway handed the person's session: exchange it for the VM's own credential."""
         async with self._lock:
             try:
-                grant = await self._exchange.sign_in(session_token, organisation)
+                grant = await self._exchange.sign_in(session_token, organisation, occasion)
             except InvalidGrant as exc:
                 self._set(CredentialState.NEEDS_SIGN_IN, f"the sign-in was refused: {exc}")
                 return self._change()
@@ -355,8 +391,9 @@ class VmCredentials:
             if credential is None:
                 self._set(self._lacking(), "no VM credential")
                 return self._change()
+            use = self.use_now()
             try:
-                grant = await self._exchange.rotate(credential)
+                grant = await self._exchange.rotate(credential, use)
             except InvalidGrant as exc:
                 self._revoked(str(exc))
                 return self._change()
@@ -364,6 +401,8 @@ class VmCredentials:
                 self._set(CredentialState.UNREACHABLE, str(exc))
                 self._arm(self.RETRY_SECONDS)
                 return self._change()
+            if self._used is use:
+                self._used = None
             await self._take(grant)
         return self._change()
 

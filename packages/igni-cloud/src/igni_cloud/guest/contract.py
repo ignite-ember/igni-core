@@ -57,6 +57,7 @@ from igni_cloud.guest.ports import (
 from igni_cloud.guest.practice import FirstAnswerPractice
 from igni_cloud.guest.restore_steps import RestoreSteps
 from igni_cloud.guest.resume import NextAnswer, RestoreWatch
+from igni_cloud.guest.scheduled_runs import ScheduledRunHold
 from igni_cloud.guest.sign_in import GuestCredential
 from igni_cloud.guest.suspend import SuspendWatch
 from igni_cloud.guest.warm import WarmImports
@@ -185,7 +186,10 @@ class CloudGuest(BackendHooks):
         if not self.binding.needed():
             return False
         logger.info("no producer yet; waiting for %s", self.binding.path)
-        await self.binding.bind(transport)
+        bound = await self.binding.bind(transport)
+        if ScheduledRunHold.for_person(bound.producer):
+            # Before the scheduler starts: a person's runs wait for the credential.
+            self.credential.runs.hold()
         # The first moment this VM is one producer's: it must not share
         # the warm base's pseudo-random state with every other.
         self.entropy.reseed()
@@ -225,6 +229,7 @@ class CloudGuest(BackendHooks):
             activity=backend.activity,
             clients=lambda: transport.client_count,
             credential=self.credential.state,
+            waiting_on_sign_in=self.credential.waiting,
         )
         model.services.activity_watch.listen(activity.changed)
         # A window coming or going changes ``clients``.
@@ -246,9 +251,11 @@ class CloudGuest(BackendHooks):
             gc.collect()
             gc.freeze()
 
-    async def vm_sign_in(self, session_token: str, organisation: str | None = None) -> StateChange:
+    async def vm_sign_in(
+        self, session_token: str, organisation: str | None = None, occasion: str | None = None
+    ) -> StateChange:
         """The gateway handed the person's session (``vm_sign_in``): get the VM its credential."""
-        return await self.credential.sign_in(session_token, organisation)
+        return await self.credential.sign_in(session_token, organisation, occasion)
 
     async def stop(self) -> None:
         await self.credential.stop()

@@ -10629,6 +10629,12 @@
           "title": "Message",
           "type": "string"
         },
+        "scheduled": {
+          "default": false,
+          "description": "Scheduled tasks are pending in this VM: while it needs a sign-in, the platform may sign it in with the connected person's own session for them.",
+          "title": "Scheduled",
+          "type": "boolean"
+        },
         "state": {
           "description": "`ready`: the VM holds a credential and a token from it. `needs_sign_in`: the person must sign in through the gateway again. `needs_reissue`: an app VM's credential is gone and an organisation admin must re-issue it. `unreachable`: igni server could not be reached; the last token holds until it expires.",
           "enum": [
@@ -10639,6 +10645,12 @@
           ],
           "title": "State",
           "type": "string"
+        },
+        "waiting": {
+          "default": 0,
+          "description": "How many due scheduled runs wait for the VM to be signed in.",
+          "title": "Waiting",
+          "type": "integer"
         }
       },
       "required": [
@@ -10651,6 +10663,19 @@
       "additionalProperties": false,
       "description": "A person's igni server session, for a cloud VM to sign in with.",
       "properties": {
+        "occasion": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the VM is signed in: `scheduled_task` when the platform binds it for a scheduled task with the connected person's session; `null` when the person signs in.",
+          "title": "Occasion"
+        },
         "organisation": {
           "anyOf": [
             {
@@ -14366,7 +14391,7 @@
       "correlate": {
         "by": "channel"
       },
-      "doc": "Hand a cloud VM the person's session, for igni to exchange for the VM's own credential.\n\nMade by the platform's gateway when the person signs in through it.\n`session_token` is the person's igni server session; `organisation`\nthe organisation the VM signs in for (`null`: the person's own).\n\nReturns the credential's `state` after the exchange (`ready`,\n`needs_sign_in`, `needs_reissue` or `unreachable`) and a\n`message` saying what went wrong, if anything. A change of state\nis also pushed as `vm_credential`, now and whenever the credential\nis renewed later; a client that connects afterwards is sent the\nstate last pushed as it attaches.\n\nFails when `session_token` is empty, or when this igni is not a\nproducer's VM (nothing is mounted to take the session).",
+      "doc": "Hand a cloud VM the person's session, for igni to exchange for the VM's own credential.\n\nMade by the platform's gateway when the person signs in through it.\n`session_token` is the person's igni server session; `organisation`\nthe organisation the VM signs in for (`null`: the person's own);\n`occasion` is `scheduled_task` when the gateway binds the VM for a\nscheduled task with the connected person's session (`null`: the\nperson signed in), which igni server never lets undo a revocation\nsomebody chose.\n\nReturns the credential's `state` after the exchange (`ready`,\n`needs_sign_in`, `needs_reissue` or `unreachable`), a\n`message` saying what went wrong, if anything, whether scheduled\ntasks are pending (`scheduled`) and how many due runs wait for a\nsign-in (`waiting`). A change of state\nis also pushed as `vm_credential`, now and whenever the credential\nis renewed later; a client that connects afterwards is sent the\nstate last pushed as it attaches.\n\nFails when `session_token` is empty, or when this igni is not a\nproducer's VM (nothing is mounted to take the session).",
       "duration": "network",
       "may_stream": [],
       "reply": "rpc_response",

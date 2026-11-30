@@ -11,6 +11,7 @@ from igni_core.core.layer import layers
 from tests.conftest import (  # noqa: F401 - fixtures, registered by being here
     _a_fresh_activity_registry,
     _desktop_storage,
+    _fresh_scheduler_signals,
     _isolate_user_settings,
     _no_extension_hooks_left_behind,
     database_url,
