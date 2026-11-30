@@ -171,6 +171,23 @@ def test_a_run_that_paused_keeps_what_its_calls_used():
 
 
 @pytest.mark.usefixtures("composed")
+def test_a_paused_run_that_ends_says_the_whole_and_is_counted_once():
+    """A run that paused keeps what its calls used; its ending does not count that twice."""
+    team = Team(members=[], telemetry=False)
+    session = TeamSession(session_id="s", session_data={})
+    run = TeamRunOutput(run_id="r", status=RunStatus.paused, metrics=RunMetrics(input_tokens=7))
+
+    team_session.update_session_metrics(team, session, run)
+    assert session.session_data["session_metrics"]["input_tokens"] == 7
+
+    run.status = RunStatus.completed
+    run.metrics = RunMetrics(input_tokens=12)
+    team_session.update_session_metrics(team, session, run)
+
+    assert session.session_data["session_metrics"]["input_tokens"] == 12
+
+
+@pytest.mark.usefixtures("composed")
 def test_the_calls_of_a_run_are_counted_as_they_finish(tmp_path):
     """A run's calls are counted as they finish, so a run that never ends still counts."""
     store = SessionUsageStore(

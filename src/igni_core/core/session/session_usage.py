@@ -274,24 +274,44 @@ def _has_ended(run_response: Any) -> bool:
         return False
 
 
+def _has_paused(run_response: Any) -> bool:
+    """Whether the run is paused — it has spent its tokens and will say the whole when it ends."""
+    status = getattr(run_response, "status", None)
+    if status is None:
+        return False
+    try:
+        return RunStatus(status) is RunStatus.paused
+    except ValueError:
+        return False
+
+
 def _count_run(session: Any, run_response: Any) -> None:
     """Put what the run used into the session's ledger.
 
     Whatever became of the run: a run that was cancelled or that
     ended in an error still spent the tokens its finished calls used.
-    A run that has not ended yet is not counted: a paused run says
-    what its calls have used so far and says the whole again when it
-    ends, and a run that is still running has said nothing at all.
+    A run that paused says what its calls have used so far, and those
+    tokens are spent — they are kept as what was observed, so the run
+    saying the whole again when it ends does not count them twice. A
+    run that is still running has said nothing at all.
     """
     run_id = getattr(run_response, "run_id", None)
-    if not run_id:
+    metrics = getattr(run_response, "metrics", None)
+    if not run_id or metrics is None:
         return
-    if not _has_ended(run_response):
+    ended = _has_ended(run_response)
+    paused = not ended and _has_paused(run_response)
+    if not ended and not paused:
         return
     data = session.session_data
     if data is None:
         session.session_data = data = {}
-    SessionUsage.record(data, run_id, getattr(run_response, "metrics", None))
+    if ended:
+        SessionUsage.record(data, run_id, metrics)
+        return
+    ledger = SessionUsage.ledger(data)
+    SessionUsage.keep(ledger, run_id, OBSERVED, _counts(metrics.to_dict()))
+    SessionUsage.apply(data)
 
 
 def _patch_session_write() -> None:
