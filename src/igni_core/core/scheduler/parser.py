@@ -31,19 +31,22 @@ from datetime import datetime, timedelta
 import dateparser
 
 
-def parse_time(text: str) -> datetime | None:
+def parse_time(text: str, now: datetime | None = None) -> datetime | None:
     """Parse a natural language time expression into a datetime.
 
     Uses dateparser for multilingual support. Falls back to None
-    if the text can't be parsed.
+    if the text can't be parsed. ``now`` is the wall-clock time the
+    phrase is read against (the task's zone); the machine's when omitted.
     """
     text = text.strip()
+    base = now or datetime.now()
 
     result = dateparser.parse(
         text,
         settings={
             "PREFER_DATES_FROM": "future",
             "RETURN_AS_TIMEZONE_AWARE": False,
+            "RELATIVE_BASE": base,
         },
     )
 
@@ -54,8 +57,7 @@ def parse_time(text: str) -> datetime | None:
     if re.search(r"\d{4}[-/]", text) or "tomorrow" in text.lower():
         return result
 
-    now = datetime.now()
-    if result > now:
+    if result > base:
         return result
 
     # A clock time that has already passed today comes back as the first
@@ -63,12 +65,12 @@ def parse_time(text: str) -> datetime | None:
     # The time of day is what the text says: it is placed at the next
     # occurrence of that clock time — today when it is still ahead,
     # tomorrow when today's has gone.
-    occurrence = now.replace(
+    occurrence = base.replace(
         hour=result.hour,
         minute=result.minute,
         second=result.second,
         microsecond=result.microsecond,
     )
-    if occurrence <= now:
+    if occurrence <= base:
         occurrence += timedelta(days=1)
     return occurrence

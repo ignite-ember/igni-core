@@ -74,6 +74,10 @@ class SchedulerConfig(BaseModel):
     poll_interval: int = 30
     task_timeout: int = 300
     max_concurrent: int = 1
+    #: How long a run paused on an approval waits for the person before it gives up.
+    approval_wait_hours: float = Field(default=24.0, gt=0)
+    #: How many of a task's latest run sessions are kept; older ones are deleted.
+    keep_runs: int = Field(default=30, ge=1)
 
 
 class ContextConfig(BaseModel):

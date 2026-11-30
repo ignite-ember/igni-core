@@ -29,6 +29,8 @@ from igni_core.core.activity import background
 from igni_core.core.broadcast_schema import BroadcastEvent
 from igni_core.core.hitl.models import DetailUpdate
 from igni_core.core.run_context import CURRENT_RUN_ID, CURRENT_RUN_SESSION_ID
+from igni_core.core.scheduler.launcher import ScheduledRunLauncher
+from igni_core.core.scheduler.run_event import ScheduledRunEvent
 from igni_core.core.tools.edit import (
     FileEditNotifier,
     default_file_edit_notifier,
@@ -57,6 +59,9 @@ from igni_core.protocol.schemas.push_payloads import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Builds the launcher of a backend's project: a session of the pool for each run.
+LauncherFactory = Callable[[BackendServer], ScheduledRunLauncher]
 
 
 class PushNotificationBridge:
@@ -94,6 +99,8 @@ class PushNotificationBridge:
         # :meth:`set_live_session_count` for why the count is the
         # thing that gates conversation injection.
         self._live_session_count: Callable[[], int] = lambda: 1
+        # What starts a project's scheduled runs, once the pool exists.
+        self._launchers: LauncherFactory | None = None
 
     @classmethod
     def wired(
@@ -142,6 +149,8 @@ class PushNotificationBridge:
             file_edit_notifier=self._file_edit_notifier,
         )
         sub.set_live_session_count(self._live_session_count)
+        if self._launchers is not None:
+            sub.bind_scheduled_runs(self._launchers)
         return sub
 
     # ── Login channel ────────────────────────────────────────────
@@ -160,37 +169,45 @@ class PushNotificationBridge:
 
     # ── Scheduler channel ────────────────────────────────────────
 
-    def _on_scheduler_started(self, task_id: str, description: str) -> None:
-        payload = SchedulerStartedPayload(task_id=task_id, description=description)
+    def _on_scheduler_started(self, event: ScheduledRunEvent) -> None:
+        payload = SchedulerStartedPayload(
+            task_id=event.task_id,
+            description=event.description,
+            session_id=event.session_id,
+            run_id=event.run_id,
+            fired_at=event.fired_at.isoformat() if event.fired_at else "",
+        )
         # A message to the windows: too short to count as busy.
         background.daemon(self._transport.send(msg.push_scheduler_started(payload)), name="push")
 
-    def _on_scheduler_completed(
-        self, task_id: str, description: str, succeeded: bool, detail: str = ""
-    ) -> None:
-        """Publish a scheduled task's outcome.
+    def _on_scheduler_completed(self, event: ScheduledRunEvent) -> None:
+        """Publish a scheduled task's outcome, with the session its run ran in.
 
-        ``detail`` carries the task's result text, or the error on failure. The
-        runner used to pass its success flag into this ``result`` slot, and
-        ``SchedulerCompletedPayload.result`` is typed ``str``, so constructing
-        the payload raised ``ValidationError`` on every single completion and
-        the push was never sent. The parameter is named for what it is now, so
-        the next person to wire a caller cannot quietly repeat it.
+        ``result`` is the run's answer, or why it failed; with no detail it
+        says ``completed`` or ``failed``.
         """
         payload = SchedulerCompletedPayload(
-            task_id=task_id,
-            description=description,
-            result=detail if detail else ("completed" if succeeded else "failed"),
+            task_id=event.task_id,
+            description=event.description,
+            result=event.detail if event.detail else ("completed" if event.succeeded else "failed"),
+            session_id=event.session_id,
+            run_id=event.run_id,
+            outcome=event.outcome.value,
         )
         background.daemon(self._transport.send(msg.push_scheduler_completed(payload)), name="push")
 
+    def bind_scheduled_runs(self, launchers: LauncherFactory) -> None:
+        """Start each project's runs with ``launchers``: a session of the pool per run."""
+        self._launchers = launchers
+
     def start_scheduler(self, backend: BackendServer) -> None:
-        """Kick off the scheduled-task poller with our push
-        callbacks. Replaces the old free-function
-        ``_start_scheduler_with_push``."""
+        """Kick off the scheduled-task poller with our push callbacks, its runs
+        started by the bound launcher (a session each) when the pool is there."""
+        launchers = self._launchers
         backend.controllers.loop.scheduler.start(
             on_task_started=self._on_scheduler_started,
             on_task_completed=self._on_scheduler_completed,
+            launcher=launchers(backend) if launchers is not None else None,
         )
 
     # ── Background-process channel ──────────────────────────────

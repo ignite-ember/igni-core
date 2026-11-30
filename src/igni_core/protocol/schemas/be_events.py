@@ -466,6 +466,17 @@ class SessionListEntry(BaseModel):
         default=False,
         description="True when this session has a run waiting for the person to answer an approval.",
     )
+    scheduled_task_id: str = Field(
+        default="",
+        description=(
+            "Set when the session is a run of a scheduled task: the task's `series_id`. "
+            "Group such sessions under their task. Empty for a chat the person started."
+        ),
+    )
+    scheduled_fired_at: str = Field(
+        default="",
+        description="When the scheduled run fired, as an ISO-8601 UTC instant; empty otherwise.",
+    )
     unread: bool = Field(
         default=False,
         description=(

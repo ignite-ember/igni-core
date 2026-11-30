@@ -68,9 +68,12 @@ class ParsedSchedule(BaseModel):
 class ScheduleClauseParser(Protocol):
     """Strategy protocol — one implementation per phrasing family."""
 
-    def try_parse(self, text: str) -> ParsedSchedule | None:
+    def try_parse(self, text: str, now: datetime | None = None) -> ParsedSchedule | None:
         """Return a :class:`ParsedSchedule` if ``text`` matches this
         parser's shape, or ``None`` to defer to the next strategy.
+
+        ``now`` is the wall-clock time in the task's zone the time clause
+        is read against; the machine's clock when omitted.
         """
         ...
 
@@ -86,13 +89,13 @@ class RecurringClauseParser(BaseModel):
 
     separators: tuple[str, ...] = (" every ", " daily", " hourly", " weekly")
 
-    def try_parse(self, text: str) -> ParsedSchedule | None:
+    def try_parse(self, text: str, now: datetime | None = None) -> ParsedSchedule | None:
         for sep in self.separators:
             idx = _rfind_separator(text, sep)
             if idx > 0:
                 description = text[:idx].strip()
                 recur_part = text[idx:].strip()
-                result = Recurrence.parse(recur_part)
+                result = Recurrence.parse(recur_part, now)
                 if result is not None:
                     return ParsedSchedule(
                         description=description,
@@ -111,13 +114,13 @@ class OneShotClauseParser(BaseModel):
 
     separators: tuple[str, ...] = (" at ", " in ", " on ", " tomorrow")
 
-    def try_parse(self, text: str) -> ParsedSchedule | None:
+    def try_parse(self, text: str, now: datetime | None = None) -> ParsedSchedule | None:
         for sep in self.separators:
             idx = _rfind_separator(text, sep)
             if idx > 0:
                 description = text[:idx].strip()
                 time_part = text[idx:].strip()
-                scheduled = parse_time(time_part)
+                scheduled = parse_time(time_part, now)
                 if scheduled:
                     return ParsedSchedule(
                         description=description,

@@ -48,6 +48,6 @@ class TestScheduleTools:
         tools = ScheduleTools()
         with patch.object(tools, "_store") as mock_store:
             mock_store.get = AsyncMock(return_value=task)
-            mock_store.update_status = AsyncMock(return_value=True)
+            mock_store.cancel = AsyncMock(return_value=TaskStatus.pending)
             result = await tools.cancel_scheduled_task("task-123")
             assert "cancel" in result.lower() or "task-123" in result

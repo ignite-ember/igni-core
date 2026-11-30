@@ -102,6 +102,9 @@ class SessionRuntime:
         # runtime rather than a module global so each runtime's task
         # lifetime is bounded by the runtime's own lifetime.
         self._auto_name_tasks: set[asyncio.Task[None]] = set()
+        # What keeps this runtime loaded though it does nothing: a
+        # scheduled run waiting on the person follows it from here.
+        self._holders: set[str] = set()
 
     # ── State queries ────────────────────────────────────────────
 
@@ -117,7 +120,7 @@ class SessionRuntime:
         the eviction sweep spares busy runtimes so a mid-stream tool
         call or a running workflow is never cancelled by teardown.
         """
-        if self.backend.processing:
+        if self.backend.processing or self._holders:
             return True
         return self._router is not None and self._router.has_live_workflows()
 
@@ -175,6 +178,14 @@ class SessionRuntime:
             return False
         self.last_dir_registered = key
         return True
+
+    def hold(self, holder: str) -> None:
+        """Keep this runtime loaded until ``holder`` lets go: the evictor spares it."""
+        self._holders.add(holder)
+
+    def release(self, holder: str) -> None:
+        """``holder`` no longer needs this runtime loaded."""
+        self._holders.discard(holder)
 
     # ── Lifetime ─────────────────────────────────────────────────
 
@@ -314,6 +325,21 @@ class SessionPool:
             rt.touch(self._clock())
             self._runtimes.append(rt)
             return rt
+
+    async def close(self, session_id: str) -> bool:
+        """Shut ``session_id``'s runtime down and let it go; ``False`` when none is loaded.
+
+        The boot runtime is never closed: it serves the empty ``session_id``.
+        """
+        async with self._create_lock:
+            runtime = self.find(session_id)
+            if runtime is None or runtime is self.default:
+                return False
+            self._runtimes = [rt for rt in self._runtimes if rt is not runtime]
+        report = await runtime.shutdown_safely()
+        if not report.ok:
+            logger.debug("closing session %s failed: %s", session_id, report.error)
+        return True
 
     async def evict_idle(self) -> EvictionReport:
         """Drop runtimes idle longer than the configured idle timeout.

@@ -19,6 +19,7 @@ from igni_core.core.db.urls import DatabaseUrl, Dialect
 from igni_core.core.hooks.extension_gate import extension_hook_gate
 from igni_core.core.layer import Layers, layers
 from igni_core.core.paths import CONFIG_DIR
+from igni_core.core.scheduler.person_zone import PersonTimeZone
 from tests.egress_guard import EgressGuard, InternalNetwork
 from tests.logging_state import LoggingState
 from tests.root_guard import RootGuard
@@ -220,6 +221,14 @@ def database_url(request, tmp_path: Path) -> DatabaseUrl:
     if request.param is Dialect.POSTGRESQL:
         return DatabaseUrl.parse(request.getfixturevalue("postgres_url"))
     return DatabaseUrl.for_file(tmp_path / "shared.db")
+
+
+@pytest.fixture(autouse=True)
+def _no_person_time_zone():
+    """The person's zone is the process's; each test starts with none said."""
+    PersonTimeZone.shared().clear()
+    yield
+    PersonTimeZone.shared().clear()
 
 
 @pytest.fixture(autouse=True)
