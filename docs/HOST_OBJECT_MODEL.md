@@ -431,6 +431,9 @@ rules are EXTENSIBILITY §6, *A page and its own service*.
 | The window's interactive terminal (`terminal_open`, `terminal_input`, `terminal_resize`, `terminal_close`, and the `terminal_output` and `terminal_exited` pushes) | The person's own shell on igni's machine, for the window that opened it alone: an extension that could type into it would run any command as the person, past every approval. |
 | The verdict on the card the agent drew (`report_visualization_verdict`) | Only the client that draws the agent's card has a verdict to give: it is what the agent is told about the card it drew. An extension's own view (`host.chat.append`) is shown to the person and never sent to the model, so there is no agent's card for it to be a verdict about. |
 | The push channels nothing produces (`orchestrate_progress`, `scheduler_event`) | No producer sends them: a run's progress goes on `orchestrate_event`, and a scheduled task's outcome on `scheduler_completed` (the scheduler's own `scheduler.event` is a broadcast, and it is in the model). |
+| A scheduled task's run mode (`set_scheduled_task_mode`) | Auto runs a task without asking, which is the person's decision, made in igni's own window: an extension that could set it could let tasks run unasked. |
+| The person's time zone (`set_time_zone`) | The person's own app reports it; an extension that set it would move when every new task fires. |
+| A scheduled task's runs (`get_scheduled_task_runs`) | Not modelled yet: each run is a session of the project, which an extension reaches through `host.sessions`; the list itself is the Scheduled tasks page's. |
 
 Anything else missing from this table is a bug in it.
 

@@ -870,7 +870,8 @@ moves all three, default `/run/igni`):
     with `expires_at` stops counting then on igni's side; the file is
     rewritten when it does.
   - `wake_at` (Unix milliseconds, or `null`) is the earliest time igni has
-    work due while nothing runs — today the scheduler's next task. A
+    work due while nothing runs — the scheduler's next task, or when a
+    scheduled run waiting on an approval gives up. A
     suspended VM should be woken at it (and need not be woken before it
     for igni's sake).
 

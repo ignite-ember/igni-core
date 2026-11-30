@@ -474,15 +474,37 @@
       "received_at",
       "role"
     ],
+    "scheduled_run": [
+      "clamped",
+      "detail",
+      "effective_mode",
+      "ended_at",
+      "fired_at",
+      "give_up_at",
+      "input_tokens",
+      "mode",
+      "occurrence_id",
+      "outcome",
+      "output_tokens",
+      "run_id",
+      "session_deleted",
+      "session_id",
+      "task_id",
+      "title"
+    ],
     "scheduled_task": [
       "created_at",
       "description",
+      "due_at",
       "error",
       "id",
+      "permission_mode",
       "recurrence",
       "result",
       "scheduled_at",
-      "status"
+      "series_id",
+      "status",
+      "time_zone"
     ]
   }
 }

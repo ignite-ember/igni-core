@@ -28,6 +28,8 @@ from igni_core.backend.schemas_workflow_events import WorkflowEventRecord
 from igni_core.backend.workspace_trust_controller import WorkspaceTrustStatus
 from igni_core.core.activity.background import background
 from igni_core.core.broadcast_schema import BroadcastEvent
+from igni_core.core.scheduler.run_event import ScheduledRunEvent
+from igni_core.core.scheduler.run_outcome import RunOutcome
 from igni_core.core.tools.orchestrate_events import ToolStartedEvent
 from igni_core.core.tools.process_events import (
     ProcessExitEvent,
@@ -37,6 +39,19 @@ from igni_core.core.tools.process_events import (
 from igni_core.notifications.schemas import NotificationCounts
 from igni_core.protocol.schemas.enums import PushChannel
 from igni_core.protocol.schemas.push import PushNotification
+
+
+def _ev(
+    task_id: str, description: str, succeeded: bool | None = None, detail: str = ""
+) -> ScheduledRunEvent:
+    """A run event as the runner sends it: started when ``succeeded`` is None."""
+    if succeeded is None:
+        outcome = RunOutcome.RUNNING
+    else:
+        outcome = RunOutcome.SUCCEEDED if succeeded else RunOutcome.FAILED
+    return ScheduledRunEvent(
+        task_id=task_id, description=description, outcome=outcome, detail=detail
+    )
 
 
 class _Transport:
@@ -140,17 +155,23 @@ class TestTheSchedulerChannel:
     async def test_the_started_push_names_the_task(self):
         bridge = _Bridge()
 
-        bridge.bridge._on_scheduler_started("t-1", "nightly build")
+        bridge.bridge._on_scheduler_started(_ev("t-1", "nightly build"))
         await background.drain()
 
         [push] = bridge.transport.sent
         assert push.channel == PushChannel.SCHEDULER_STARTED
-        assert push.payload == {"task_id": "t-1", "description": "nightly build"}
+        assert push.payload == {
+            "task_id": "t-1",
+            "description": "nightly build",
+            "session_id": "",
+            "run_id": "",
+            "fired_at": "",
+        }
 
     async def test_the_completed_push_carries_the_detail(self):
         bridge = _Bridge()
 
-        bridge.bridge._on_scheduler_completed("t-1", "nightly build", True, "42 rows")
+        bridge.bridge._on_scheduler_completed(_ev("t-1", "nightly build", True, "42 rows"))
         await background.drain()
 
         [push] = bridge.transport.sent
@@ -159,12 +180,15 @@ class TestTheSchedulerChannel:
             "task_id": "t-1",
             "description": "nightly build",
             "result": "42 rows",
+            "session_id": "",
+            "run_id": "",
+            "outcome": "succeeded",
         }
 
     async def test_a_completion_without_a_detail_says_how_it_ended(self):
         bridge = _Bridge()
 
-        bridge.bridge._on_scheduler_completed("t-1", "nightly build", False)
+        bridge.bridge._on_scheduler_completed(_ev("t-1", "nightly build", False))
         await background.drain()
 
         [push] = bridge.transport.sent
@@ -173,7 +197,7 @@ class TestTheSchedulerChannel:
     async def test_a_failed_completion_says_so(self):
         bridge = _Bridge()
 
-        bridge.bridge._on_scheduler_completed("t-1", "nightly build", False)
+        bridge.bridge._on_scheduler_completed(_ev("t-1", "nightly build", False))
         await background.drain()
 
         [push] = bridge.transport.sent

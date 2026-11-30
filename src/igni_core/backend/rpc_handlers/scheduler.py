@@ -10,6 +10,9 @@ from igni_core.backend.rpc_binding import Correlation, NoArgs, RpcArgs, rpc
 from igni_core.backend.rpc_handlers.base import RpcHandler
 from igni_core.backend.rpc_streams import TOOL_PUSHES
 from igni_core.core.scheduler.models import ScheduledTask
+from igni_core.core.scheduler.person_zone import PersonTimeZone
+from igni_core.core.scheduler.run_mode import TaskRunMode
+from igni_core.core.scheduler.run_record import ScheduledRun
 from igni_core.protocol import messages as msg
 from igni_core.protocol.rpc import RpcDuration, RpcMethod, RpcScope
 from igni_core.protocol.schemas.enums import PushChannel
@@ -49,6 +52,32 @@ class ScheduledTasksArgs(RpcArgs):
     include_done: bool = Field(
         default=True, description="Also list completed, failed and cancelled tasks."
     )
+
+
+class ScheduledTaskModeArgs(RpcArgs):
+    """Arguments for setting how a scheduled task's runs treat approvals."""
+
+    task_id: str = Field(description="The task's `id` (any occurrence's), as listed.")
+    permission_mode: TaskRunMode = Field(
+        description="`default` (Ask: pause and ask), `bypassPermissions` (Auto: run without "
+        "asking; deny and ask rules and secret protection still hold) or `dontAsk` (Strict: "
+        "refuse what is not allowed)."
+    )
+
+
+class TimeZoneArgs(RpcArgs):
+    """Arguments naming the person's time zone."""
+
+    time_zone: str = Field(
+        description="An IANA zone name, e.g. `Europe/Amsterdam` "
+        "(`Intl.DateTimeFormat().resolvedOptions().timeZone`)."
+    )
+
+
+class TimeZoneResult(BaseModel):
+    """The zone new scheduled tasks are read in from now on."""
+
+    time_zone: str = Field(description="The zone, as recorded.")
 
 
 class SchedulerRpcHandler(RpcHandler):
@@ -142,3 +171,55 @@ class SchedulerRpcHandler(RpcHandler):
         with its result when it ends, and whatever its tools push between.
         """
         self._ctx.push.start_scheduler(self._ctx.backend)
+
+    @rpc(
+        RpcMethod.GET_SCHEDULED_TASK_RUNS,
+        duration=RpcDuration.IO,
+        args=ScheduledTaskArgs,
+        scope=RpcScope.SESSION,
+    )
+    async def get_scheduled_task_runs(self, args: ScheduledTaskArgs) -> list[ScheduledRun]:
+        """List the runs of a scheduled task of this session's project, newest first.
+
+        ``task_id`` is any occurrence's ``id``: every occurrence of a recurring
+        task shares its ``series_id``, and its runs are listed under it. Each
+        run has the session it ran in (``session_id`` — attach it to open the
+        run), when it fired, its ``outcome`` (``running``, ``succeeded``,
+        ``failed``, ``waiting`` on the person, or ``gave_up``), how long it
+        took, the tokens it spent, the mode it ran in and whether the
+        organisation's policy made that stricter. A task keeps the sessions of
+        its last runs only; an older run's line stays with ``session_deleted``.
+        """
+        return await self._controllers.loop.scheduler.runs_of(args.task_id)
+
+    @rpc(
+        RpcMethod.SET_SCHEDULED_TASK_MODE,
+        duration=RpcDuration.IO,
+        args=ScheduledTaskModeArgs,
+        scope=RpcScope.SESSION,
+    )
+    async def set_scheduled_task_mode(self, args: ScheduledTaskModeArgs) -> ScheduledTask:
+        """Set how a scheduled task's runs treat approvals, from its next run on.
+
+        Only igni's window may call this: Auto runs without asking, which is
+        the person's decision, so neither the agent nor a program reaches it.
+        The mode goes to every occurrence of the task still to run. At each
+        run the organisation's policy may still make it stricter. Returns the
+        task. Fails for an id the project has no task for.
+        """
+        return await self._controllers.loop.scheduler.set_mode(args.task_id, args.permission_mode)
+
+    @rpc(
+        RpcMethod.SET_TIME_ZONE,
+        duration=RpcDuration.INSTANT,
+        args=TimeZoneArgs,
+        scope=RpcScope.IGNI,
+    )
+    def set_time_zone(self, args: TimeZoneArgs) -> TimeZoneResult:
+        """Tell igni the person's time zone: new scheduled tasks are read in it.
+
+        A task keeps the zone it was made in, and its runs fire by that zone's
+        wall clock, daylight saving included. Until a client says, new tasks
+        take the machine's zone. Fails for a name the zone database does not know.
+        """
+        return TimeZoneResult(time_zone=PersonTimeZone.shared().set(args.time_zone).name)

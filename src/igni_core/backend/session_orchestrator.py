@@ -23,18 +23,20 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from pathlib import Path
 
 from igni_core.backend import standing_policy
 from igni_core.backend.activity import ActivityState
 from igni_core.backend.in_flight_tasks import InFlightTasks
 from igni_core.backend.message_admission import MessageAdmission
+from igni_core.backend.message_dispatcher import MessageDispatcher
 from igni_core.backend.pool_directories import PoolDirectories
 from igni_core.backend.pool_replier import PoolReplier
 from igni_core.backend.pool_rpcs import AttachSessionRpc, PoolRpc, PoolRpcRouter
 from igni_core.backend.pool_wiring import PoolWiring
 from igni_core.backend.schemas_pool import AttachRefused, ExtensionPost, ProjectDirs
 from igni_core.backend.schemas_rpc import AttachSessionResult, SessionPoolConfig
-from igni_core.backend.session_pool import SessionPool
+from igni_core.backend.session_pool import SessionPool, SessionRuntime
 from igni_core.backend.session_router import InboundWatcher, SessionRouter
 from igni_core.backend.session_runtime_factory import BootRuntime, SessionRuntimeFactory
 from igni_core.core.config.cli_overrides import CliOverrides
@@ -127,6 +129,14 @@ class SessionOrchestrator:
 
     def refresh_agents(self) -> None:
         self._sessions.refresh_agents()
+
+    async def open_session(self, session_id: str, project_dir: str | Path) -> SessionRuntime:
+        """``session_id``'s runtime, a new session made in ``project_dir`` if it has none."""
+        return await self._sessions.open_in(session_id, project_dir)
+
+    def dispatcher_for(self, runtime: SessionRuntime) -> MessageDispatcher:
+        """The dispatcher that runs ``runtime``'s turns, as a window's messages are run."""
+        return self._sessions.dispatcher_for(runtime)
 
     async def attach(
         self, session_id: str, project_dir: str | None

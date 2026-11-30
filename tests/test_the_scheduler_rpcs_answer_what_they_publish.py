@@ -285,4 +285,10 @@ def test_each_call_declares_its_duration_correlation_and_streams():
         RpcMethod.START_SCHEDULER,
     ):
         assert bindings[method][1].duration is RpcDuration.IO, method
-    assert all(b.scope is RpcScope.SESSION for _, b in bindings.values())
+    # The person's zone is igni's, whichever session the call is routed to.
+    assert bindings[RpcMethod.SET_TIME_ZONE][1].scope is RpcScope.IGNI
+    assert all(
+        b.scope is RpcScope.SESSION
+        for method, (_, b) in bindings.items()
+        if method != RpcMethod.SET_TIME_ZONE
+    )
