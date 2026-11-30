@@ -124,7 +124,9 @@ class SessionUsage:
                     session_data.get("session_metrics") or {}, stored.get("session_metrics") or {}
                 )
                 if base:
-                    session_data[LEDGER_KEY] = {BASE_KEY: {REPORTED: base, OBSERVED: {}, PAUSED: {}}}
+                    session_data[LEDGER_KEY] = {
+                        BASE_KEY: {REPORTED: base, OBSERVED: {}, PAUSED: {}}
+                    }
                 cls.apply(session_data)
                 return
             session_data[LEDGER_KEY] = {
