@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 
 from agno.db.base import SessionType
 from agno.metrics import RunMetrics, SessionMetrics
+from agno.run.base import RunStatus
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,9 @@ OBSERVED = "observed"
 
 COUNTS = ("input_tokens", "output_tokens", "total_tokens")
 """The token counts a ledger part keeps."""
+
+ENDED = frozenset({RunStatus.completed, RunStatus.cancelled, RunStatus.error})
+"""The statuses a run ends in: its tokens were spent, and it says so once."""
 
 
 class SessionUsage:
@@ -259,14 +263,30 @@ def _patch_team_metrics() -> None:
     team_session.update_session_metrics = update_session_metrics
 
 
+def _has_ended(run_response: Any) -> bool:
+    """Whether the run has ended — a run that is still going is not counted yet."""
+    status = getattr(run_response, "status", None)
+    if status is None:
+        return False
+    try:
+        return RunStatus(status) in ENDED
+    except ValueError:
+        return False
+
+
 def _count_run(session: Any, run_response: Any) -> None:
     """Put what the run used into the session's ledger.
 
     Whatever became of the run: a run that was cancelled or that
     ended in an error still spent the tokens its finished calls used.
+    A run that has not ended yet is not counted: a paused run says
+    what its calls have used so far and says the whole again when it
+    ends, and a run that is still running has said nothing at all.
     """
     run_id = getattr(run_response, "run_id", None)
     if not run_id:
+        return
+    if not _has_ended(run_response):
         return
     data = session.session_data
     if data is None:

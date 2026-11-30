@@ -36,6 +36,7 @@ from igni_core.backend.schemas_hitl import (
     StreamFactory,
 )
 from igni_core.backend.schemas_pause import PauseHandleResult
+from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.hooks.permission_notices import PermissionNotices
 from igni_core.core.paths import MAIN_AGENT_NAME
@@ -329,10 +330,13 @@ class HitlController:
                     # the window would hear of the call later than the
                     # model finished it.
                     pending.append(
-                        asyncio.create_task(
+                        BackgroundTasks.shared().start(
                             self._session.record_usage(
                                 proto.run_id, proto.input_tokens, proto.output_tokens
-                            )
+                            ),
+                            holder=f"usage:{proto.run_id}",
+                            reason="a model call's token count",
+                            name=f"usage-{proto.run_id}",
                         )
                     )
                 yield proto
