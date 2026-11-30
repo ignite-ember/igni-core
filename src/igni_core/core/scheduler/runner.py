@@ -169,18 +169,22 @@ class SchedulerRunner:
 
     async def _stop_active_runs(self) -> None:
         """Ask the runs that are working to stop, and wait for them to say they have."""
-        for handle in list(self._active_handles):
-            if handle.run.outcome.is_final:
-                continue
-            try:
-                await asyncio.wait_for(
-                    handle.abort("the scheduler stopped"),
-                    timeout=self.RUN_STOP_TIMEOUT_SECONDS,
-                )
-            except TimeoutError:
-                logger.warning("A scheduled run did not stop in time")
-            except Exception:
-                logger.exception("A scheduled run could not be stopped")
+        handles = [h for h in list(self._active_handles) if not h.run.outcome.is_final]
+        if not handles:
+            return
+        await asyncio.gather(*(self._stop_one_run(h) for h in handles))
+
+    async def _stop_one_run(self, handle: ScheduledRunHandle) -> None:
+        """Ask one run to stop, and give up on it when it will not."""
+        try:
+            await asyncio.wait_for(
+                handle.abort("the scheduler stopped"),
+                timeout=self.RUN_STOP_TIMEOUT_SECONDS,
+            )
+        except TimeoutError:
+            logger.warning("A scheduled run did not stop in time")
+        except Exception:
+            logger.exception("A scheduled run could not be stopped")
 
     @property
     def is_running(self) -> bool:
