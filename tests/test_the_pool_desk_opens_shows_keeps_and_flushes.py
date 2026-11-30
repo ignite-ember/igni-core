@@ -69,7 +69,7 @@ class Orchestrator:
         self.titled.append(title)
         return self.title_result
 
-    def _cancel(self) -> None:
+    async def _cancel(self) -> None:
         self.cancelled += 1
 
     async def _record(self, draft: Any) -> None:

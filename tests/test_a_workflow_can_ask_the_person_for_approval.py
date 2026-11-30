@@ -141,7 +141,7 @@ async def test_the_workflow_asks_the_person_and_their_answer_resumes_the_call() 
     # The dialog says what it is about.
     assert "shell" in paused.requirements[0].details
 
-    session.sub_agent_hitl.resolve(paused.requirements[0].requirement_id, "confirm")
+    await session.sub_agent_hitl.resolve(paused.requirements[0].requirement_id, "confirm")
 
     reply = await asyncio.wait_for(call, timeout=5)
     assert reply.ok is True
@@ -161,7 +161,7 @@ async def test_a_declined_question_stops_the_call_with_ok_false() -> None:
     call = asyncio.create_task(bridge.answer(_request({"id": "r2", "prompt": "p"})))
 
     paused = await _wait_for_pause(transport)
-    session.sub_agent_hitl.resolve(paused.requirements[0].requirement_id, "reject")
+    await session.sub_agent_hitl.resolve(paused.requirements[0].requirement_id, "reject")
 
     reply = await asyncio.wait_for(call, timeout=5)
     assert reply.ok is False
@@ -224,7 +224,7 @@ async def test_the_relay_is_given_back_when_the_call_ends() -> None:
     paused = await _wait_for_pause(transport)
     assert session.sub_agent_hitl.has_relay is True
 
-    session.sub_agent_hitl.resolve(paused.requirements[0].requirement_id, "confirm")
+    await session.sub_agent_hitl.resolve(paused.requirements[0].requirement_id, "confirm")
     await asyncio.wait_for(call, timeout=5)
 
     # The chat's relay is still open; the workflow gave back its own.
@@ -244,7 +244,7 @@ async def test_the_answer_the_person_gives_is_the_one_that_counts(action: str) -
 
     call = asyncio.create_task(bridge.answer(_request({"id": "r6", "prompt": "p"})))
     paused = await _wait_for_pause(transport)
-    session.sub_agent_hitl.resolve(paused.requirements[0].requirement_id, action)
+    await session.sub_agent_hitl.resolve(paused.requirements[0].requirement_id, action)
     reply = await asyncio.wait_for(call, timeout=5)
 
     assert reply.ok is (action == "confirm")
