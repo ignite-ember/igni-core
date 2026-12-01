@@ -54,6 +54,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import Session, sessionmaker
 
+from igni_core.core.db.sqlite_connection import SqliteConnection
 from igni_core.core.db.urls import DatabaseUrl
 
 logger = logging.getLogger(__name__)
@@ -73,6 +74,19 @@ class SqliteConnectionSetup:
     @classmethod
     def connect_args(cls) -> dict[str, Any]:
         return {"timeout": cls.BUSY_TIMEOUT_SECONDS}
+
+    @classmethod
+    def async_connect_args(cls) -> dict[str, Any]:
+        """The options every ASYNC SQLite connection is opened with.
+
+        The connection is igni's own, so that its close cannot wait for a
+        worker that will never answer
+        (:class:`~igni_core.core.db.sqlite_connection.SqliteConnection`).
+        """
+        return {
+            "timeout": cls.BUSY_TIMEOUT_SECONDS,
+            "async_creator_fn": SqliteConnection.creator,
+        }
 
     @staticmethod
     def on_connect(dbapi_connection: Any, _record: Any) -> None:
@@ -215,7 +229,7 @@ class EngineRegistry:
                     engine = create_async_engine(
                         url.async_,
                         pool_pre_ping=True,
-                        connect_args=SqliteConnectionSetup.connect_args(),
+                        connect_args=SqliteConnectionSetup.async_connect_args(),
                     )
                     SqliteConnectionSetup.attach(engine.sync_engine)
                 else:

@@ -220,7 +220,11 @@ def postgres_url() -> Iterator[str]:
 def database_url(request, tmp_path: Path) -> DatabaseUrl:
     """A shared database, on each dialect (``tests/storage_backends.py``)."""
     if request.param is Dialect.POSTGRESQL:
-        return DatabaseUrl.parse(request.getfixturevalue("postgres_url"))
+        url = request.getfixturevalue("postgres_url")
+        # Tests run one at a time, so a transaction open now is one an
+        # earlier test abandoned.
+        ThrowawayPostgres.end_abandoned_transactions(url)
+        return DatabaseUrl.parse(url)
     return DatabaseUrl.for_file(tmp_path / "shared.db")
 
 
