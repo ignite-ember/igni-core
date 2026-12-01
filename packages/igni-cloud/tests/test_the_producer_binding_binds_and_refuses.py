@@ -109,6 +109,35 @@ async def test_a_refusal_that_cannot_be_sent_does_not_stop_the_others():
     assert [message.id for message in transport.sent] == ["r1", "r2"], "it keeps going"
 
 
+async def test_a_request_being_refused_when_binding_stops_the_refusing_is_answered():
+    """Binding stops the refusing; a request it had taken would otherwise never be answered."""
+
+    class Transport:
+        def __init__(self) -> None:
+            self.sending = asyncio.Event()
+            self.go_on = asyncio.Event()
+            self.sent: list[str] = []
+
+        async def receive(self):
+            yield msg.RPCRequest(id="r1", method="get_status", session_id="s")
+            await asyncio.sleep(3600)
+
+        async def send(self, message: msg.Message) -> None:
+            self.sending.set()
+            await self.go_on.wait()
+            self.sent.append(message.id)
+
+    transport = Transport()
+    refusing = asyncio.create_task(UnboundRefusal(transport).run())
+    await asyncio.wait_for(transport.sending.wait(), 5)
+    refusing.cancel()
+    await asyncio.sleep(0)
+    transport.go_on.set()
+    with pytest.raises(asyncio.CancelledError):
+        await refusing
+    assert transport.sent == ["r1"]
+
+
 # ── Whose token the VM holds ──────────────────────────────────────
 
 
