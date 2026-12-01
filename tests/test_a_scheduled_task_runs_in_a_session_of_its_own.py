@@ -27,7 +27,7 @@ import pytest
 from igni_core.core.activity import ActivityRegistry
 from igni_core.core.config.models import ModelRegistry
 from igni_core.core.config.permission_eval.mode_policy import ModePolicy
-from igni_core.core.scheduler.models import TaskStatus
+from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
 from igni_core.core.scheduler.prompt import wrap_scheduled_prompt
 from igni_core.core.scheduler.run_mode import TaskRunMode
 from igni_core.core.scheduler.run_outcome import RunOutcome
@@ -332,10 +332,19 @@ async def test_the_policy_at_fire_time_holds_auto_back(rig: Rig) -> None:
     assert stored is not None and stored.permission_mode is TaskRunMode.AUTO, "the task keeps it"
 
 
+async def _the_other_tasks(rig: Rig, task: ScheduledTask) -> list[ScheduledTask]:
+    """The tasks besides this one: the next occurrence, once the scheduler has made it.
+
+    The run's pause is written down before the next occurrence is made,
+    so the two are not there at the same moment.
+    """
+    return [t for t in await rig.tasks.get_all() if t.id != task.id]
+
+
 async def test_a_run_mode_set_after_the_fact_is_the_next_run_s(rig: Rig) -> None:
     task = await rig.schedule("deploy the site", recurrence="every 1 days")
     waiting = await rig.run_of(task, RunOutcome.WAITING)
-    (nxt,) = [t for t in await rig.tasks.get_all() if t.id != task.id]
+    (nxt,) = await eventually(lambda: _the_other_tasks(rig, task))
 
     answered = await rig.backend.controllers.loop.scheduler.set_mode(task.id, TaskRunMode.STRICT)
 

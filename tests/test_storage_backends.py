@@ -27,6 +27,7 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from click.testing import CliRunner
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 from igni_core.cli.migrate import migrate
@@ -73,7 +74,7 @@ from igni_core.extensions.settings_values import (
 )
 from igni_core.notifications.local_store import LocalNotificationStore
 from igni_core.notifications.schemas import ExtensionNotice, NotificationTarget
-from tests.storage_backends import Scopes
+from tests.storage_backends import Scopes, ThrowawayPostgres
 
 # ── The schema ────────────────────────────────────────────────────
 
@@ -532,3 +533,25 @@ def test_the_desktop_keeps_extension_settings_beside_the_bundles(tmp_path: Path)
     assert isinstance(values, FileSettingsValues)
     values.write("acme.reviewer", {"strict": True})
     assert (tmp_path / "acme.reviewer.settings.json").is_file()
+
+
+def test_a_transaction_an_earlier_test_abandoned_is_ended_before_the_next(postgres_url: str):
+    """Its locks would otherwise hold the next test's migration for ever."""
+    url = make_url(postgres_url).set(drivername="postgresql+psycopg")
+    owner = create_engine(url)
+    with owner.begin() as connection:
+        connection.execute(text("CREATE TABLE abandoned (id int)"))
+    abandoned = owner.connect()
+    abandoned.begin()
+    abandoned.execute(text("INSERT INTO abandoned VALUES (1)"))
+
+    ThrowawayPostgres.end_abandoned_transactions(postgres_url)
+
+    migration = create_engine(url)
+    with migration.begin() as connection:
+        connection.execute(text("SET LOCAL lock_timeout = '5s'"))
+        connection.execute(text("ALTER TABLE abandoned ENABLE ROW LEVEL SECURITY"))
+        connection.execute(text("DROP TABLE abandoned"))
+    migration.dispose()
+    abandoned.invalidate()
+    owner.dispose()

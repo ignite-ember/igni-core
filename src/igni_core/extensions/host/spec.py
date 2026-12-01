@@ -97,10 +97,16 @@ class FieldSpec(Strict):
 
     name: str
     type: str
-    doc: str = ""
+    doc: str
     #: ``True`` when the field may be left out; its default is then
     #: ``None`` for an optional type, or the empty value of the type.
     optional: bool = False
+
+    @model_validator(mode="after")
+    def _described(self) -> FieldSpec:
+        if not self.doc.strip():
+            raise ValueError(f"field {self.name!r} has no description")
+        return self
 
 
 class TypeSpec(Strict):
@@ -120,11 +126,17 @@ class TypeSpec(Strict):
 class ParamSpec(Strict):
     name: str
     type: str
-    doc: str = ""
+    doc: str
     #: ``True`` for a parameter that may be left out. Its value is
     #: then ``None`` and the member's implementation decides what that
     #: means, which its ``doc`` says.
     optional: bool = False
+
+    @model_validator(mode="after")
+    def _described(self) -> ParamSpec:
+        if not self.doc.strip():
+            raise ValueError(f"parameter {self.name!r} has no description")
+        return self
 
 
 class PropertySpec(Strict):
@@ -417,11 +429,11 @@ class TypeExpr(BaseModel):
         raise ValueError(f"not a type expression: {expression!r}")
 
 
-def field(name: str, type_: str, doc: str = "", *, optional: bool = False) -> FieldSpec:
+def field(name: str, type_: str, doc: str, *, optional: bool = False) -> FieldSpec:
     return FieldSpec(name=name, type=type_, doc=doc, optional=optional)
 
 
-def param(name: str, type_: str, doc: str = "", *, optional: bool = False) -> ParamSpec:
+def param(name: str, type_: str, doc: str, *, optional: bool = False) -> ParamSpec:
     return ParamSpec(name=name, type=type_, doc=doc, optional=optional)
 
 

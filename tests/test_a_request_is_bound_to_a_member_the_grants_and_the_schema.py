@@ -43,9 +43,20 @@ BOX = ObjectSpec(
     ),
     signals=(signal("ping", "str", ""),),
     methods=(
-        method("add", "", param("amount", "int"), param("note", "str", optional=True)),
+        method(
+            "add",
+            "",
+            param("amount", "int", "How much."),
+            param("note", "str", "A note.", optional=True),
+        ),
         method("reset", ""),
-        method("name", "", param("first", "str"), param("last", "str"), param("title", "str")),
+        method(
+            "name",
+            "",
+            param("first", "str", "The first name."),
+            param("last", "str", "The last name."),
+            param("title", "str", "The title."),
+        ),
         method("soon", "", stage=2),
         method("secret", "", permission="boxes.secret"),
     ),

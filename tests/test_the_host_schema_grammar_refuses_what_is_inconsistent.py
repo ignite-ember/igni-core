@@ -64,7 +64,7 @@ GOOD = _schema(
         permission=None,
         properties=(prop("mood", "str", "Mood.", changed_by=["ping"]),),
         signals=(signal("ping", "Note", "Ping."),),
-        methods=(method("hello", "Hello.", param("name", "str")),),
+        methods=(method("hello", "Hello.", param("name", "str", "The name.")),),
     ),
     _chat(
         properties=(
@@ -79,12 +79,19 @@ GOOD = _schema(
             signal("later", "Note", "Later.", stage=2),
         ),
         methods=(
-            method("post", "Post.", param("text", "str"), permission="chat.write"),
+            method("post", "Post.", param("text", "str", "The text."), permission="chat.write"),
             method("peek", "Peek.", result="list[Note]"),
         ),
     ),
     _chat(path="chat.approvals", per_session=True),
-    types=(typedef("Note", "A note.", field("text", "str"), field("tag", "str", optional=True)),),
+    types=(
+        typedef(
+            "Note",
+            "A note.",
+            field("text", "str", "The text."),
+            field("tag", "str", "The tag.", optional=True),
+        ),
+    ),
 )
 
 
@@ -96,7 +103,7 @@ def test_a_consistent_schema_is_accepted():
 
 
 def test_a_schema_defining_a_type_or_an_object_twice_is_refused():
-    note = typedef("Note", "A note.", field("text", "str"))
+    note = typedef("Note", "A note.", field("text", "str", "The text."))
 
     assert "a type is defined twice" in _refused(types=(note, note))
     assert "an object is defined twice" in _refused(_chat(), _chat())
@@ -121,9 +128,16 @@ def test_a_type_word_that_is_not_a_scalar_or_a_named_type_is_refused_wherever_it
         _chat(
             properties=(prop("a", "Ghost", "A.", constant=True),),
             signals=(signal("s", "list[Ghost2]", "S."),),
-            methods=(method("m", "M.", param("p", "dict[str, Ghost3]"), result="Ghost4 | None"),),
+            methods=(
+                method(
+                    "m",
+                    "M.",
+                    param("p", "dict[str, Ghost3]", "The payload."),
+                    result="Ghost4 | None",
+                ),
+            ),
         ),
-        types=(typedef("Note", "N.", field("f", "Ghost5")),),
+        types=(typedef("Note", "N.", field("f", "Ghost5", "The field.")),),
     )
 
     for word in ("Ghost", "Ghost2", "Ghost3", "Ghost4", "Ghost5"):
@@ -147,7 +161,7 @@ def test_a_member_or_parameter_name_that_is_not_lowercase_is_refused():
     text = _refused(
         _chat(
             properties=(prop("Bad", "int", "A.", constant=True),),
-            methods=(method("m", "M.", param("Worse", "int")),),
+            methods=(method("m", "M.", param("Worse", "int", "The parameter.")),),
         )
     )
 
@@ -269,7 +283,7 @@ def test_a_type_name_must_be_pascal_case():
 def test_the_models_reject_unknown_fields_and_cannot_be_changed():
     with pytest.raises(ValidationError):
         FieldSpec(name="a", type="str", surprise=1)  # type: ignore[call-arg]
-    spec = field("a", "str")
+    spec = field("a", "str", "A.")
     with pytest.raises(ValidationError):
         spec.name = "b"  # type: ignore[misc]
 
@@ -373,7 +387,12 @@ def test_the_builders_make_the_specs_they_are_named_for_with_always_as_no_inheri
     assert (s.wire, s.permission, s.inherit_permission, s.stage) == ("w", "chat.read", False, 2)
 
     m = method(
-        "m", "M.", param("p", "int", optional=True), result="int", always=True, elsewhere="x"
+        "m",
+        "M.",
+        param("p", "int", "The parameter.", optional=True),
+        result="int",
+        always=True,
+        elsewhere="x",
     )
     assert m.inherit_permission is False and m.result == "int" and m.elsewhere == "x"
     assert m.params[0].optional is True and m.params[0].name == "p"

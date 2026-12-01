@@ -90,6 +90,11 @@ class SchedulerRunner:
         self._poll_idle = False
         self._poked: asyncio.Event | None = None
         self._active_tasks: set[asyncio.Task] = set()
+        #: The tasks the runs work in — not the tasks that follow a paused
+        #: run, which wait for the person and are given up at the shutdown.
+        self._run_tasks: set[asyncio.Task] = set()
+        #: The runs that are working now, so a shutdown can ask them to stop.
+        self._active_handles: set[ScheduledRunHandle] = set()
         self._wake_holder = f"scheduler:{id(self):x}"
         self._next_due: datetime | None = None
 
@@ -111,11 +116,17 @@ class SchedulerRunner:
 
         A loop asleep between checks is cancelled. One in the middle of a
         check is not: it is told to stop and finishes the check first.
-        Cancelled inside a database call, SQLAlchemy's shielded close of
-        the aiosqlite connection can wait on a worker that will never
-        answer, and the event loop then cannot close — the backend's
-        shutdown hung there. Returns the poll task, for :meth:`aclose`.
+        Returns the poll task, for :meth:`aclose`.
+
+        The runs are cancelled where they stand. :meth:`aclose` asks them
+        to stop instead, which is what a shutdown wants.
         """
+        task = self._stop_polling()
+        self._cancel_active_tasks()
+        return task
+
+    def _stop_polling(self) -> asyncio.Task | None:
+        """Stop the polling loop; the runs are stopped apart from it."""
         self._running = False
         task, self._poll_task = self._poll_task, None
         if task is not None:
@@ -123,25 +134,95 @@ class SchedulerRunner:
                 task.cancel()
             elif self._poked is not None:
                 self._poked.set()
-        for t in self._active_tasks:
-            t.cancel()
-        self._active_tasks.clear()
         ActivityRegistry.shared().wake(self._wake_holder, None)
         logger.info("Scheduler stopped")
         return task
 
-    #: How long :meth:`aclose` waits for a check in flight to finish.
+    def _cancel_active_tasks(self) -> None:
+        """Cancel the task executions that are still working."""
+        for t in self._active_tasks:
+            t.cancel()
+        self._active_tasks.clear()
+
+    #: How long :meth:`aclose` waits in all: for the runs to stop, for the
+    #: check in flight to finish, and for the runs to be written down.
     CLOSE_TIMEOUT_SECONDS = 10.0
 
     async def aclose(self) -> None:
-        """:meth:`stop`, then wait for the poll loop to be gone."""
-        task = self.stop()
-        if task is None or task.done():
+        """Stop the scheduler: the runs stop first, then the poll loop ends.
+
+        The runs are asked to stop and are given time to do it. A run that
+        does not stop in time is cancelled all the same — but a
+        cancellation inside a database call leaves SQLAlchemy's shielded
+        close of the aiosqlite connection waiting on a worker that will
+        never answer, and the event loop then cannot close — the
+        backend's shutdown hung there. Asking first is what keeps a
+        shutdown from hanging there.
+
+        A run that waits on the person is not asked to stop: it waits in
+        its session, and the person answers it — now, or after the next
+        start.
+        """
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.CLOSE_TIMEOUT_SECONDS
+        task = self._stop_polling()
+        await self._stop_active_runs(deadline)
+        if task is not None and not task.done():
+            _done, pending = await asyncio.wait({task}, timeout=max(0.0, deadline - loop.time()))
+            if pending:
+                logger.warning("Scheduler check did not finish in time; cancelling it")
+                task.cancel()
+        await self._wait_for_the_runs(deadline)
+        self._cancel_active_tasks()
+
+    async def _stop_active_runs(self, deadline: float) -> None:
+        """Ask the runs that are working to stop, and wait for them to say they have.
+
+        A run that waits on the person is left as it is: it holds an
+        approval in its session, and the person is the one who answers
+        it. Asking it to stop would take the approval away with it.
+        """
+        handles = [
+            h
+            for h in list(self._active_handles)
+            if h.run.outcome is not RunOutcome.WAITING and not h.run.outcome.is_final
+        ]
+        if not handles:
             return
-        _done, pending = await asyncio.wait({task}, timeout=self.CLOSE_TIMEOUT_SECONDS)
+        await asyncio.gather(*(self._stop_one_run(h, deadline) for h in handles))
+
+    async def _wait_for_the_runs(self, deadline: float) -> None:
+        """Give the runs that were asked to stop the time to be recorded as they end.
+
+        A run that stops is written down: its task stands at what happened
+        to it, and a recurring task gets its next occurrence. Cancelling
+        the run instead would leave the task standing at "running" for
+        ever, and its schedule would never come round again.
+        """
+        running = [t for t in self._run_tasks if not t.done()]
+        if not running:
+            return
+        loop = asyncio.get_running_loop()
+        _done, pending = await asyncio.wait(running, timeout=max(0.0, deadline - loop.time()))
         if pending:
-            logger.warning("Scheduler check did not finish in time; cancelling it")
-            task.cancel()
+            logger.warning("A scheduled run did not end in time")
+
+    async def _stop_one_run(self, handle: ScheduledRunHandle, deadline: float) -> None:
+        """Ask one run to stop, and give up on it when it will not."""
+        loop = asyncio.get_running_loop()
+        left = deadline - loop.time()
+        if left <= 0:
+            logger.warning("A scheduled run did not stop in time")
+            return
+        try:
+            await asyncio.wait_for(
+                handle.abort("the scheduler stopped"),
+                timeout=left,
+            )
+        except TimeoutError:
+            logger.warning("A scheduled run did not stop in time")
+        except Exception:
+            logger.exception("A scheduled run could not be stopped")
 
     @property
     def is_running(self) -> bool:
@@ -216,11 +297,17 @@ class SchedulerRunner:
                 reason=task.description[:80],
                 kind=BusyKind.SCHEDULED_TASK,
             )
-            self._track(bg)
+            self._track_run(bg)
 
     def _track(self, task: asyncio.Future[Any]) -> None:
         self._active_tasks.add(task)  # type: ignore[arg-type]
         task.add_done_callback(self._active_tasks.discard)  # type: ignore[arg-type]
+
+    def _track_run(self, task: asyncio.Future[Any]) -> None:
+        """Track the task a run works in: it is active, and it has to end."""
+        self._track(task)
+        self._run_tasks.add(task)  # type: ignore[arg-type]
+        task.add_done_callback(self._run_tasks.discard)  # type: ignore[arg-type]
 
     async def _publish_wake(self, *, held: bool = False) -> bool:
         """Tell the activity registry when the next task is due; answer whether one is pending.
@@ -273,23 +360,27 @@ class SchedulerRunner:
             task.id,
         )
 
+        self._active_handles.add(handle)
         try:
-            run = await asyncio.wait_for(handle.first_stop(), timeout=self._task_timeout)
-        except TimeoutError:
-            logger.error("Task %s timed out after %.0fs", task.id, self._task_timeout)
-            run = await handle.abort(f"Task timed out after {self._task_timeout:.0f}s")
-        except Exception as exc:
-            logger.error("Task %s failed: %s", task.id, exc)
-            run = await handle.abort(str(exc))
+            try:
+                run = await asyncio.wait_for(handle.first_stop(), timeout=self._task_timeout)
+            except TimeoutError:
+                logger.error("Task %s timed out after %.0fs", task.id, self._task_timeout)
+                run = await handle.abort(f"Task timed out after {self._task_timeout:.0f}s")
+            except Exception as exc:
+                logger.error("Task %s failed: %s", task.id, exc)
+                run = await handle.abort(str(exc))
 
-        if run.outcome is RunOutcome.WAITING:
-            logger.info("Task %s waits on the person in session %s", task.id, run.session_id)
-            await self._reschedule_if_recurring(task.id)
-            self._track(
-                background.daemon(self._settle_later(task, handle), name="scheduled-run-wait")
-            )
-            return
-        await self._finish(task, run, reschedule=True)
+            if run.outcome is RunOutcome.WAITING:
+                logger.info("Task %s waits on the person in session %s", task.id, run.session_id)
+                await self._reschedule_if_recurring(task.id)
+                self._track(
+                    background.daemon(self._settle_later(task, handle), name="scheduled-run-wait")
+                )
+                return
+            await self._finish(task, run, reschedule=True)
+        finally:
+            self._active_handles.discard(handle)
 
     async def _settle_later(self, task: ScheduledTask, handle: ScheduledRunHandle) -> None:
         """Wait for a paused run to be answered or to give up, then settle its task."""

@@ -84,14 +84,35 @@ def main(argv: list[str]) -> int:
         threading.Thread(target=_serve, args=(listener, path), daemon=True).start()
     if not command:
         return 2
+    child: subprocess.Popen[bytes] | None = None
+    held: list[int] = []
+
+    def forward(signum: int, _frame: object) -> None:
+        """Pass the signal on to the child, or hold it until the child is there."""
+        if child is None:
+            held.append(signum)
+            return
+        with contextlib.suppress(ProcessLookupError):
+            child.send_signal(signum)
+
+    # The handlers go on before the child is started: a signal that arrives
+    # in the moment between the spawn and the handler would be lost, and the
+    # child would never hear it.
+    previous = {
+        sig: signal.signal(sig, forward) for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+    }
     try:
         child = subprocess.Popen(command)  # noqa: S603 — the extension's own argv
     except OSError as exc:
         print(f"bridge.py: cannot run {command[0]}: {exc}", file=sys.stderr)
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
         # The shell's own statuses: 127 not found, 126 found but not runnable.
         return 127 if isinstance(exc, FileNotFoundError) else 126
-    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(sig, lambda signum, _frame: child.send_signal(signum))
+    for signum in held:
+        with contextlib.suppress(ProcessLookupError):
+            child.send_signal(signum)
+    held.clear()
     code = child.wait()
     return code if code >= 0 else 128 - code
 

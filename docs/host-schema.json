@@ -1,5 +1,5 @@
 {
-  "version": "1.13.0",
+  "version": "1.13.1",
   "permissions": [
     {
       "name": "app",
@@ -166,13 +166,13 @@
         {
           "name": "show_reasoning",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the agent's reasoning is shown.",
           "optional": false
         },
         {
           "name": "show_tool_calls",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the agent's tool calls are shown.",
           "optional": false
         }
       ]
@@ -184,7 +184,7 @@
         {
           "name": "cloud_connected",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether igni can reach igni server.",
           "optional": false
         },
         {
@@ -202,19 +202,19 @@
         {
           "name": "current_version",
           "type": "str",
-          "doc": "",
+          "doc": "The version running now.",
           "optional": false
         },
         {
           "name": "latest_version",
           "type": "str",
-          "doc": "",
+          "doc": "The version on offer.",
           "optional": false
         },
         {
           "name": "download_url",
           "type": "str",
-          "doc": "",
+          "doc": "Where to get it.",
           "optional": false
         }
       ]
@@ -226,7 +226,7 @@
         {
           "name": "key",
           "type": "str",
-          "doc": "",
+          "doc": "The key that changed.",
           "optional": false
         },
         {
@@ -256,7 +256,7 @@
         {
           "name": "connected",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the window is connected now.",
           "optional": false
         },
         {
@@ -274,7 +274,7 @@
         {
           "name": "project_dir",
           "type": "str | None",
-          "doc": "",
+          "doc": "The folder it shows; `None` for none.",
           "optional": true
         }
       ]
@@ -292,13 +292,13 @@
         {
           "name": "label",
           "type": "str",
-          "doc": "",
+          "doc": "The name shown for this page.",
           "optional": false
         },
         {
           "name": "params",
           "type": "dict[str, str]",
-          "doc": "",
+          "doc": "The page's parameters, as text: what the page was opened with.",
           "optional": true
         }
       ]
@@ -310,13 +310,13 @@
         {
           "name": "window",
           "type": "str",
-          "doc": "",
+          "doc": "The window the route belongs to.",
           "optional": false
         },
         {
           "name": "pages",
           "type": "list[Page]",
-          "doc": "",
+          "doc": "The page stack; empty when the chat is showing.",
           "optional": false
         }
       ]
@@ -328,13 +328,13 @@
         {
           "name": "kind",
           "type": "str",
-          "doc": "",
+          "doc": "What kind of panel this is: `notifications`, `search`, `login` or `dir-picker`.",
           "optional": false
         },
         {
           "name": "params",
           "type": "dict[str, json]",
-          "doc": "",
+          "doc": "The panel's own parameters: what the panel shows, in the panel's own shape.",
           "optional": true
         }
       ]
@@ -346,13 +346,13 @@
         {
           "name": "window",
           "type": "str",
-          "doc": "",
+          "doc": "The window whose panel changed.",
           "optional": false
         },
         {
           "name": "panel",
           "type": "Panel | None",
-          "doc": "",
+          "doc": "The panel now open; `None` when it closed.",
           "optional": true
         }
       ]
@@ -364,7 +364,7 @@
         {
           "name": "open",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the sidebar is open.",
           "optional": false
         },
         {
@@ -388,13 +388,13 @@
         {
           "name": "window",
           "type": "str",
-          "doc": "",
+          "doc": "The window whose sidebar changed.",
           "optional": false
         },
         {
           "name": "sidebar",
           "type": "Sidebar",
-          "doc": "",
+          "doc": "The sidebar as it now is.",
           "optional": false
         }
       ]
@@ -406,7 +406,7 @@
         {
           "name": "path",
           "type": "str",
-          "doc": "",
+          "doc": "The path of the file being previewed.",
           "optional": false
         }
       ]
@@ -418,13 +418,13 @@
         {
           "name": "window",
           "type": "str",
-          "doc": "",
+          "doc": "The window whose preview changed.",
           "optional": false
         },
         {
           "name": "preview",
           "type": "Preview | None",
-          "doc": "",
+          "doc": "The file previewed; `None` when the preview closed.",
           "optional": true
         }
       ]
@@ -460,13 +460,13 @@
         {
           "name": "window",
           "type": "str",
-          "doc": "",
+          "doc": "The window whose selection changed.",
           "optional": false
         },
         {
           "name": "selection",
           "type": "SelectionState",
-          "doc": "",
+          "doc": "What is selected now.",
           "optional": false
         }
       ]
@@ -502,13 +502,13 @@
         {
           "name": "window",
           "type": "str",
-          "doc": "",
+          "doc": "The window whose draft changed.",
           "optional": false
         },
         {
           "name": "composer",
           "type": "Composer",
-          "doc": "",
+          "doc": "The composer as it now is.",
           "optional": false
         }
       ]
@@ -526,7 +526,7 @@
         {
           "name": "id",
           "type": "str",
-          "doc": "",
+          "doc": "The toast's own id: two writers cannot collide.",
           "optional": false
         },
         {
@@ -568,13 +568,13 @@
         {
           "name": "window",
           "type": "str",
-          "doc": "",
+          "doc": "The window the toast is on.",
           "optional": false
         },
         {
           "name": "toast",
           "type": "Toast",
-          "doc": "",
+          "doc": "The toast itself.",
           "optional": false
         }
       ]
@@ -592,13 +592,13 @@
         {
           "name": "id",
           "type": "str",
-          "doc": "",
+          "doc": "The dialog's own id: two writers cannot collide.",
           "optional": false
         },
         {
           "name": "spec",
           "type": "json",
-          "doc": "",
+          "doc": "What the dialog shows: igni's own spec, or an extension's.",
           "optional": false
         },
         {
@@ -616,13 +616,13 @@
         {
           "name": "window",
           "type": "str",
-          "doc": "",
+          "doc": "The window the dialog is on.",
           "optional": false
         },
         {
           "name": "dialog",
           "type": "Dialog",
-          "doc": "",
+          "doc": "The dialog itself.",
           "optional": false
         },
         {
@@ -664,43 +664,43 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session's id.",
           "optional": false
         },
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "Its name; empty while it has none.",
           "optional": false
         },
         {
           "name": "created_at",
           "type": "int",
-          "doc": "",
+          "doc": "When it was created, in Unix seconds.",
           "optional": false
         },
         {
           "name": "updated_at",
           "type": "int",
-          "doc": "",
+          "doc": "When it last changed, in Unix seconds.",
           "optional": false
         },
         {
           "name": "run_count",
           "type": "int",
-          "doc": "",
+          "doc": "How many runs it has had.",
           "optional": false
         },
         {
           "name": "summary",
           "type": "str",
-          "doc": "",
+          "doc": "The summary that stands in for the conversation so far.",
           "optional": false
         },
         {
           "name": "agent_name",
           "type": "str",
-          "doc": "",
+          "doc": "The agent it belongs to; most sessions are the main agent's.",
           "optional": false
         }
       ]
@@ -712,13 +712,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the window moved to.",
           "optional": false
         },
         {
           "name": "window",
           "type": "str | None",
-          "doc": "",
+          "doc": "The window that moved; `None` when none did.",
           "optional": true
         }
       ]
@@ -730,7 +730,7 @@
         {
           "name": "sessions",
           "type": "list[SessionInfo]",
-          "doc": "",
+          "doc": "The sessions, as they were just read.",
           "optional": false
         }
       ]
@@ -742,19 +742,19 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session that was cleared.",
           "optional": false
         },
         {
           "name": "new_session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session's id from now on; it may be the same as before.",
           "optional": false
         },
         {
           "name": "summary",
           "type": "str",
-          "doc": "",
+          "doc": "The summary that now stands in for the earlier conversation; empty when there is none.",
           "optional": false
         }
       ]
@@ -766,13 +766,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session that was named.",
           "optional": false
         },
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The name it was given.",
           "optional": false
         }
       ]
@@ -784,7 +784,7 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The chat's session id.",
           "optional": false
         },
         {
@@ -796,7 +796,7 @@
         {
           "name": "waiting_approvals",
           "type": "int",
-          "doc": "",
+          "doc": "How many approvals in the chat wait on the person.",
           "optional": false
         },
         {
@@ -820,7 +820,7 @@
         {
           "name": "sessions",
           "type": "list[SessionState]",
-          "doc": "",
+          "doc": "The chats that are running, waiting or unread, each once.",
           "optional": false
         },
         {
@@ -838,13 +838,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session that was made live.",
           "optional": false
         },
         {
           "name": "project_dir",
           "type": "str",
-          "doc": "",
+          "doc": "The folder it works in.",
           "optional": false
         }
       ]
@@ -856,13 +856,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the message was posted in.",
           "optional": false
         },
         {
           "name": "text",
           "type": "str",
-          "doc": "",
+          "doc": "The message's text.",
           "optional": false
         },
         {
@@ -892,7 +892,7 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the turns were removed from.",
           "optional": false
         },
         {
@@ -916,19 +916,19 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the answer is streaming in.",
           "optional": false
         },
         {
           "name": "text",
           "type": "str",
-          "doc": "",
+          "doc": "The next piece of text, to append to the earlier ones.",
           "optional": false
         },
         {
           "name": "thinking",
           "type": "bool",
-          "doc": "",
+          "doc": "True when the text is the model's reasoning rather than its visible reply.",
           "optional": false
         }
       ]
@@ -940,13 +940,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the run is in.",
           "optional": false
         },
         {
           "name": "run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run's id.",
           "optional": false
         },
         {
@@ -964,31 +964,31 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the run is in.",
           "optional": false
         },
         {
           "name": "run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run's id.",
           "optional": false
         },
         {
           "name": "parent_run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that delegated this one; empty for the main agent's own runs.",
           "optional": false
         },
         {
           "name": "agent_name",
           "type": "str",
-          "doc": "",
+          "doc": "The agent the run is.",
           "optional": false
         },
         {
           "name": "model",
           "type": "str",
-          "doc": "",
+          "doc": "The model the run uses.",
           "optional": false
         }
       ]
@@ -1000,37 +1000,37 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the run was in.",
           "optional": false
         },
         {
           "name": "run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run's id.",
           "optional": false
         },
         {
           "name": "parent_run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that delegated this one; empty for the main agent's own runs.",
           "optional": false
         },
         {
           "name": "input_tokens",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens the model read.",
           "optional": false
         },
         {
           "name": "output_tokens",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens the model wrote.",
           "optional": false
         },
         {
           "name": "reasoning_tokens",
           "type": "int",
-          "doc": "",
+          "doc": "Of those, the tokens the model spent on reasoning.",
           "optional": false
         },
         {
@@ -1054,13 +1054,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the run was in.",
           "optional": false
         },
         {
           "name": "error",
           "type": "str",
-          "doc": "",
+          "doc": "Why it stopped.",
           "optional": false
         }
       ]
@@ -1072,37 +1072,37 @@
         {
           "name": "requirement_id",
           "type": "str",
-          "doc": "",
+          "doc": "The request's id: the answer names it.",
           "optional": false
         },
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the request was made in.",
           "optional": false
         },
         {
           "name": "tool_name",
           "type": "str",
-          "doc": "",
+          "doc": "The tool asked about.",
           "optional": false
         },
         {
           "name": "friendly_name",
           "type": "str",
-          "doc": "",
+          "doc": "The tool's name as the person sees it.",
           "optional": false
         },
         {
           "name": "tool_args",
           "type": "json",
-          "doc": "",
+          "doc": "The arguments the tool was about to be called with.",
           "optional": false
         },
         {
           "name": "details",
           "type": "str",
-          "doc": "",
+          "doc": "Why the agent is asking, in a sentence.",
           "optional": false
         },
         {
@@ -1120,19 +1120,19 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the run is in.",
           "optional": false
         },
         {
           "name": "run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that is waiting.",
           "optional": false
         },
         {
           "name": "requirements",
           "type": "list[Approval]",
-          "doc": "",
+          "doc": "The requests it waits on.",
           "optional": false
         }
       ]
@@ -1144,13 +1144,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the request was made in.",
           "optional": false
         },
         {
           "name": "requirement_id",
           "type": "str",
-          "doc": "",
+          "doc": "The request that was answered.",
           "optional": false
         }
       ]
@@ -1162,19 +1162,19 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the request was made in.",
           "optional": false
         },
         {
           "name": "requirement_id",
           "type": "str",
-          "doc": "",
+          "doc": "The request that appeared or went away.",
           "optional": false
         },
         {
           "name": "run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run it belongs to.",
           "optional": false
         },
         {
@@ -1204,7 +1204,7 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session's id.",
           "optional": false
         },
         {
@@ -1216,7 +1216,7 @@
         {
           "name": "waiting_approvals",
           "type": "int",
-          "doc": "",
+          "doc": "How many approvals in the chat wait on the person.",
           "optional": false
         }
       ]
@@ -1240,13 +1240,13 @@
         {
           "name": "waiting_approvals",
           "type": "int",
-          "doc": "",
+          "doc": "How many approvals wait on the person, in all.",
           "optional": false
         },
         {
           "name": "sessions",
           "type": "list[SessionActivity]",
-          "doc": "",
+          "doc": "Each session's share of the activity.",
           "optional": false
         },
         {
@@ -1270,7 +1270,7 @@
         {
           "name": "id",
           "type": "str",
-          "doc": "",
+          "doc": "The lease's id: one extension's `reason` holds one lease.",
           "optional": false
         },
         {
@@ -1288,7 +1288,7 @@
         {
           "name": "reason",
           "type": "str",
-          "doc": "",
+          "doc": "What the extension is busy with, in its own words.",
           "optional": false
         },
         {
@@ -1312,19 +1312,19 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the request was made in.",
           "optional": false
         },
         {
           "name": "requirement_id",
           "type": "str",
-          "doc": "",
+          "doc": "The request the reason belongs to.",
           "optional": false
         },
         {
           "name": "details",
           "type": "str",
-          "doc": "",
+          "doc": "Why the agent is asking, in a sentence.",
           "optional": false
         }
       ]
@@ -1336,7 +1336,7 @@
         {
           "name": "requirement_id",
           "type": "str",
-          "doc": "",
+          "doc": "The request the answer is for.",
           "optional": false
         },
         {
@@ -1360,37 +1360,37 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the call was made in.",
           "optional": false
         },
         {
           "name": "run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that made it.",
           "optional": false
         },
         {
           "name": "parent_run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that delegated this one; empty for the main agent's own runs.",
           "optional": false
         },
         {
           "name": "tool_name",
           "type": "str",
-          "doc": "",
+          "doc": "The tool's name.",
           "optional": false
         },
         {
           "name": "friendly_name",
           "type": "str",
-          "doc": "",
+          "doc": "The tool's name as the person sees it.",
           "optional": false
         },
         {
           "name": "args_summary",
           "type": "str",
-          "doc": "",
+          "doc": "The arguments, in one line.",
           "optional": false
         }
       ]
@@ -1402,37 +1402,37 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the call was made in.",
           "optional": false
         },
         {
           "name": "run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that made it.",
           "optional": false
         },
         {
           "name": "parent_run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that delegated this one; empty for the main agent's own runs.",
           "optional": false
         },
         {
           "name": "summary",
           "type": "str",
-          "doc": "",
+          "doc": "What the call did, in one line.",
           "optional": false
         },
         {
           "name": "is_error",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the call failed.",
           "optional": false
         },
         {
           "name": "is_rejected",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the person refused it.",
           "optional": false
         }
       ]
@@ -1444,25 +1444,25 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the call was made in.",
           "optional": false
         },
         {
           "name": "run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that made it.",
           "optional": false
         },
         {
           "name": "parent_run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that delegated this one; empty for the main agent's own runs.",
           "optional": false
         },
         {
           "name": "error",
           "type": "str",
-          "doc": "",
+          "doc": "Why it failed.",
           "optional": false
         }
       ]
@@ -1474,31 +1474,31 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the model call was made in.",
           "optional": false
         },
         {
           "name": "run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run the call belongs to.",
           "optional": false
         },
         {
           "name": "parent_run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run that delegated this one; empty for the main agent's own runs.",
           "optional": false
         },
         {
           "name": "input_tokens",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens the model read.",
           "optional": false
         },
         {
           "name": "output_tokens",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens the model wrote.",
           "optional": false
         }
       ]
@@ -1510,19 +1510,19 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the draft is in.",
           "optional": false
         },
         {
           "name": "text",
           "type": "str",
-          "doc": "",
+          "doc": "The whole draft so far; empty when it was sent or cleared.",
           "optional": false
         },
         {
           "name": "window",
           "type": "str | None",
-          "doc": "",
+          "doc": "The window the draft is written in; `None` when it is not known.",
           "optional": true
         }
       ]
@@ -1534,49 +1534,49 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the status line belongs to.",
           "optional": false
         },
         {
           "name": "model",
           "type": "str",
-          "doc": "",
+          "doc": "The model in use.",
           "optional": false
         },
         {
           "name": "model_configured",
           "type": "bool",
-          "doc": "",
+          "doc": "False when runs would reach no model.",
           "optional": false
         },
         {
           "name": "permission_mode",
           "type": "str",
-          "doc": "",
+          "doc": "What the agent may do without asking.",
           "optional": false
         },
         {
           "name": "input_tokens",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens read into the session.",
           "optional": false
         },
         {
           "name": "output_tokens",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens written out of it.",
           "optional": false
         },
         {
           "name": "context_tokens",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens the context holds now.",
           "optional": false
         },
         {
           "name": "max_context",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens the context may hold.",
           "optional": false
         }
       ]
@@ -1588,13 +1588,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the line was written in.",
           "optional": false
         },
         {
           "name": "text",
           "type": "str",
-          "doc": "",
+          "doc": "The line itself.",
           "optional": false
         }
       ]
@@ -1606,19 +1606,19 @@
         {
           "name": "tokens",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens the context holds now.",
           "optional": false
         },
         {
           "name": "max",
           "type": "int",
-          "doc": "",
+          "doc": "Tokens the context may hold.",
           "optional": false
         },
         {
           "name": "breakdown",
           "type": "json",
-          "doc": "",
+          "doc": "What fills the context, as the backend counts it.",
           "optional": false
         }
       ]
@@ -1630,7 +1630,7 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the judged message is in.",
           "optional": false
         },
         {
@@ -1690,7 +1690,7 @@
         {
           "name": "answer",
           "type": "str",
-          "doc": "",
+          "doc": "The label Laya chose.",
           "optional": false
         },
         {
@@ -1762,7 +1762,7 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the file was written in.",
           "optional": false
         },
         {
@@ -1780,19 +1780,19 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the event is in.",
           "optional": false
         },
         {
           "name": "kind",
           "type": "str",
-          "doc": "",
+          "doc": "What happened, in the host's word for it.",
           "optional": false
         },
         {
           "name": "payload",
           "type": "json",
-          "doc": "",
+          "doc": "What it carried.",
           "optional": false
         }
       ]
@@ -1804,7 +1804,7 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the call was made in.",
           "optional": false
         },
         {
@@ -1816,7 +1816,7 @@
         {
           "name": "payload",
           "type": "json",
-          "doc": "",
+          "doc": "What the call was, and how it went.",
           "optional": false
         }
       ]
@@ -1828,19 +1828,19 @@
         {
           "name": "view_id",
           "type": "str",
-          "doc": "",
+          "doc": "The view's id: what `replace` names.",
           "optional": false
         },
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the view is in.",
           "optional": false
         },
         {
           "name": "title",
           "type": "str",
-          "doc": "",
+          "doc": "The title above it.",
           "optional": false
         },
         {
@@ -1864,19 +1864,19 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the view is in.",
           "optional": false
         },
         {
           "name": "action",
           "type": "str",
-          "doc": "",
+          "doc": "The control's name.",
           "optional": false
         },
         {
           "name": "params",
           "type": "json",
-          "doc": "",
+          "doc": "What the control carried.",
           "optional": false
         }
       ]
@@ -1888,13 +1888,13 @@
         {
           "name": "latest",
           "type": "str",
-          "doc": "",
+          "doc": "The plan as it stands now.",
           "optional": false
         },
         {
           "name": "history",
           "type": "list[str]",
-          "doc": "",
+          "doc": "The plans before it, oldest first.",
           "optional": false
         },
         {
@@ -1918,7 +1918,7 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the plan belongs to.",
           "optional": false
         },
         {
@@ -1930,7 +1930,7 @@
         {
           "name": "payload",
           "type": "json",
-          "doc": "",
+          "doc": "What the plan change carried.",
           "optional": false
         }
       ]
@@ -1942,31 +1942,31 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the task belongs to.",
           "optional": false
         },
         {
           "name": "task_id",
           "type": "str",
-          "doc": "",
+          "doc": "The task's id.",
           "optional": false
         },
         {
           "name": "title",
           "type": "str",
-          "doc": "",
+          "doc": "What the task is, in a few words.",
           "optional": false
         },
         {
           "name": "assignee",
           "type": "str",
-          "doc": "",
+          "doc": "The name of the member doing it; empty when unassigned.",
           "optional": false
         },
         {
           "name": "status",
           "type": "str",
-          "doc": "",
+          "doc": "The task's status: `pending`, `running`, `completed`, `failed` or `cancelled`. Other values may appear; treat them as unknown.",
           "optional": false
         }
       ]
@@ -1978,19 +1978,19 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the loop is in.",
           "optional": false
         },
         {
           "name": "iteration",
           "type": "int",
-          "doc": "",
+          "doc": "The number of the round now under way.",
           "optional": false
         },
         {
           "name": "max_iterations",
           "type": "int",
-          "doc": "",
+          "doc": "The most rounds the run will take.",
           "optional": false
         }
       ]
@@ -2002,13 +2002,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the tasks belong to.",
           "optional": false
         },
         {
           "name": "tasks",
           "type": "list[json]",
-          "doc": "",
+          "doc": "Every task, as the host holds it.",
           "optional": false
         }
       ]
@@ -2020,13 +2020,13 @@
         {
           "name": "session_id",
           "type": "str",
-          "doc": "",
+          "doc": "The session the list belongs to.",
           "optional": false
         },
         {
           "name": "todos",
           "type": "list[TodoItem]",
-          "doc": "",
+          "doc": "The todo list, as it stands.",
           "optional": false
         }
       ]
@@ -2038,37 +2038,37 @@
         {
           "name": "active",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the loop is running.",
           "optional": false
         },
         {
           "name": "paused",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether it waits for the person.",
           "optional": false
         },
         {
           "name": "prompt",
           "type": "str",
-          "doc": "",
+          "doc": "The prompt it repeats.",
           "optional": false
         },
         {
           "name": "iteration_index",
           "type": "int",
-          "doc": "",
+          "doc": "How many iterations it has taken.",
           "optional": false
         },
         {
           "name": "iterations_remaining",
           "type": "int",
-          "doc": "",
+          "doc": "How many it may still take.",
           "optional": false
         },
         {
           "name": "cap_explicit",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the cap was asked for.",
           "optional": false
         },
         {
@@ -2086,19 +2086,19 @@
         {
           "name": "kind",
           "type": "str",
-          "doc": "",
+          "doc": "What the command answered: `info`, `error`, or a kind of its own.",
           "optional": false
         },
         {
           "name": "content",
           "type": "str",
-          "doc": "",
+          "doc": "The answer, as text.",
           "optional": false
         },
         {
           "name": "display_content",
           "type": "str",
-          "doc": "",
+          "doc": "The answer, as it is shown.",
           "optional": false
         }
       ]
@@ -2134,13 +2134,13 @@
         {
           "name": "workflow_run_id",
           "type": "str",
-          "doc": "",
+          "doc": "The run's id.",
           "optional": false
         },
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The workflow's name.",
           "optional": false
         }
       ]
@@ -2152,25 +2152,25 @@
         {
           "name": "kind",
           "type": "str",
-          "doc": "",
+          "doc": "What happened: `started`, `completed` or `failed`.",
           "optional": false
         },
         {
           "name": "task_id",
           "type": "str",
-          "doc": "",
+          "doc": "The scheduled task's id.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What the task does, as it was scheduled.",
           "optional": false
         },
         {
           "name": "result",
           "type": "str",
-          "doc": "",
+          "doc": "The task's output when it finished, or the error when it failed; empty when it started.",
           "optional": false
         }
       ]
@@ -2188,7 +2188,7 @@
         {
           "name": "payload",
           "type": "json",
-          "doc": "",
+          "doc": "What happened, as the host reports it.",
           "optional": false
         }
       ]
@@ -2236,13 +2236,13 @@
         {
           "name": "commit_sha",
           "type": "str",
-          "doc": "",
+          "doc": "The commit HEAD points at.",
           "optional": false
         },
         {
           "name": "branch",
           "type": "str",
-          "doc": "",
+          "doc": "The branch checked out; empty when HEAD is detached.",
           "optional": false
         }
       ]
@@ -2254,7 +2254,7 @@
         {
           "name": "paths",
           "type": "list[str]",
-          "doc": "",
+          "doc": "The paths, relative to the project.",
           "optional": false
         },
         {
@@ -2272,7 +2272,7 @@
         {
           "name": "current",
           "type": "str",
-          "doc": "",
+          "doc": "The model in use now.",
           "optional": false
         }
       ]
@@ -2284,19 +2284,19 @@
         {
           "name": "id",
           "type": "str",
-          "doc": "",
+          "doc": "Its manifest id.",
           "optional": false
         },
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "Its name, as the person sees it.",
           "optional": false
         },
         {
           "name": "version",
           "type": "str",
-          "doc": "",
+          "doc": "Its version.",
           "optional": false
         },
         {
@@ -2350,7 +2350,7 @@
         {
           "name": "reason",
           "type": "str",
-          "doc": "",
+          "doc": "Why it does not get it.",
           "optional": false
         }
       ]
@@ -2362,19 +2362,19 @@
         {
           "name": "extension_id",
           "type": "str",
-          "doc": "",
+          "doc": "The extension whose health moved.",
           "optional": false
         },
         {
           "name": "state",
           "type": "str",
-          "doc": "",
+          "doc": "Its state now.",
           "optional": false
         },
         {
           "name": "reason",
           "type": "str",
-          "doc": "",
+          "doc": "Why it is not READY, and what to do.",
           "optional": false
         }
       ]
@@ -2386,7 +2386,7 @@
         {
           "name": "mode",
           "type": "str",
-          "doc": "",
+          "doc": "The mode now in force.",
           "optional": false
         },
         {
@@ -2404,25 +2404,25 @@
         {
           "name": "signed_in",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether anyone is signed in.",
           "optional": false
         },
         {
           "name": "email",
           "type": "str",
-          "doc": "",
+          "doc": "Their email address; empty when nobody is signed in.",
           "optional": false
         },
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "Their name; empty when nobody is signed in.",
           "optional": false
         },
         {
           "name": "org",
           "type": "str",
-          "doc": "",
+          "doc": "The organisation they belong to; empty when nobody is signed in.",
           "optional": false
         }
       ]
@@ -2434,13 +2434,13 @@
         {
           "name": "page",
           "type": "str",
-          "doc": "",
+          "doc": "The id of the extension's page to open.",
           "optional": false
         },
         {
           "name": "params",
           "type": "dict[str, str]",
-          "doc": "",
+          "doc": "The parameters to open the page with. Always strings: a number or a flag is given as its JSON text.",
           "optional": true
         }
       ]
@@ -2452,7 +2452,7 @@
         {
           "name": "id",
           "type": "str",
-          "doc": "",
+          "doc": "The notification's id.",
           "optional": false
         },
         {
@@ -2470,31 +2470,31 @@
         {
           "name": "kind",
           "type": "str",
-          "doc": "",
+          "doc": "The extension's word for what happened.",
           "optional": false
         },
         {
           "name": "title",
           "type": "str",
-          "doc": "",
+          "doc": "Its first line.",
           "optional": false
         },
         {
           "name": "body",
           "type": "str",
-          "doc": "",
+          "doc": "Its second line; empty when it has none.",
           "optional": false
         },
         {
           "name": "actor",
           "type": "str",
-          "doc": "",
+          "doc": "Who caused it; empty when nobody did.",
           "optional": false
         },
         {
           "name": "target",
           "type": "NotificationTarget | None",
-          "doc": "",
+          "doc": "Where opening it goes; `None` when it goes nowhere.",
           "optional": true
         },
         {
@@ -2506,7 +2506,7 @@
         {
           "name": "read",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the person has read it.",
           "optional": false
         }
       ]
@@ -2518,13 +2518,13 @@
         {
           "name": "unread",
           "type": "int",
-          "doc": "",
+          "doc": "Unread notifications in all.",
           "optional": false
         },
         {
           "name": "by_source",
           "type": "dict[str, int]",
-          "doc": "",
+          "doc": "Unread notifications per extension id; an extension with none is left out.",
           "optional": false
         }
       ]
@@ -2542,7 +2542,7 @@
         {
           "name": "title",
           "type": "str",
-          "doc": "",
+          "doc": "Its first line.",
           "optional": false
         },
         {
@@ -2572,7 +2572,7 @@
         {
           "name": "values",
           "type": "dict[str, json]",
-          "doc": "",
+          "doc": "Every setting and its value.",
           "optional": false
         }
       ]
@@ -2620,7 +2620,7 @@
         {
           "name": "kind",
           "type": "str",
-          "doc": "",
+          "doc": "The question's kind: `choice`, `score` or `noul`.",
           "optional": false
         },
         {
@@ -2698,13 +2698,13 @@
         {
           "name": "model_id",
           "type": "str",
-          "doc": "",
+          "doc": "The model's id.",
           "optional": false
         },
         {
           "name": "provider",
           "type": "str",
-          "doc": "",
+          "doc": "Who serves it.",
           "optional": false
         },
         {
@@ -2722,13 +2722,13 @@
         {
           "name": "temperature",
           "type": "float | None",
-          "doc": "",
+          "doc": "Its temperature, when the entry sets one.",
           "optional": false
         },
         {
           "name": "max_tokens",
           "type": "int | None",
-          "doc": "",
+          "doc": "The most tokens it may write, when the entry sets one.",
           "optional": false
         },
         {
@@ -2746,7 +2746,7 @@
         {
           "name": "context_window",
           "type": "int | None",
-          "doc": "",
+          "doc": "The tokens of context it holds, when the entry sets one.",
           "optional": false
         },
         {
@@ -2758,13 +2758,13 @@
         {
           "name": "effort",
           "type": "str | None",
-          "doc": "",
+          "doc": "How hard it is asked to think, when the entry sets one.",
           "optional": false
         },
         {
           "name": "prompt_caching",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether it caches its prompt.",
           "optional": false
         },
         {
@@ -2782,13 +2782,13 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The server's name.",
           "optional": false
         },
         {
           "name": "connected",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether it is connected now.",
           "optional": false
         }
       ]
@@ -2800,19 +2800,19 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The server's name, as configured.",
           "optional": false
         },
         {
           "name": "connected",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether igni is connected to it now.",
           "optional": false
         },
         {
           "name": "transport",
           "type": "str",
-          "doc": "",
+          "doc": "How igni talks to it, e.g. `stdio` or `sse`; `unknown` if it has no config.",
           "optional": false
         },
         {
@@ -2866,25 +2866,25 @@
         {
           "name": "uri",
           "type": "str",
-          "doc": "",
+          "doc": "The resource's URI.",
           "optional": false
         },
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "Its name.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What it is.",
           "optional": false
         },
         {
           "name": "mime_type",
           "type": "str",
-          "doc": "",
+          "doc": "Its media type.",
           "optional": false
         }
       ]
@@ -2896,13 +2896,13 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The prompt's name.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What it does.",
           "optional": false
         },
         {
@@ -2950,19 +2950,19 @@
         {
           "name": "server",
           "type": "str",
-          "doc": "",
+          "doc": "The server the tool belongs to.",
           "optional": false
         },
         {
           "name": "tool",
           "type": "str",
-          "doc": "",
+          "doc": "The tool's name.",
           "optional": false
         },
         {
           "name": "enabled",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether it is offered to the agent.",
           "optional": false
         }
       ]
@@ -2974,19 +2974,19 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "Plugin name from its manifest.",
           "optional": false
         },
         {
           "name": "version",
           "type": "str",
-          "doc": "",
+          "doc": "Version from the plugin's manifest. Empty when not given.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What the plugin does. Empty when not given.",
           "optional": false
         },
         {
@@ -3004,49 +3004,49 @@
         {
           "name": "enabled",
           "type": "bool",
-          "doc": "",
+          "doc": "True when the plugin is active in this session.",
           "optional": false
         },
         {
           "name": "has_skills",
           "type": "bool",
-          "doc": "",
+          "doc": "True when the plugin bundles skills.",
           "optional": false
         },
         {
           "name": "has_agents",
           "type": "bool",
-          "doc": "",
+          "doc": "True when the plugin bundles agents.",
           "optional": false
         },
         {
           "name": "has_hooks",
           "type": "bool",
-          "doc": "",
+          "doc": "True when the plugin bundles hooks.",
           "optional": false
         },
         {
           "name": "has_mcp",
           "type": "bool",
-          "doc": "",
+          "doc": "True when the plugin bundles MCP server configurations.",
           "optional": false
         },
         {
           "name": "has_tools",
           "type": "bool",
-          "doc": "",
+          "doc": "True when the plugin bundles tools.",
           "optional": false
         },
         {
           "name": "has_lsp",
           "type": "bool",
-          "doc": "",
+          "doc": "True when the plugin bundles language-server configurations.",
           "optional": false
         },
         {
           "name": "has_monitors",
           "type": "bool",
-          "doc": "",
+          "doc": "True when the plugin bundles monitors.",
           "optional": false
         },
         {
@@ -3070,13 +3070,13 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The marketplace's name.",
           "optional": false
         },
         {
           "name": "url",
           "type": "str",
-          "doc": "",
+          "doc": "Where it is fetched from.",
           "optional": false
         },
         {
@@ -3100,31 +3100,31 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "Plugin name; install it as `@<marketplace>/<name>`.",
           "optional": false
         },
         {
           "name": "source",
           "type": "str",
-          "doc": "",
+          "doc": "Where the plugin is fetched from: a git URL, followed by `[<subdirectory>]` when the plugin lives in a subdirectory of that repository.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What the plugin does. Empty when not given.",
           "optional": false
         },
         {
           "name": "version",
           "type": "str",
-          "doc": "",
+          "doc": "Version listed in the catalog. Empty when not given.",
           "optional": false
         },
         {
           "name": "branch",
           "type": "str",
-          "doc": "",
+          "doc": "Git branch to install from. Empty for the repository's default branch.",
           "optional": false
         }
       ]
@@ -3136,7 +3136,7 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The plugin's name.",
           "optional": false
         },
         {
@@ -3148,37 +3148,37 @@
         {
           "name": "skills",
           "type": "list[PluginSkill]",
-          "doc": "",
+          "doc": "Skills the plugin provides.",
           "optional": false
         },
         {
           "name": "agents",
           "type": "list[PluginAgent]",
-          "doc": "",
+          "doc": "Agents the plugin provides.",
           "optional": false
         },
         {
           "name": "hooks",
           "type": "list[PluginHook]",
-          "doc": "",
+          "doc": "Hooks the plugin registers, per event.",
           "optional": false
         },
         {
           "name": "mcp_servers",
           "type": "list[PluginMcpServer]",
-          "doc": "",
+          "doc": "MCP servers the plugin provides.",
           "optional": false
         },
         {
           "name": "tools",
           "type": "list[PluginTool]",
-          "doc": "",
+          "doc": "Custom tools the plugin provides.",
           "optional": false
         },
         {
           "name": "readme",
           "type": "str",
-          "doc": "",
+          "doc": "The plugin's README (Markdown); empty if it has none.",
           "optional": false
         },
         {
@@ -3202,13 +3202,13 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The skill's name.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What the skill does; may be empty.",
           "optional": false
         }
       ]
@@ -3220,13 +3220,13 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The agent's name.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What the agent does; may be empty.",
           "optional": false
         }
       ]
@@ -3238,13 +3238,13 @@
         {
           "name": "event",
           "type": "str",
-          "doc": "",
+          "doc": "The hook event, e.g. `PreToolUse` or `Stop`.",
           "optional": false
         },
         {
           "name": "count",
           "type": "int",
-          "doc": "",
+          "doc": "Number of hook handlers the plugin registers for the event.",
           "optional": false
         }
       ]
@@ -3256,19 +3256,19 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The server's name.",
           "optional": false
         },
         {
           "name": "transport",
           "type": "str",
-          "doc": "",
+          "doc": "How igni talks to the server, e.g. `stdio` or `sse`.",
           "optional": false
         },
         {
           "name": "command",
           "type": "str",
-          "doc": "",
+          "doc": "The command that starts it, for a `stdio` server.",
           "optional": false
         }
       ]
@@ -3280,7 +3280,7 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The tool's name.",
           "optional": false
         }
       ]
@@ -3292,13 +3292,13 @@
         {
           "name": "url",
           "type": "str",
-          "doc": "",
+          "doc": "The plugin's git repository URL.",
           "optional": false
         },
         {
           "name": "subdir",
           "type": "str",
-          "doc": "",
+          "doc": "Folder inside the repository that holds the plugin; empty for the root.",
           "optional": false
         }
       ]
@@ -3310,7 +3310,7 @@
         {
           "name": "event",
           "type": "str",
-          "doc": "",
+          "doc": "The event the hook runs on.",
           "optional": false
         },
         {
@@ -3322,13 +3322,13 @@
         {
           "name": "command",
           "type": "str",
-          "doc": "",
+          "doc": "The command it runs; empty for a hook that runs none.",
           "optional": false
         },
         {
           "name": "url",
           "type": "str",
-          "doc": "",
+          "doc": "The URL it calls; empty for a hook that calls none.",
           "optional": false
         },
         {
@@ -3340,13 +3340,13 @@
         {
           "name": "timeout_ms",
           "type": "int",
-          "doc": "",
+          "doc": "How long it may take, in milliseconds.",
           "optional": false
         },
         {
           "name": "background",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether it runs without holding the turn up.",
           "optional": false
         },
         {
@@ -3364,19 +3364,19 @@
         {
           "name": "group_id",
           "type": "str | None",
-          "doc": "",
+          "doc": "The group's id; `None` when no group is signed in.",
           "optional": false
         },
         {
           "name": "group_name",
           "type": "str | None",
-          "doc": "",
+          "doc": "The group's name; `None` when no group is signed in.",
           "optional": false
         },
         {
           "name": "fetched_at",
           "type": "str | None",
-          "doc": "",
+          "doc": "When the pack was last read; `None` when it never was.",
           "optional": false
         },
         {
@@ -3418,7 +3418,7 @@
         {
           "name": "ok",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the decision went through.",
           "optional": false
         },
         {
@@ -3466,43 +3466,43 @@
         {
           "name": "completed",
           "type": "bool",
-          "doc": "",
+          "doc": "True when `kind` is `completed`.",
           "optional": false
         },
         {
           "name": "total_iterations",
           "type": "int",
-          "doc": "",
+          "doc": "Number of iterations the loop ran. Set only when `kind` is `completed`.",
           "optional": false
         },
         {
           "name": "safety_cap_paused",
           "type": "bool",
-          "doc": "",
+          "doc": "True when `kind` is `safety_paused`.",
           "optional": false
         },
         {
           "name": "prompt",
           "type": "str",
-          "doc": "",
+          "doc": "Full text sent to the agent for this iteration, including igni's loop instructions. Set only when `kind` is `step`.",
           "optional": false
         },
         {
           "name": "display_prompt",
           "type": "str",
-          "doc": "",
+          "doc": "The user's own prompt text, for showing in the chat. Set only when `kind` is `step`.",
           "optional": false
         },
         {
           "name": "iteration",
           "type": "int",
-          "doc": "",
+          "doc": "1-based number of the iteration about to run (`step`), or the number reached when the loop paused (`safety_paused`).",
           "optional": false
         },
         {
           "name": "remaining",
           "type": "int",
-          "doc": "",
+          "doc": "Iterations left after this one. Set only when `kind` is `step`.",
           "optional": false
         },
         {
@@ -3538,7 +3538,7 @@
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What it does, in one line.",
           "optional": false
         },
         {
@@ -3562,13 +3562,13 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The skill's name, as typed after `/`.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What the skill does, in one line.",
           "optional": false
         },
         {
@@ -3586,43 +3586,43 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The skill's name, as typed after `/`.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What the skill does, in one line.",
           "optional": false
         },
         {
           "name": "version",
           "type": "str",
-          "doc": "",
+          "doc": "Its version; empty when it has none.",
           "optional": false
         },
         {
           "name": "category",
           "type": "str",
-          "doc": "",
+          "doc": "The group it is listed under.",
           "optional": false
         },
         {
           "name": "argument_hint",
           "type": "str",
-          "doc": "",
+          "doc": "What it takes, as a hint.",
           "optional": false
         },
         {
           "name": "context",
           "type": "str",
-          "doc": "",
+          "doc": "When the agent should reach for it.",
           "optional": false
         },
         {
           "name": "agent",
           "type": "str",
-          "doc": "",
+          "doc": "The agent it belongs to, when it has one.",
           "optional": false
         },
         {
@@ -3634,7 +3634,7 @@
         {
           "name": "body",
           "type": "str",
-          "doc": "",
+          "doc": "Its body: what the agent is told to do.",
           "optional": false
         },
         {
@@ -3652,13 +3652,13 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "Agent name; plugin agents are prefixed with the plugin name (`plugin:agent`).",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What the agent is for. Empty when not given.",
           "optional": false
         },
         {
@@ -3670,13 +3670,13 @@
         {
           "name": "model",
           "type": "str",
-          "doc": "",
+          "doc": "Model the agent runs on. Empty to use the session's default model.",
           "optional": false
         },
         {
           "name": "color",
           "type": "str",
-          "doc": "",
+          "doc": "Display color declared for the agent. Empty when none.",
           "optional": false
         },
         {
@@ -3694,13 +3694,13 @@
         {
           "name": "tags",
           "type": "list[str]",
-          "doc": "",
+          "doc": "Free-form tags declared for the agent.",
           "optional": false
         },
         {
           "name": "system_prompt",
           "type": "str",
-          "doc": "",
+          "doc": "The agent's system prompt (the body of its definition file).",
           "optional": false
         },
         {
@@ -3730,13 +3730,13 @@
         {
           "name": "ok",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the agent was kept.",
           "optional": false
         },
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The agent's name.",
           "optional": false
         },
         {
@@ -3760,13 +3760,13 @@
         {
           "name": "ok",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the agent was dropped.",
           "optional": false
         },
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The agent's name.",
           "optional": false
         },
         {
@@ -3784,13 +3784,13 @@
         {
           "name": "name",
           "type": "str",
-          "doc": "",
+          "doc": "The workflow's name.",
           "optional": false
         },
         {
           "name": "description",
           "type": "str",
-          "doc": "",
+          "doc": "What it does.",
           "optional": false
         },
         {
@@ -3820,13 +3820,13 @@
         {
           "name": "title",
           "type": "str",
-          "doc": "",
+          "doc": "Short name of the phase.",
           "optional": false
         },
         {
           "name": "detail",
           "type": "str",
-          "doc": "",
+          "doc": "Longer explanation of what the phase does; may be empty.",
           "optional": false
         }
       ]
@@ -3838,7 +3838,7 @@
         {
           "name": "id",
           "type": "str",
-          "doc": "",
+          "doc": "Short identifier of the task (8 hex characters).",
           "optional": false
         },
         {
@@ -3916,25 +3916,25 @@
         {
           "name": "pid",
           "type": "int",
-          "doc": "",
+          "doc": "Operating-system process id.",
           "optional": false
         },
         {
           "name": "cmd",
           "type": "str",
-          "doc": "",
+          "doc": "The command line that started the process.",
           "optional": false
         },
         {
           "name": "elapsed_seconds",
           "type": "float",
-          "doc": "",
+          "doc": "How long the process has run (or ran), in seconds.",
           "optional": false
         },
         {
           "name": "is_running",
           "type": "bool",
-          "doc": "",
+          "doc": "True while the process is still running.",
           "optional": false
         },
         {
@@ -3952,19 +3952,19 @@
         {
           "name": "pid",
           "type": "int",
-          "doc": "",
+          "doc": "The process's id.",
           "optional": false
         },
         {
           "name": "output",
           "type": "str",
-          "doc": "",
+          "doc": "Its last lines.",
           "optional": false
         },
         {
           "name": "is_running",
           "type": "bool",
-          "doc": "",
+          "doc": "True while the process is still running.",
           "optional": false
         },
         {
@@ -3982,19 +3982,19 @@
         {
           "name": "pid",
           "type": "int",
-          "doc": "",
+          "doc": "The process's id.",
           "optional": false
         },
         {
           "name": "killed",
           "type": "bool",
-          "doc": "",
+          "doc": "Whether the process was killed.",
           "optional": false
         },
         {
           "name": "message",
           "type": "str",
-          "doc": "",
+          "doc": "What stopping it did.",
           "optional": false
         }
       ]
@@ -4006,13 +4006,13 @@
         {
           "name": "output",
           "type": "str",
-          "doc": "",
+          "doc": "What the command printed.",
           "optional": false
         },
         {
           "name": "exit_code",
           "type": "int",
-          "doc": "",
+          "doc": "How it ended.",
           "optional": false
         },
         {
@@ -4062,7 +4062,7 @@
             {
               "name": "questions",
               "type": "list[DecisionQuestion]",
-              "doc": "",
+              "doc": "The questions to answer: 1–16 `DecisionQuestion`s.",
               "optional": false
             }
           ],
@@ -4079,13 +4079,13 @@
             {
               "name": "contexts",
               "type": "list[dict[str, str]]",
-              "doc": "",
+              "doc": "The contexts to answer in: at most 16, each a set of named text fields.",
               "optional": false
             },
             {
               "name": "questions",
               "type": "list[DecisionQuestion]",
-              "doc": "",
+              "doc": "The questions to answer about every context: 1–16 `DecisionQuestion`s.",
               "optional": false
             }
           ],
@@ -4214,7 +4214,7 @@
             {
               "name": "on",
               "type": "bool",
-              "doc": "",
+              "doc": "True to show routing detail, false to hide it.",
               "optional": false
             }
           ],
@@ -4231,7 +4231,7 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The style's name, as `app.display.output_styles` lists them.",
               "optional": false
             }
           ],
@@ -4310,7 +4310,7 @@
             {
               "name": "key",
               "type": "str",
-              "doc": "",
+              "doc": "The key to read.",
               "optional": false
             }
           ],
@@ -4327,13 +4327,13 @@
             {
               "name": "key",
               "type": "str",
-              "doc": "",
+              "doc": "The key to store under.",
               "optional": false
             },
             {
               "name": "value",
               "type": "str",
-              "doc": "",
+              "doc": "The value to store.",
               "optional": false
             }
           ],
@@ -4350,7 +4350,7 @@
             {
               "name": "key",
               "type": "str",
-              "doc": "",
+              "doc": "The key to remove.",
               "optional": false
             }
           ],
@@ -4704,7 +4704,7 @@
             {
               "name": "params",
               "type": "dict[str, json]",
-              "doc": "",
+              "doc": "The panel's own parameters: what it shows, in the panel's own shape.",
               "optional": true
             }
           ],
@@ -4731,7 +4731,7 @@
             {
               "name": "open",
               "type": "bool",
-              "doc": "",
+              "doc": "True to open the sidebar, false to close it.",
               "optional": false
             },
             {
@@ -4760,7 +4760,7 @@
             {
               "name": "path",
               "type": "str",
-              "doc": "",
+              "doc": "The file to preview, relative to the project.",
               "optional": false
             }
           ],
@@ -4787,7 +4787,7 @@
             {
               "name": "selection",
               "type": "SelectionState",
-              "doc": "",
+              "doc": "What to select: a message, a piece of text or a file.",
               "optional": false
             }
           ],
@@ -4804,7 +4804,7 @@
             {
               "name": "text",
               "type": "str",
-              "doc": "",
+              "doc": "The whole draft to write.",
               "optional": false
             },
             {
@@ -4833,7 +4833,7 @@
             {
               "name": "text",
               "type": "str",
-              "doc": "",
+              "doc": "The toast's first line.",
               "optional": false
             },
             {
@@ -4868,7 +4868,7 @@
             {
               "name": "toast_id",
               "type": "str",
-              "doc": "",
+              "doc": "The toast to take away, by its id.",
               "optional": false
             }
           ],
@@ -4885,7 +4885,7 @@
             {
               "name": "spec",
               "type": "json",
-              "doc": "",
+              "doc": "What the dialog shows: `{title, body, buttons: [{id, label, primary}], input: {label, placeholder, value}}`.",
               "optional": false
             }
           ],
@@ -4902,7 +4902,7 @@
             {
               "name": "message_id",
               "type": "str",
-              "doc": "",
+              "doc": "The message to scroll to, by its run; `bottom` for the newest.",
               "optional": false
             }
           ],
@@ -5018,7 +5018,7 @@
             {
               "name": "session_id",
               "type": "str",
-              "doc": "",
+              "doc": "The session to show.",
               "optional": false
             }
           ],
@@ -5035,7 +5035,7 @@
             {
               "name": "project_dir",
               "type": "str",
-              "doc": "",
+              "doc": "The folder it works in; empty for this project.",
               "optional": true
             },
             {
@@ -5064,13 +5064,13 @@
             {
               "name": "session_id",
               "type": "str",
-              "doc": "",
+              "doc": "The session to make live.",
               "optional": false
             },
             {
               "name": "project_dir",
               "type": "str",
-              "doc": "",
+              "doc": "The folder it works in; empty for this project.",
               "optional": true
             }
           ],
@@ -5087,7 +5087,7 @@
             {
               "name": "session_id",
               "type": "str",
-              "doc": "",
+              "doc": "The session to mark seen.",
               "optional": false
             }
           ],
@@ -5417,7 +5417,7 @@
             {
               "name": "text",
               "type": "str",
-              "doc": "",
+              "doc": "The message to post.",
               "optional": false
             },
             {
@@ -5440,7 +5440,7 @@
             {
               "name": "text",
               "type": "str",
-              "doc": "",
+              "doc": "The message to post on the next turn.",
               "optional": false
             }
           ],
@@ -5463,7 +5463,7 @@
             {
               "name": "title",
               "type": "str",
-              "doc": "",
+              "doc": "The title above the block.",
               "optional": true
             }
           ],
@@ -5480,19 +5480,19 @@
             {
               "name": "view_id",
               "type": "str",
-              "doc": "",
+              "doc": "The block to replace, by the id `append` returned.",
               "optional": false
             },
             {
               "name": "view",
               "type": "json",
-              "doc": "",
+              "doc": "The json-render spec to show instead: `{root, elements}`.",
               "optional": false
             },
             {
               "name": "title",
               "type": "str",
-              "doc": "",
+              "doc": "The title above the block.",
               "optional": true
             }
           ],
@@ -5509,7 +5509,7 @@
             {
               "name": "query",
               "type": "str",
-              "doc": "",
+              "doc": "The text to look for.",
               "optional": false
             },
             {
@@ -5532,7 +5532,7 @@
             {
               "name": "query",
               "type": "str",
-              "doc": "",
+              "doc": "The text to look for.",
               "optional": false
             },
             {
@@ -5565,7 +5565,7 @@
             {
               "name": "run_id",
               "type": "str",
-              "doc": "",
+              "doc": "The sub-agent's run to stop.",
               "optional": false
             }
           ],
@@ -5582,7 +5582,7 @@
             {
               "name": "run_id",
               "type": "str",
-              "doc": "",
+              "doc": "The run to remove, with everything after it.",
               "optional": false
             }
           ],
@@ -5609,13 +5609,13 @@
             {
               "name": "user_msg",
               "type": "str",
-              "doc": "",
+              "doc": "What the person said.",
               "optional": false
             },
             {
               "name": "assistant_msg",
               "type": "str",
-              "doc": "",
+              "doc": "What the agent answered.",
               "optional": false
             }
           ],
@@ -5632,7 +5632,7 @@
             {
               "name": "message_id",
               "type": "str",
-              "doc": "",
+              "doc": "The interrupted run's message.",
               "optional": false
             }
           ],
@@ -5649,7 +5649,7 @@
             {
               "name": "message_id",
               "type": "str",
-              "doc": "",
+              "doc": "The message whose run never finished.",
               "optional": false
             }
           ],
@@ -5666,13 +5666,13 @@
             {
               "name": "filename",
               "type": "str",
-              "doc": "",
+              "doc": "The name to file the attachment under.",
               "optional": false
             },
             {
               "name": "content_base64",
               "type": "str",
-              "doc": "",
+              "doc": "The file's bytes, base64-encoded.",
               "optional": false
             }
           ],
@@ -5753,7 +5753,7 @@
             {
               "name": "requirement_id",
               "type": "str",
-              "doc": "",
+              "doc": "The request to answer.",
               "optional": false
             },
             {
@@ -5782,7 +5782,7 @@
             {
               "name": "answers",
               "type": "list[ApprovalAnswer]",
-              "doc": "",
+              "doc": "The answers, one per request, each naming its request.",
               "optional": false
             }
           ],
@@ -5843,19 +5843,19 @@
             {
               "name": "view_id",
               "type": "str",
-              "doc": "",
+              "doc": "The view to act on.",
               "optional": false
             },
             {
               "name": "action",
               "type": "str",
-              "doc": "",
+              "doc": "The control's name.",
               "optional": false
             },
             {
               "name": "params",
               "type": "dict[str, json]",
-              "doc": "",
+              "doc": "What the control carried.",
               "optional": true
             }
           ],
@@ -5907,7 +5907,7 @@
             {
               "name": "run_id",
               "type": "str",
-              "doc": "",
+              "doc": "The run whose plan it is.",
               "optional": true
             }
           ],
@@ -5924,7 +5924,7 @@
             {
               "name": "run_id",
               "type": "str",
-              "doc": "",
+              "doc": "The run whose plan it is.",
               "optional": true
             }
           ],
@@ -6202,7 +6202,7 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The agent to keep.",
               "optional": false
             },
             {
@@ -6225,7 +6225,7 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The agent to drop.",
               "optional": false
             }
           ],
@@ -6277,13 +6277,13 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The workflow's name.",
               "optional": false
             },
             {
               "name": "input",
               "type": "dict[str, json]",
-              "doc": "",
+              "doc": "What the workflow works on, as its own words.",
               "optional": true
             }
           ],
@@ -6300,7 +6300,7 @@
             {
               "name": "workflow_run_id",
               "type": "str",
-              "doc": "",
+              "doc": "The run to stop.",
               "optional": false
             }
           ],
@@ -6362,7 +6362,7 @@
             {
               "name": "task_id",
               "type": "str",
-              "doc": "",
+              "doc": "The scheduled task to run.",
               "optional": false
             }
           ],
@@ -6379,7 +6379,7 @@
             {
               "name": "task_id",
               "type": "str",
-              "doc": "",
+              "doc": "The scheduled task to cancel.",
               "optional": false
             }
           ],
@@ -6431,7 +6431,7 @@
             {
               "name": "pid",
               "type": "int",
-              "doc": "",
+              "doc": "The shell to read.",
               "optional": false
             },
             {
@@ -6454,7 +6454,7 @@
             {
               "name": "pid",
               "type": "int",
-              "doc": "",
+              "doc": "The shell to stop.",
               "optional": false
             }
           ],
@@ -6471,7 +6471,7 @@
             {
               "name": "command",
               "type": "str",
-              "doc": "",
+              "doc": "The command line to run, in the project.",
               "optional": false
             }
           ],
@@ -6545,7 +6545,7 @@
             {
               "name": "path",
               "type": "str",
-              "doc": "",
+              "doc": "The file to read, relative to the project.",
               "optional": false
             }
           ],
@@ -6562,7 +6562,7 @@
             {
               "name": "path",
               "type": "str",
-              "doc": "",
+              "doc": "The file to read, relative to the project.",
               "optional": false
             }
           ],
@@ -6579,7 +6579,7 @@
             {
               "name": "dir",
               "type": "str",
-              "doc": "",
+              "doc": "The directory to list, relative to the project.",
               "optional": true
             }
           ],
@@ -6596,7 +6596,7 @@
             {
               "name": "prefix",
               "type": "str",
-              "doc": "",
+              "doc": "What the person has typed so far, as `@` sees it.",
               "optional": false
             }
           ],
@@ -6613,7 +6613,7 @@
             {
               "name": "query",
               "type": "str",
-              "doc": "",
+              "doc": "The text to look for.",
               "optional": false
             }
           ],
@@ -6765,7 +6765,7 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The server to connect.",
               "optional": false
             }
           ],
@@ -6782,7 +6782,7 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The server to disconnect.",
               "optional": false
             }
           ],
@@ -6809,19 +6809,19 @@
             {
               "name": "server",
               "type": "str",
-              "doc": "",
+              "doc": "The server the tool belongs to.",
               "optional": false
             },
             {
               "name": "tool",
               "type": "str",
-              "doc": "",
+              "doc": "The tool's name.",
               "optional": false
             },
             {
               "name": "on",
               "type": "bool",
-              "doc": "",
+              "doc": "True to offer the tool, false to withhold it.",
               "optional": false
             }
           ],
@@ -6886,7 +6886,7 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The plugin to read.",
               "optional": false
             }
           ],
@@ -6903,19 +6903,19 @@
             {
               "name": "source",
               "type": "str",
-              "doc": "",
+              "doc": "Where the plugin is fetched from: a git URL, followed by `[<subdirectory>]` when the plugin lives in a subdirectory of that repository.",
               "optional": false
             },
             {
               "name": "branch",
               "type": "str",
-              "doc": "",
+              "doc": "The branch to read; empty for the repository's default branch.",
               "optional": true
             },
             {
               "name": "subdir",
               "type": "str",
-              "doc": "",
+              "doc": "The folder inside the repository that holds the plugin; empty for its root.",
               "optional": true
             }
           ],
@@ -6932,13 +6932,13 @@
             {
               "name": "ref",
               "type": "str",
-              "doc": "",
+              "doc": "A git URL, or `@<marketplace>/<plugin>`.",
               "optional": false
             },
             {
               "name": "install_ref",
               "type": "str",
-              "doc": "",
+              "doc": "The branch, tag or commit to check out; when absent, the marketplace's choice or the default branch.",
               "optional": true
             }
           ],
@@ -6955,13 +6955,13 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The plugin to update.",
               "optional": false
             },
             {
               "name": "install_ref",
               "type": "str",
-              "doc": "",
+              "doc": "The branch, tag or commit to move to; when absent, the plugin's own branch.",
               "optional": true
             }
           ],
@@ -6978,7 +6978,7 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The plugin to remove.",
               "optional": false
             }
           ],
@@ -6995,13 +6995,13 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The plugin to turn on or off.",
               "optional": false
             },
             {
               "name": "on",
               "type": "bool",
-              "doc": "",
+              "doc": "True to enable the plugin, false to disable it.",
               "optional": false
             }
           ],
@@ -7018,7 +7018,7 @@
             {
               "name": "url",
               "type": "str",
-              "doc": "",
+              "doc": "The marketplace's git URL.",
               "optional": false
             }
           ],
@@ -7035,7 +7035,7 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The marketplace to remove.",
               "optional": false
             }
           ],
@@ -7052,7 +7052,7 @@
             {
               "name": "name",
               "type": "str",
-              "doc": "",
+              "doc": "The marketplace to refresh; empty for all of them.",
               "optional": true
             }
           ],
@@ -7104,7 +7104,7 @@
             {
               "name": "values",
               "type": "dict[str, json]",
-              "doc": "",
+              "doc": "The settings to change, by name; a setting left out keeps its value.",
               "optional": false
             }
           ],
@@ -7211,19 +7211,19 @@
             {
               "name": "tool_name",
               "type": "str",
-              "doc": "",
+              "doc": "The tool the call would make.",
               "optional": false
             },
             {
               "name": "func_name",
               "type": "str",
-              "doc": "",
+              "doc": "The function the call would make, when it is not a tool.",
               "optional": false
             },
             {
               "name": "tool_args",
               "type": "dict[str, json]",
-              "doc": "",
+              "doc": "The arguments the call would carry.",
               "optional": true
             }
           ],
@@ -7240,7 +7240,7 @@
             {
               "name": "rule",
               "type": "str",
-              "doc": "",
+              "doc": "What the rule matches, as the rules are written.",
               "optional": false
             },
             {
@@ -7390,7 +7390,7 @@
             {
               "name": "notification",
               "type": "LocalNotification",
-              "doc": "",
+              "doc": "The notification to show.",
               "optional": false
             }
           ],
@@ -7407,13 +7407,13 @@
             {
               "name": "ids",
               "type": "list[str]",
-              "doc": "",
+              "doc": "The notifications to mark read; empty with a source marks that source's, empty with neither marks all of them.",
               "optional": true
             },
             {
               "name": "source",
               "type": "str",
-              "doc": "",
+              "doc": "The extension whose notifications to mark read.",
               "optional": true
             }
           ],
@@ -7511,7 +7511,7 @@
             {
               "name": "reason",
               "type": "str",
-              "doc": "",
+              "doc": "What this extension is busy with, in its own words; a second lease for the same reason renews the first.",
               "optional": false
             },
             {
@@ -7534,7 +7534,7 @@
             {
               "name": "reason",
               "type": "str",
-              "doc": "",
+              "doc": "The lease to let go of.",
               "optional": false
             }
           ],
