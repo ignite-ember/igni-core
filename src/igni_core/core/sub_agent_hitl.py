@@ -49,6 +49,7 @@ from typing import Any
 
 from agno.run.requirement import RunRequirement
 
+from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.approvals.journal import ApprovalJournal
 from igni_core.core.approvals.records import SpawnLink
@@ -303,7 +304,9 @@ class SubAgentHITLCoordinator:
         requirement_id = str(uuid.uuid4())[:8]
         entry = PendingEntry(requirement=req, run_id=run_id, agent_path=path)
         self.pending.add(requirement_id, entry)
-        recording = asyncio.ensure_future(self._record(requirement_id, entry, session_id))
+        recording = BackgroundTasks.shared().start(
+            self._record(requirement_id, entry, session_id), holder="sub-agent-question"
+        )
         try:
             await asyncio.shield(recording)
         except BaseException:
