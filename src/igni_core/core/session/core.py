@@ -156,6 +156,10 @@ class Session(SessionSurface):
             logger.warning("Could not reload what the group ships: %s", exc)
             return False
 
+    def refresh_models(self) -> None:
+        """Read igni server's model catalogue into the settings, as a new session does."""
+        self.cloud_auth.refresh_models()
+
     def rebuild_main_team(self) -> None:
         """Build a fresh main team, and re-resolve the context window.
 
@@ -264,6 +268,10 @@ class Session(SessionSurface):
         old_mode = self.settings.permissions.mode
         if settings is not None:
             self.settings = settings
+            # Freshly loaded settings hold none of the server's models: the
+            # catalogue merges into them now, or the team has no model.
+            self.cloud_catalog.use_settings(settings)
+            self.cloud_catalog.refresh()
         fresh = PermissionEvaluator.from_permissions(self.settings.permissions)
         self.tool_hook_factory.permission_evaluator.adopt(fresh, previous_default=old_mode)
 

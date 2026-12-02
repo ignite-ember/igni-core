@@ -8,6 +8,7 @@ project's whatever the stamp says.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Protocol
 
@@ -19,6 +20,8 @@ from igni_core.backend.schemas_rpc import AttachSessionResult
 from igni_core.backend.session_pool import SessionPool, SessionRuntime
 from igni_core.protocol import messages as msg
 from igni_core.protocol.messages import Message
+
+logger = logging.getLogger(__name__)
 
 
 class InboundWatcher(Protocol):
@@ -105,3 +108,19 @@ class SessionRouter:
         """
         for runtime in self._pool.runtimes:
             runtime.backend.reload_agents()
+
+    def follow_server(self, api_url: str, portal_url: str) -> None:
+        """Point every live session at the server just chosen."""
+        for runtime in self._pool.runtimes:
+            try:
+                runtime.backend.controllers.auth.follow_server(api_url, portal_url)
+            except Exception:  # noqa: BLE001 — one session must not keep the rest behind
+                logger.exception("a session could not follow the server choice")
+
+    def follow_sign_in(self, api_url: str, portal_url: str) -> None:
+        """Hand every live session the sign-in just made, with the server's models."""
+        for runtime in self._pool.runtimes:
+            try:
+                runtime.backend.controllers.auth.follow_sign_in(api_url, portal_url)
+            except Exception:  # noqa: BLE001 — one session must not keep the rest behind
+                logger.exception("a session could not take on the sign-in")

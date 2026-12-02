@@ -45,6 +45,10 @@ class CloudModelCatalog:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
 
+    def use_settings(self, settings: Settings) -> None:
+        """Merge into ``settings`` from now on — the session reloaded its own."""
+        self._settings = settings
+
     def refresh(self) -> int:
         """Fetch and merge; return the added-count.
 
@@ -64,13 +68,22 @@ class CloudModelCatalog:
         client = CloudModelCatalogClient(settings.api_url, token)
         fetch_result = client.fetch()
         if not fetch_result.ok:
-            logger.debug(
+            # Signed in to a named server and still nothing: that is why
+            # a run will say no model is configured, so it is said aloud.
+            quiet = fetch_result.reason in (FetchReason.NO_TOKEN, FetchReason.NO_SERVER)
+            logger.log(
+                logging.DEBUG if quiet else logging.WARNING,
                 "cloud_models: refresh skipped (reason=%s, detail=%s)",
                 fetch_result.reason.value,
                 fetch_result.detail,
             )
             merge_result = MergeResult()
         else:
+            if not fetch_result.entries:
+                logger.warning(
+                    "cloud_models: %s lists no models; nothing to run on until it serves one",
+                    settings.api_url,
+                )
             merge_result = client.merge_into(settings.models.registry, entries=fetch_result.entries)
         added = merge_result.added
         if added:
