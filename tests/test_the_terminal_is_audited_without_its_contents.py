@@ -116,14 +116,17 @@ async def test_a_refused_open_writes_nothing(tmp_path):
     assert [line["details"]["action"] for line in _lines(tmp_path)].count("closed") == 8
 
 
-async def test_a_window_going_away_writes_the_close(tmp_path):
+async def test_a_window_going_away_writes_nothing_and_its_chat_s_deletion_the_close(tmp_path):
     rig = Rig(tmp_path, spawn=ScriptedSpawn(), audit=_logger(tmp_path))
     terminal_id = await rig.open()
 
     rig.terminals.connection_watcher("detached", "window-1")
+    assert len(_lines(tmp_path)) == 1
+    rig.terminals.session_deleted("chat-1")
 
     await wait_until(lambda: len(_lines(tmp_path)) == 2)
     assert _lines(tmp_path)[1]["details"]["terminal_id"] == terminal_id
+    assert _lines(tmp_path)[1]["details"]["action"] == "closed"
 
 
 async def test_with_no_audit_log_nothing_is_written(tmp_path):

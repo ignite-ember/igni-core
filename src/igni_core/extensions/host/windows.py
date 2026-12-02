@@ -7,7 +7,8 @@ web client keeps (``clientState.ts``'s ``ensureClientId``).
 **The window's model.** Everything a window shows — its page stack,
 the panel over its chat, its sidebar, the preview, the selection, the
 composer, toasts, the dialog, where its transcript is scrolled, whether
-it has focus, and which session it is bound to — is a field of the
+it has focus, which session it is bound to, and the files and terminal
+its dock shows for that session — is a field of the
 model, owned here. The web client holds nothing of its own: it hydrates
 from this on connect (the ``window_model`` RPC), binds its views to the
 copy it keeps, and writes back through the same RPC; an extension writes
@@ -24,7 +25,8 @@ last from here is what every window shows. ``clientState.ts`` documents
 the client's half.
 
 **What survives what.** The page stack, the sidebar, the bound session
-and folder, and each session's draft and composer mode are written to
+and folder, and each session's draft, composer mode and workspace are
+written to
 the :class:`~igni_core.core.session.client_state.ClientStateStore`, so
 they survive igni restarting. The rest — panel, preview, selection,
 toasts, dialog, scroll, focus — lives as long as this backend does,
@@ -161,14 +163,12 @@ class Windows:
             self._registry.touch(window_id)
         change = self._changes.announce(window_id, name, handler.read(context), token=token)
         if name == WindowFieldName.SESSION:
-            # The draft is the session's: binding another session shows
-            # another draft.
-            self._changes.announce(
-                window_id,
-                WindowFieldName.COMPOSER,
-                self.get(window_id, WindowFieldName.COMPOSER),
-                token=token,
-            )
+            # The draft and the workspace are the session's: binding
+            # another session shows its draft, files and terminal.
+            for follows in (WindowFieldName.COMPOSER, WindowFieldName.WORKSPACE):
+                self._changes.announce(
+                    window_id, follows, self.get(window_id, follows), token=token
+                )
         return change
 
     def toast(self, window_id: str, toast: Toast, *, token: str = "") -> Toast:

@@ -1,9 +1,9 @@
-"""A terminal is the window's that opened it, and only igni's window opens one.
+"""A terminal is the chat's it was opened for, and only igni's window reaches one.
 
-Another connection naming its id is told it is not found, and nothing is
-done to it. A program is refused before any handler runs. Eight per
-connection; a ninth is refused. With no connection id or no PTY support the
-call is unavailable, and a shell that cannot start fails.
+A call naming another chat is told it is not found, and nothing is done
+to the terminal. A program is refused before any handler runs. Eight per
+chat, sixty-four in all; one more is refused. With no connection id or no
+PTY support the call is unavailable, and a shell that cannot start fails.
 """
 
 from __future__ import annotations
@@ -31,6 +31,8 @@ from tests.terminal_helpers import Rig, ScriptedSpawn, Wire, calm_bash, wait_unt
 
 TERMINAL_RPCS = (
     RpcMethod.TERMINAL_OPEN,
+    RpcMethod.TERMINAL_LIST,
+    RpcMethod.TERMINAL_ATTACH,
     RpcMethod.TERMINAL_INPUT,
     RpcMethod.TERMINAL_RESIZE,
     RpcMethod.TERMINAL_CLOSE,
@@ -49,31 +51,36 @@ async def rig(tmp_path: Path, spawn: ScriptedSpawn):
     await rig.terminals.close_all()
 
 
-# ── another connection ─────────────────────────────────────────────
+# ── another chat ───────────────────────────────────────────────────
 
 
-async def test_another_window_cannot_type_into_resize_or_close_it(rig, spawn):
-    terminal_id = await rig.open(client="window-1")
+async def test_a_call_naming_another_chat_cannot_reach_it(rig, spawn):
+    terminal_id = await rig.open(client="window-1", session="chat-1")
     pty = spawn.made[0]
 
+    other = {"client": "window-2", "session": "chat-2"}
     typed = await rig.call(
-        RpcMethod.TERMINAL_INPUT, {"terminal_id": terminal_id, "data": "rm -rf ~\r"}, "window-2"
+        RpcMethod.TERMINAL_INPUT, {"terminal_id": terminal_id, "data": "rm -rf ~\r"}, **other
     )
     resized = await rig.call(
-        RpcMethod.TERMINAL_RESIZE, {"terminal_id": terminal_id, "cols": 9, "rows": 9}, "window-2"
+        RpcMethod.TERMINAL_RESIZE, {"terminal_id": terminal_id, "cols": 9, "rows": 9}, **other
     )
-    closed = await rig.call(RpcMethod.TERMINAL_CLOSE, {"terminal_id": terminal_id}, "window-2")
+    closed = await rig.call(RpcMethod.TERMINAL_CLOSE, {"terminal_id": terminal_id}, **other)
+    attached = await rig.call(RpcMethod.TERMINAL_ATTACH, {"terminal_id": terminal_id}, **other)
 
-    for response in (typed, resized, closed):
+    for response in (typed, resized, closed, attached):
         assert response.code is RpcErrorCode.NOT_FOUND
         assert terminal_id in (response.error or "")
+    assert await rig.listed(**other) == []
     assert pty.typed == b""
     assert pty.size == (80, 24)
     assert pty.closed == 0
-    assert rig.terminals.count("window-1") == 1
-    # Its owner still reaches it.
+    assert rig.terminals.count("chat-1") == 1
+    assert rig.terminals.get("chat-1", terminal_id).watchers == {"window-1"}
+    # Its chat still reaches it, from this window or another showing it.
     await rig.type(terminal_id, "ls\r", client="window-1")
-    assert pty.typed == b"ls\r"
+    await rig.type(terminal_id, "pwd\r", client="window-2")
+    assert pty.typed == b"ls\rpwd\r"
 
 
 async def test_an_unknown_id_is_not_found(rig):
@@ -84,9 +91,7 @@ async def test_an_unknown_id_is_not_found(rig):
     ):
         response = await rig.call(method, args)
         assert response.code is RpcErrorCode.NOT_FOUND
-        assert (
-            response.error == f"{method.value}: no terminal 'term-nope' is open on this connection"
-        )
+        assert response.error == f"{method.value}: no terminal 'term-nope' is open in this chat"
 
 
 async def test_input_and_resize_reach_the_owner_s_pty(rig, spawn, tmp_path):
@@ -114,23 +119,38 @@ async def test_an_extra_argument_is_invalid(rig, spawn):
 # ── how many ───────────────────────────────────────────────────────
 
 
-async def test_a_window_may_have_eight_and_a_ninth_is_refused(rig, spawn):
-    ids = [await rig.open() for _ in range(TerminalRegistry.MAX_PER_CONNECTION)]
+async def test_a_chat_may_have_eight_and_a_ninth_is_refused(rig, spawn):
+    ids = [await rig.open() for _ in range(TerminalRegistry.MAX_PER_SESSION)]
     assert len(set(ids)) == 8
 
-    ninth = await rig.call(RpcMethod.TERMINAL_OPEN, {"cols": 80, "rows": 24})
+    ninth = await rig.call(RpcMethod.TERMINAL_OPEN, {"cols": 80, "rows": 24}, client="window-2")
 
     assert ninth.code is RpcErrorCode.REFUSED
     assert ninth.error == (
-        "terminal_open: a window may have at most 8 terminals open; close one first"
+        "terminal_open: a chat may have at most 8 terminals open; close one first"
     )
     assert len(spawn.made) == 8
-    # Another window has its own eight.
-    await rig.open(client="window-2")
+    # Another chat has its own eight.
+    await rig.open(session="chat-2")
     # Closing one makes room.
     await rig.call(RpcMethod.TERMINAL_CLOSE, {"terminal_id": ids[0]})
     await rig.open()
-    assert rig.terminals.count("window-1") == 8
+    assert rig.terminals.count("chat-1") == 8
+
+
+async def test_igni_may_have_sixty_four_in_all(rig, spawn):
+    for chat in range(TerminalRegistry.MAX_OPEN // TerminalRegistry.MAX_PER_SESSION):
+        for _ in range(TerminalRegistry.MAX_PER_SESSION):
+            await rig.open(session=f"chat-{chat}")
+
+    one_more = await rig.call(RpcMethod.TERMINAL_OPEN, {"cols": 80, "rows": 24}, session="new")
+
+    assert one_more.code is RpcErrorCode.REFUSED
+    assert one_more.error == (
+        "terminal_open: igni may have at most 64 terminals open; close one first"
+    )
+    assert len(spawn.made) == 64
+    assert rig.terminals.total() == 64
 
 
 # ── what cannot be answered ────────────────────────────────────────
@@ -155,7 +175,7 @@ async def test_a_machine_without_pty_support_says_so(tmp_path):
     assert response.error == (
         "terminal_open: the terminal needs pywinpty on Windows, and it is not installed"
     )
-    assert rig.terminals.count("window-1") == 0
+    assert rig.terminals.count("chat-1") == 0
 
 
 async def test_a_shell_that_cannot_start_fails_and_leaves_nothing_open(tmp_path):
@@ -167,7 +187,7 @@ async def test_a_shell_that_cannot_start_fails_and_leaves_nothing_open(tmp_path)
 
     assert response.code is RpcErrorCode.FAILED
     assert (response.error or "").startswith("terminal_open: the shell could not start: ")
-    assert rig.terminals.count("window-1") == 0
+    assert rig.terminals.count("chat-1") == 0
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a POSIX PTY")
@@ -180,7 +200,7 @@ async def test_a_shell_path_that_does_not_exist_fails_without_leaking(tmp_path, 
     response = await rig.call(RpcMethod.TERMINAL_OPEN, {"cols": 80, "rows": 24})
 
     assert response.code is RpcErrorCode.FAILED
-    assert rig.terminals.count("window-1") == 0
+    assert rig.terminals.count("chat-1") == 0
 
 
 async def test_an_unmounted_igni_says_it_has_no_terminal() -> None:
@@ -244,7 +264,15 @@ def test_the_contract_says_what_each_call_streams_and_how_to_follow_it():
     assert closed["correlate"] == {"by": "payload.terminal_id", "from": "args.terminal_id"}
     assert closed["duration"] == "io"
 
-    for name in ("terminal_input", "terminal_resize"):
+    attached = methods["terminal_attach"]
+    assert set(attached["streams"]) == {
+        "push_notification:terminal_output",
+        "push_notification:terminal_exited",
+    }
+    assert attached["correlate"] == {"by": "payload.terminal_id", "from": "args.terminal_id"}
+    assert attached["scope"] == "igni"
+
+    for name in ("terminal_input", "terminal_resize", "terminal_list"):
         assert methods[name]["streams"] == []
         assert methods[name]["correlate"] is None
         assert methods[name]["duration"] == "instant"
@@ -260,13 +288,21 @@ def test_the_contract_publishes_the_terminal_pushes_payloads():
     assert set(defs["TerminalExitedPayload"]["properties"]) == {"terminal_id", "exit_code"}
     assert set(defs["TerminalOpened"]["properties"]) == {"terminal_id", "shell", "cwd"}
     assert set(defs["TerminalAck"]["properties"]) == {"terminal_id"}
+    assert set(defs["TerminalList"]["properties"]) == {"terminals"}
+    assert set(defs["TerminalInfo"]["properties"]) == {"terminal_id", "shell", "cwd"}
+    assert set(defs["TerminalAttached"]["properties"]) == {
+        "terminal_id",
+        "shell",
+        "cwd",
+        "scrollback",
+    }
 
 
-# ── a real shell, from another connection ──────────────────────────
+# ── a real shell, from another chat ────────────────────────────────
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a POSIX PTY")
-async def test_another_window_s_typing_never_reaches_a_real_shell(tmp_path, monkeypatch):
+async def test_another_chat_s_typing_never_reaches_a_real_shell(tmp_path, monkeypatch):
     calm_bash(tmp_path / "home", monkeypatch)
     rig = Rig(tmp_path)
     try:
@@ -278,8 +314,11 @@ async def test_another_window_s_typing_never_reaches_a_real_shell(tmp_path, monk
             RpcMethod.TERMINAL_INPUT,
             {"terminal_id": terminal_id, "data": "printf 'IN%sDER\\n' TRU\r"},
             "window-2",
+            "chat-2",
         )
-        closed = await rig.call(RpcMethod.TERMINAL_CLOSE, {"terminal_id": terminal_id}, "window-2")
+        closed = await rig.call(
+            RpcMethod.TERMINAL_CLOSE, {"terminal_id": terminal_id}, "window-2", "chat-2"
+        )
         await rig.type(terminal_id, "printf 'OW%sER\\n' N\r")
         output = await rig.wire.wait_for_output(terminal_id, "OWNER")
 
@@ -289,4 +328,4 @@ async def test_another_window_s_typing_never_reaches_a_real_shell(tmp_path, monk
         assert {p.to_client for p in rig.wire.pushes("terminal_output")} == {"window-1"}
     finally:
         await rig.terminals.close_all()
-    await wait_until(lambda: rig.terminals.count("window-1") == 0)
+    await wait_until(lambda: rig.terminals.count("chat-1") == 0)

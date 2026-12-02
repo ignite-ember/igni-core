@@ -17,7 +17,7 @@ sessions but not decide for the person:
   plugin, marketplace or extension setting, no shell command outside a
   run, no change of whom igni signs in to;
 * it mints no approver token;
-* it opens no interactive terminal, and types into none;
+* it opens no interactive terminal, and types into or reads none;
 * it stops nothing: no ``shutdown`` message, no ``shutdown`` call;
 * it ends no run waiting on an approval (``cancel_run``, ``cancel``), and
   sends no new message into its session (``user_message``), which ends it
@@ -86,6 +86,8 @@ WINDOW_ONLY_RPCS: frozenset[str] = frozenset(
         RpcMethod.TERMINAL_INPUT,
         RpcMethod.TERMINAL_RESIZE,
         RpcMethod.TERMINAL_CLOSE,
+        RpcMethod.TERMINAL_LIST,
+        RpcMethod.TERMINAL_ATTACH,
         RpcMethod.SHUTDOWN,
     }
 )

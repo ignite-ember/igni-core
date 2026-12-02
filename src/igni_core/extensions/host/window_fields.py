@@ -21,6 +21,7 @@ from igni_core.extensions.host.window_field_handlers import (
     SidebarField,
     StoredText,
     TransientField,
+    WorkspaceField,
 )
 from igni_core.extensions.host.window_state import LastingState, UiKeys
 from igni_core.extensions.host.window_values import Panel, Preview, Scroll, Selection
@@ -62,6 +63,9 @@ class WindowFields:
                 WindowFieldName.SCROLL, "Scroll", types, state, model=Scroll
             ),
             WindowFieldName.FOCUSED: TransientField(WindowFieldName.FOCUSED, "bool", types, state),
+            WindowFieldName.WORKSPACE: WorkspaceField(
+                WindowFieldName.WORKSPACE, "Workspace", types, state
+            ),
         }
 
     def names(self) -> tuple[str, ...]:

@@ -110,7 +110,7 @@ class Rig:
         method: RpcMethod,
         args: dict[str, Any],
         client: str = "window-1",
-        session: str = "",
+        session: str = "chat-1",
     ) -> msg.RPCResponse:
         self._ids += 1
         request = msg.RPCRequest(
@@ -122,17 +122,41 @@ class Rig:
         (response,) = self.wire.responses(request.id)
         return response
 
-    async def open(self, client: str = "window-1", cols: int = 80, rows: int = 24) -> str:
-        response = await self.call(RpcMethod.TERMINAL_OPEN, {"cols": cols, "rows": rows}, client)
+    async def open(
+        self, client: str = "window-1", cols: int = 80, rows: int = 24, session: str = "chat-1"
+    ) -> str:
+        response = await self.call(
+            RpcMethod.TERMINAL_OPEN, {"cols": cols, "rows": rows}, client, session
+        )
         assert response.error is None, response.error
         assert isinstance(response.result, dict)
         return str(response.result["terminal_id"])
 
-    async def type(self, terminal_id: str, data: str, client: str = "window-1") -> None:
+    async def type(
+        self, terminal_id: str, data: str, client: str = "window-1", session: str = "chat-1"
+    ) -> None:
         response = await self.call(
-            RpcMethod.TERMINAL_INPUT, {"terminal_id": terminal_id, "data": data}, client
+            RpcMethod.TERMINAL_INPUT, {"terminal_id": terminal_id, "data": data}, client, session
         )
         assert response.error is None, response.error
+
+    async def listed(self, client: str = "window-1", session: str = "chat-1") -> list[str]:
+        """The ids ``terminal_list`` answers for ``session``."""
+        response = await self.call(RpcMethod.TERMINAL_LIST, {}, client, session)
+        assert response.error is None, response.error
+        assert isinstance(response.result, dict)
+        return [str(t["terminal_id"]) for t in response.result["terminals"]]
+
+    async def attach(
+        self, terminal_id: str, client: str = "window-1", session: str = "chat-1"
+    ) -> dict[str, Any]:
+        """``terminal_attach``'s answer: the terminal, with its scrollback."""
+        response = await self.call(
+            RpcMethod.TERMINAL_ATTACH, {"terminal_id": terminal_id}, client, session
+        )
+        assert response.error is None, response.error
+        assert isinstance(response.result, dict)
+        return response.result
 
 
 class ScriptedPty(TerminalProcess):

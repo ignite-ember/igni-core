@@ -1,7 +1,7 @@
 """Where a window's model is kept: what lasts, and what lives here.
 
 The lasting fields — the page stack, the sidebar, the bound session and
-folder, each session's draft — are written to the client-state store, so
+folder, each session's draft and workspace — are written to the client-state store, so
 they survive igni restarting. The rest lives as long as this backend
 does, and survives a window reloading.
 """
@@ -26,6 +26,7 @@ class UiKeys:
     SIDEBAR_SECTION = "sidebar-section"
     DRAFT_PREFIX = "draft:"
     MODE_PREFIX = "draft-mode:"
+    WORKSPACE_PREFIX = "workspace:"
 
     @classmethod
     def draft(cls, session_id: str) -> str:
@@ -34,6 +35,10 @@ class UiKeys:
     @classmethod
     def mode(cls, session_id: str) -> str:
         return f"{cls.MODE_PREFIX}{session_id}"
+
+    @classmethod
+    def workspace(cls, session_id: str) -> str:
+        return f"{cls.WORKSPACE_PREFIX}{session_id}"
 
 
 class LastingState:

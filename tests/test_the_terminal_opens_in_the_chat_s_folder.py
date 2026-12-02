@@ -121,9 +121,10 @@ async def test_a_real_shell_starts_in_the_session_s_folder(
     calm_bash(tmp_path / "home", monkeypatch)
     rig = Rig(launch, folder=directories.dir_for)
     try:
-        result = await _open(rig, _attach(directories, elsewhere))
+        session = _attach(directories, elsewhere)
+        result = await _open(rig, session)
         terminal_id = str(result["terminal_id"])
-        await rig.type(terminal_id, 'printf "W%sERE=%s\\n" H "$(pwd -P)"\r')
+        await rig.type(terminal_id, 'printf "W%sERE=%s\\n" H "$(pwd -P)"\r', session=session)
         output = await rig.wire.wait_for_output(terminal_id, "WHERE=/")
         assert f"WHERE={elsewhere}" in output
     finally:
