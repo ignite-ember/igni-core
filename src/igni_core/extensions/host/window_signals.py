@@ -26,6 +26,7 @@ from igni_core.extensions.host.window_values import (
     Sidebar,
     Toast,
     WindowInfo,
+    Workspace,
 )
 
 SessionSwitched = Callable[[str, str | None], None]
@@ -85,6 +86,13 @@ class ComposerChanged(WindowFieldChanged):
     FIELD: ClassVar[str] = "composer"
 
     composer: Composer
+
+
+class WorkspaceChanged(WindowFieldChanged):
+    WIRE: ClassVar[str] = "ui.workspace_changed"
+    FIELD: ClassVar[str] = "workspace"
+
+    workspace: Workspace
 
 
 class Scrolled(Windowed):
@@ -172,6 +180,7 @@ class WindowSignals:
                     PreviewChanged,
                     SelectionChanged,
                     ComposerChanged,
+                    WorkspaceChanged,
                 )
             },
             toasts={
@@ -247,4 +256,5 @@ __all__ = [
     "ToastShown",
     "WindowFieldChanged",
     "WindowSignals",
+    "WorkspaceChanged",
 ]

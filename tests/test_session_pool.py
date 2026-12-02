@@ -411,3 +411,21 @@ class TestARuntimeHeldOrClosed:
         assert await pool.close("run-1") is False, "nothing loaded"
         assert await pool.close("default-s") is False, "the boot session stays"
         assert pool.find("") is pool.default
+
+
+class TestDeletions:
+    """Whoever keeps something of a session is told when it is deleted for good."""
+
+    def test_each_watcher_is_told_even_after_one_fails(self):
+        pool = _pool()
+        told: list[str] = []
+
+        def broken(session_id: str) -> None:
+            raise RuntimeError(f"cannot forget {session_id}")
+
+        pool.watch_deletions(broken)
+        pool.watch_deletions(told.append)
+
+        pool.deleted("s-1")
+
+        assert told == ["s-1"]

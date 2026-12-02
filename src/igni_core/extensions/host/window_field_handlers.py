@@ -24,6 +24,7 @@ from igni_core.extensions.host.window_values import (
     Panel,
     Scroll,
     Sidebar,
+    Workspace,
     references,
 )
 
@@ -146,6 +147,42 @@ class ComposerField(FieldHandler):
         return Composer(text=text, attachments=references(text), mode=mode)
 
 
+class WorkspaceField(FieldHandler):
+    """The window's dock: the session's, so its files and terminal move with the session."""
+
+    #: The most files a workspace keeps open; past it, the oldest go.
+    MAX_FILES = 64
+
+    def read(self, ctx: FieldContext) -> Workspace:
+        stored = self._state.read(ctx.window_id)
+        session = stored.get(UiKeys.SESSION, "")
+        raw = stored.get(UiKeys.workspace(session), "") if session else ""
+        try:
+            return Workspace.model_validate_json(raw) if raw else Workspace()
+        except ValueError:
+            return Workspace()
+
+    def keep(self, ctx: FieldContext, value: Workspace) -> None:
+        session = self._state.read(ctx.window_id).get(UiKeys.SESSION, "")
+        if not session:
+            raise WindowModelError(
+                f"window {ctx.window_id} shows no session yet: no workspace to write"
+            )
+        kept = "" if value == Workspace() else value.model_dump_json()
+        self._state.write(ctx.window_id, UiKeys.workspace(session), kept)
+
+    def _normalise(self, value: Any) -> Any:
+        files = list(dict.fromkeys(str(path) for path in value.get("files") or [] if path))
+        files = files[-self.MAX_FILES :]
+        active = value.get("active_file") or None
+        return Workspace(
+            files=files,
+            active_file=active if active in files else None,
+            folder=str(value.get("folder") or ""),
+            terminal=value.get("terminal") or None,
+        )
+
+
 class ModelField(FieldHandler):
     """A field the model holds as a model, in this process only."""
 
@@ -218,4 +255,5 @@ __all__ = [
     "SidebarField",
     "StoredText",
     "TransientField",
+    "WorkspaceField",
 ]

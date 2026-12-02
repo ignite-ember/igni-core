@@ -169,7 +169,7 @@ class UserSentimentPayload(BaseModel):
 
 class TerminalOutputPayload(BaseModel):
     """Channel ``terminal_output``. What a terminal's shell printed, sent only to the
-    window that opened it."""
+    windows watching it: the one that opened it and each that reattached."""
 
     terminal_id: str = Field(description="The terminal that printed it.")
     data: str = Field(
@@ -180,7 +180,7 @@ class TerminalOutputPayload(BaseModel):
 
 class TerminalExitedPayload(BaseModel):
     """Channel ``terminal_exited``. A terminal's shell ended; sent once, only to the
-    window that opened it."""
+    windows watching it."""
 
     terminal_id: str = Field(description="The terminal whose shell ended.")
     exit_code: int | None = Field(

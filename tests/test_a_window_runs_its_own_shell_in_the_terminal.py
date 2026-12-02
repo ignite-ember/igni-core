@@ -97,7 +97,7 @@ async def test_a_size_out_of_range_is_invalid(rig):
         assert opened.code is RpcErrorCode.INVALID
         resized = await rig.call(RpcMethod.TERMINAL_RESIZE, {"terminal_id": terminal_id, **args})
         assert resized.code is RpcErrorCode.INVALID
-    assert rig.terminals.count("window-1") == 1
+    assert rig.terminals.count("chat-1") == 1
 
 
 async def test_read_waits_for_the_person_to_answer(rig):
@@ -144,7 +144,7 @@ async def test_closing_ends_the_shell_and_everything_it_started(rig):
     await wait_until(lambda: not any(alive(p) for p in (shell, background, foreground)), 10)
     with pytest.raises(ProcessLookupError):
         os.killpg(shell, 0)
-    assert rig.terminals.count("window-1") == 0
+    assert rig.terminals.count("chat-1") == 0
 
 
 async def test_a_shell_that_exits_is_told_once_with_its_code(rig):
@@ -153,7 +153,7 @@ async def test_a_shell_that_exits_is_told_once_with_its_code(rig):
     await rig.type(terminal_id, "exit 7\r")
 
     await wait_until(lambda: bool(rig.wire.pushes("terminal_exited", terminal_id)))
-    await wait_until(lambda: rig.terminals.count("window-1") == 0)
+    await wait_until(lambda: rig.terminals.count("chat-1") == 0)
     (exited,) = rig.wire.pushes("terminal_exited", terminal_id)
     assert exited.payload == {"terminal_id": terminal_id, "exit_code": 7}
     # Nothing after the end, and the ended terminal is gone.
@@ -175,22 +175,27 @@ async def test_every_push_is_addressed_to_the_window_that_opened_it(rig):
     assert {p.to_client for p in pushes} == {"window-7"}
 
 
-async def test_a_window_that_goes_away_takes_its_terminals_with_it(rig):
+async def test_a_window_that_goes_away_leaves_its_terminals_running(rig):
     first = await rig.open(client="window-1")
     second = await rig.open(client="window-1")
-    other = await rig.open(client="window-2")
+    other = await rig.open(client="window-2", session="chat-2")
     pids = {}
-    for terminal_id, client in ((first, "window-1"), (second, "window-1"), (other, "window-2")):
-        await rig.type(terminal_id, 'echo "SH""ELL=$$"\r', client=client)
+    for terminal_id, client, session in (
+        (first, "window-1", "chat-1"),
+        (second, "window-1", "chat-1"),
+        (other, "window-2", "chat-2"),
+    ):
+        await rig.type(terminal_id, 'echo "SH""ELL=$$"\r', client=client, session=session)
         pids[terminal_id] = _pids(await rig.wire.wait_for_output(terminal_id, "SHELL="), "SHELL")
 
     rig.terminals.connection_watcher("detached", "window-1")
 
-    await wait_until(lambda: rig.terminals.count("window-1") == 0)
-    await wait_until(lambda: not alive(pids[first]) and not alive(pids[second]))
-    assert rig.terminals.count("window-2") == 1
-    assert alive(pids[other])
-    assert rig.wire.pushes("terminal_exited", other) == []
+    assert rig.terminals.count("chat-1") == 2
+    assert rig.terminals.count("chat-2") == 1
+    assert all(alive(pid) for pid in pids.values())
+    assert rig.wire.pushes("terminal_exited") == []
+    assert rig.terminals.get("chat-1", first).watchers == frozenset()
+    assert rig.terminals.get("chat-2", other).watchers == {"window-2"}
 
 
 async def test_an_attaching_window_ends_nothing(rig):
@@ -198,7 +203,7 @@ async def test_an_attaching_window_ends_nothing(rig):
 
     rig.terminals.connection_watcher("attached", "window-1")
 
-    assert rig.terminals.count("window-1") == 1
+    assert rig.terminals.count("chat-1") == 1
     await rig.type(terminal_id, "printf 'ST%sL\\n' IL\r")
     await rig.wire.wait_for_output(terminal_id, "STILL")
 
@@ -209,6 +214,6 @@ async def test_closing_every_terminal_when_igni_stops(rig):
 
     await rig.terminals.close_all()
 
-    assert rig.terminals.count("window-1") == rig.terminals.count("window-2") == 0
+    assert rig.terminals.count("chat-1") == rig.terminals.count("window-2") == 0
     assert len(rig.wire.pushes("terminal_exited", first)) == 1
     assert len(rig.wire.pushes("terminal_exited", second)) == 1

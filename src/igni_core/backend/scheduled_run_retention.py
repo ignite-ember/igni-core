@@ -35,6 +35,7 @@ class ScheduledRunRetention:
             await self._pool.close(run.session_id)
             if not await self._persistence.delete_session(run.session_id):
                 logger.debug("scheduled run %s: its session was already gone", run.run_id)
+            self._pool.deleted(run.session_id)
             await self._log.save(run.model_copy(update={"session_deleted": True}))
             deleted.append(run.session_id)
         return deleted

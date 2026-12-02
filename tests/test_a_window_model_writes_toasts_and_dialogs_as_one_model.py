@@ -93,7 +93,7 @@ def test_a_page_stack_written_twice_is_news_both_times() -> None:
     assert rig.windows.rev("w") == 2
 
 
-def test_binding_a_session_announces_the_session_and_then_its_draft() -> None:
+def test_binding_a_session_announces_the_session_then_its_draft_and_workspace() -> None:
     rig = Rig()
 
     rig.windows.write("w", "session", "s-1", token="tk")
@@ -101,6 +101,7 @@ def test_binding_a_session_announces_the_session_and_then_its_draft() -> None:
     assert [(c.field, c.rev, c.token) for c in rig.pushed] == [
         ("session", 1, "tk"),
         ("composer", 2, "tk"),
+        ("workspace", 3, "tk"),
     ]
     assert rig.windows.session("w") == "s-1"
 

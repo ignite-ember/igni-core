@@ -184,6 +184,31 @@ class Composer(BaseModel):
         return cls(text=text, mode=mode or current_mode or "chat")
 
 
+class Workspace(BaseModel):
+    """What a window's dock shows for the session it shows: its own files and terminal."""
+
+    files: list[str] = Field(
+        default_factory=list, description="The files open as tabs, in the order opened."
+    )
+    active_file: str | None = Field(
+        default=None, description="The file the viewer shows; null for none."
+    )
+    folder: str = Field(
+        default="",
+        description="Where the file tree is: the folder it is in (ending in `/`) or what "
+        "it searches for; empty for the project's root.",
+    )
+    terminal: str | None = Field(
+        default=None, description="The terminal tab shown, by its `terminal_id`; null for none."
+    )
+
+    @field_validator("files", mode="before")
+    @classmethod
+    def _files(cls, value: Any) -> Any:
+        """A workspace with no files has none, not ``None``."""
+        return [] if value is None else value
+
+
 class Scroll(BaseModel):
     """Where a window's transcript is scrolled to."""
 
@@ -284,6 +309,9 @@ class WindowModelState(BaseModel):
     dialog: Dialog | None = Field(default=None, description="The dialog on screen.")
     scroll: Scroll = Field(default_factory=Scroll, description="Where the transcript is scrolled.")
     focused: bool = Field(default=False, description="Whether this window has the focus.")
+    workspace: Workspace = Field(
+        default_factory=Workspace, description="The dock's files and terminal for the session."
+    )
 
 
 __all__ = [
@@ -298,6 +326,7 @@ __all__ = [
     "Selection",
     "Sidebar",
     "Toast",
+    "Workspace",
     "Transient",
     "WindowInfo",
     "WindowModelState",

@@ -36,6 +36,7 @@ class WindowFieldName(StrEnum):
     DIALOG = "dialog"
     SCROLL = "scroll"
     FOCUSED = "focused"
+    WORKSPACE = "workspace"
 
 
 def unset_nones(value: Any) -> Any:

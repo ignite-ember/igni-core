@@ -34,6 +34,7 @@ FIELDS = (
     "dialog",
     "scroll",
     "focused",
+    "workspace",
 )
 
 
@@ -54,7 +55,7 @@ def test_a_refusal_is_the_writers_and_a_state_failure_is_the_backends() -> None:
     assert not issubclass(WindowStateError, ValueError)
 
 
-def test_the_field_names_are_the_twelve_the_schema_knows() -> None:
+def test_the_field_names_are_the_thirteen_the_schema_knows() -> None:
     assert tuple(str(name) for name in WindowFieldName) == FIELDS
     assert tuple(WindowModelState.model_fields) == FIELDS
 

@@ -1,7 +1,9 @@
 """The interactive terminal's calls: their arguments and answers.
 
-A window opens a shell on igni's machine, in the project folder, types
-into it, resizes it and closes it. What the shell prints comes back on
+A window opens a shell for the chat it shows, in that chat's folder on
+igni's machine, types into it, resizes it and closes it. Coming back to
+the chat, it lists the chat's terminals and reattaches to each, with
+what it printed meanwhile. What the shell prints comes back on
 ``terminal_output``; its end on ``terminal_exited``.
 """
 
@@ -37,6 +39,18 @@ class TerminalResizeArgs(RpcArgs):
     rows: int = Field(ge=1, le=1000, description="Its new height, in rows.")
 
 
+class TerminalListArgs(RpcArgs):
+    """Arguments for listing a chat's terminals: none, the chat is the call's session."""
+
+
+class TerminalAttachArgs(RpcArgs):
+    """Arguments for reattaching to a terminal."""
+
+    terminal_id: str = Field(
+        description="The terminal to reattach to, as `terminal_list` named it."
+    )
+
+
 class TerminalCloseArgs(RpcArgs):
     """Arguments for closing a terminal."""
 
@@ -51,7 +65,35 @@ class TerminalOpened(BaseModel):
         "pushes carry and every later call names."
     )
     shell: str = Field(description="The shell it runs, as a path or a command name.")
-    cwd: str = Field(description="The folder it started in: the project folder.")
+    cwd: str = Field(description="The folder it started in: the chat's project folder.")
+
+
+class TerminalInfo(BaseModel):
+    """A terminal running in a chat."""
+
+    terminal_id: str = Field(description="The terminal's id, which `terminal_attach` names.")
+    shell: str = Field(description="The shell it runs, as a path or a command name.")
+    cwd: str = Field(description="The folder it started in.")
+
+
+class TerminalList(BaseModel):
+    """A chat's running terminals."""
+
+    terminals: list[TerminalInfo] = Field(
+        description="Every terminal running in the chat, in the order they were opened."
+    )
+
+
+class TerminalAttached(BaseModel):
+    """A terminal reattached to: what it is, and what it printed before."""
+
+    terminal_id: str = Field(description="The terminal reattached to.")
+    shell: str = Field(description="The shell it runs, as a path or a command name.")
+    cwd: str = Field(description="The folder it started in.")
+    scrollback: str = Field(
+        description="What it printed most recently, up to 256 KiB of text, oldest first: "
+        "written to the screen before the `terminal_output` pushes that follow."
+    )
 
 
 class TerminalAck(BaseModel):
@@ -62,8 +104,13 @@ class TerminalAck(BaseModel):
 
 __all__ = [
     "TerminalAck",
+    "TerminalAttachArgs",
+    "TerminalAttached",
     "TerminalCloseArgs",
+    "TerminalInfo",
     "TerminalInputArgs",
+    "TerminalList",
+    "TerminalListArgs",
     "TerminalOpenArgs",
     "TerminalOpened",
     "TerminalResizeArgs",

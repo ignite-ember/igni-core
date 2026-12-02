@@ -430,8 +430,8 @@ without asking (a deny rule, plan mode) is written as `blocked` by `rule` or
 `mode`.
 
 **The window's terminal.** Opening an interactive terminal in igni's window
-(`terminal_open`) and its end — closed, its shell exited, or its connection
-gone — each write a line with `agent: person`, `tool: terminal`, `status:
+(`terminal_open`) and its end — closed, its shell exited, its chat deleted,
+or igni stopping — each write a line with `agent: person`, `tool: terminal`, `status:
 success` and an empty `session_id`. What was typed and what the shell printed
 are never written.
 
@@ -643,10 +643,11 @@ It is refused, before any handler runs:
 - changing whom igni signs in to (`login`, `/login`, `/logout`,
   `set_server`, the cloud credential calls);
 - minting or revoking approver tokens;
-- the interactive terminal (`terminal_open`, `terminal_input`,
-  `terminal_resize`, `terminal_close`): it is the person's own shell. Even
-  the window reaches only the terminals its own connection opened, and
-  their output is sent to that connection alone.
+- the interactive terminal (`terminal_open`, `terminal_list`,
+  `terminal_attach`, `terminal_input`, `terminal_resize`, `terminal_close`):
+  it is the person's own shell. Even the window reaches only the terminals
+  of the chat it names on the call, and their output is sent only to the
+  windows that opened or reattached them, never to every connection.
 
 An approver may do none of these either, except answer approvals, and only
 for that once: an answer that would save a permission rule (`always`,
