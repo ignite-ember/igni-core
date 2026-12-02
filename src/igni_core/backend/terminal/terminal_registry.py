@@ -53,18 +53,19 @@ class TerminalRegistry:
         """How many terminals ``client_id`` has open."""
         return len(self._by_connection.get(client_id, {}))
 
-    def open(self, client_id: str, cols: int, rows: int) -> TerminalOpened:
-        """Start a shell in the project folder for ``client_id``."""
+    def open(self, client_id: str, cols: int, rows: int, cwd: Path | None = None) -> TerminalOpened:
+        """Start a shell for ``client_id`` in ``cwd``, or in the launch folder when ``None``."""
         if self.count(client_id) >= self.MAX_PER_CONNECTION:
             raise TerminalLimitReached(
                 f"a window may have at most {self.MAX_PER_CONNECTION} terminals open; "
                 "close one first"
             )
+        where = cwd or self._cwd
         terminal = Terminal(
             terminal_id=f"term-{secrets.token_hex(8)}",
             client_id=client_id,
-            process=self._spawn(self._cwd, cols, rows),
-            cwd=str(self._cwd),
+            process=self._spawn(where, cols, rows),
+            cwd=str(where),
             send=self._send,
         )
         terminal.start(self._ended)

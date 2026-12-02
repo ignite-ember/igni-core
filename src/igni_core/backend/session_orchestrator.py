@@ -134,6 +134,10 @@ class SessionOrchestrator:
         """``session_id``'s runtime, a new session made in ``project_dir`` if it has none."""
         return await self._sessions.open_in(session_id, project_dir)
 
+    def dir_for(self, session_id: str) -> Path:
+        """The folder ``session_id`` works in; the backend's own when it has none that exists."""
+        return self._sessions.dir_for(session_id)
+
     def dispatcher_for(self, runtime: SessionRuntime) -> MessageDispatcher:
         """The dispatcher that runs ``runtime``'s turns, as a window's messages are run."""
         return self._sessions.dispatcher_for(runtime)

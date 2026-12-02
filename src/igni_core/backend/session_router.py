@@ -48,6 +48,10 @@ class SessionRouter:
     def pool(self) -> SessionPool:
         return self._pool
 
+    def dir_for(self, session_id: str) -> Path:
+        """The folder ``session_id`` works in; the backend's own when it has none that exists."""
+        return self._dirs.dir_for(session_id)
+
     def watch_inbound(self, watcher: InboundWatcher) -> None:
         self._watchers.append(watcher)
 
