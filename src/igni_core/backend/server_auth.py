@@ -108,16 +108,31 @@ class AuthController:
         return self._status_provider()
 
     def follow_sign_in(self, api_url: str, portal_url: str) -> None:
-        """Take on a sign-in made by another session of this process."""
+        """Take on a sign-in made elsewhere: another session, or the layer's own credential."""
         self.follow_server(api_url, portal_url)
-        saved = CloudCredentials(store=self._store).access_token
+        saved = CloudCredentials(store=self._store)
+        token = saved.access_token
+        held = self._session.cloud_auth.credentials
         models = self._session.settings.models
-        if saved and saved == self._session.cloud_auth.access_token and models.registry:
+        if token and token == held.access_token and models.registry:
             # The session that signed in, which read the catalogue itself.
             return
-        self.reload_cloud_credentials()
-        if saved:
+        if token and models.registry and self._same_sign_in(held, saved):
+            # The same sign-in's token, renewed: nothing to read or rebuild.
+            self._session.cloud_auth.renew(saved)
             self._group_policy.start_polling()
+            return
+        self.reload_cloud_credentials()
+        if token:
+            # The group's pack now, then on the timer: started without a token, neither ran.
+            self._group_policy.start()
+
+    @staticmethod
+    def _same_sign_in(held: CloudCredentials, saved: CloudCredentials) -> bool:
+        """Both tokens readable and issued to the same person of the same organisation."""
+        if held.claims is None or saved.claims is None:
+            return False
+        return (held.user_id, held.org_id) == (saved.user_id, saved.org_id)
 
     def clear_cloud_credentials(self) -> msg.StatusUpdate:
         """Sign out of igni server, as ``/logout`` does: the saved

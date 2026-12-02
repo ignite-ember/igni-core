@@ -107,13 +107,15 @@ class BackendHooks:
         on_rebind: Callable[[], None],
         api_url: Callable[[], str | None],
         on_signed_in: Callable[[], None],
+        on_token_renewed: Callable[[], None],
     ) -> None:
         """The backend serves: its host model, transport, pool-level RPC mount and
         notification centre are up; ``on_rebind`` asks it to shut down,
         ``api_url`` says igni server's URL as configured now, and
         ``on_signed_in`` tells it the process is signed in now by the
         layer's own means, so the work that waits on a sign-in runs (the
-        extensions igni server distributes are fetched)."""
+        extensions igni server distributes are fetched); ``on_token_renewed``
+        tells it the layer's token was written anew, so every session reads it."""
 
     async def stop(self) -> None:
         pass

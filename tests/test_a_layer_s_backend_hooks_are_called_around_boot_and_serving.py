@@ -107,6 +107,7 @@ async def test_the_seams_run_in_order_and_serving_is_handed_the_backends_parts(p
         "on_rebind",
         "api_url",
         "on_signed_in",
+        "on_token_renewed",
     }
     assert hooks.serving_kwargs["transport"] is hooks.transport_when_listening
     assert callable(hooks.serving_kwargs["api_url"])
@@ -114,6 +115,9 @@ async def test_the_seams_run_in_order_and_serving_is_handed_the_backends_parts(p
     # the backend's sign-in listeners, as the desktop's own sign-in does.
     on_signed_in = hooks.serving_kwargs["on_signed_in"]
     assert on_signed_in.__func__ is LoginCoordinator.notify_signed_in
+    # A token the layer renews reaches every session, not the sign-in's other listeners.
+    on_token_renewed = hooks.serving_kwargs["on_token_renewed"]
+    assert callable(on_token_renewed) and on_token_renewed.__name__ == "follow_sign_in"
     assert app.supervisor is not None and app.supervisor.phase is LifecyclePhase.STOPPED
 
 

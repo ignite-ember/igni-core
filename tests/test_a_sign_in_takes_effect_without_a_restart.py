@@ -11,7 +11,11 @@ which kept its own settings and its own credentials.
 
 from __future__ import annotations
 
+import asyncio
+import base64
+import json
 import logging
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -22,6 +26,7 @@ import pytest
 import yaml
 
 from igni_core.backend import server_auth
+from igni_core.backend.group_pack_hydrator import GroupPackHydrator
 from igni_core.backend.group_policy_sync import GroupPolicySync
 from igni_core.backend.login_coordinator import LoginCoordinator
 from igni_core.backend.schemas_rpc import LoginResult
@@ -41,6 +46,8 @@ from tests.session_factory import stub_project
 
 SERVER = "https://igni.acme.example"
 _REAL_CLIENT = httpx.Client
+#: When the readable tokens run out: well after the tests end.
+_EXPIRES = int(time.time()) + 3600
 
 
 class _Server:
@@ -110,6 +117,31 @@ def _runs_on(session: Session) -> Any:
 
 def _polling(auth: AuthController) -> bool:
     return auth._group_policy.polling
+
+
+def _packs(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The tokens the group's pack is asked for with."""
+    asked: list[str] = []
+
+    async def hydrate(_hydrator: GroupPackHydrator, token: str, *, force: bool = False) -> bool:
+        asked.append(token)
+        return False
+
+    monkeypatch.setattr(GroupPackHydrator, "hydrate", hydrate)
+    return asked
+
+
+def _jwt(subject: str, generation: int) -> str:
+    """A token igni server issued ``subject``, readable as a JWT."""
+    claims = {"sub": subject, "org": "org-acme", "exp": _EXPIRES}
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"header.{payload}.sig{generation}"
+
+
+def _token_written(token: str, session: Session) -> None:
+    """The token, written where the session's credentials are read from."""
+    store = CredentialsStore(session.settings.auth.credentials_file)
+    store.save(Credentials(access_token=token))
 
 
 @pytest.fixture
@@ -203,6 +235,7 @@ async def test_a_second_session_of_the_process_takes_on_the_sign_in_and_the_mode
         lambda: router.follow_sign_in(boot.settings.api_url, boot.settings.portal_url or "")
     )
     server = _Server(monkeypatch, "acme-large")
+    packs = _packs(monkeypatch)
     _signed_in_as("jwt-1", monkeypatch)
 
     choice = boot_auth.set_server(SERVER)
@@ -218,6 +251,94 @@ async def test_a_second_session_of_the_process_takes_on_the_sign_in_and_the_mode
     assert _polling(pooled_auth)
     # The session that signed in read the catalogue once, not again.
     assert server.tokens == ["Bearer jwt-1", "Bearer jwt-1"]
+    # And the group's pack at once, not at the timer's first tick.
+    await asyncio.sleep(0)
+    assert packs == ["jwt-1"]
+
+
+def _following(tmp_path: Path, stop_polling) -> tuple[Session, AuthController]:
+    """A session started with no token, then the token written behind its back."""
+    session = _session(tmp_path / "vm")
+    session.settings.auth.credentials_file = str(tmp_path / "credentials.json")
+    auth = _auth(session, tmp_path)
+    stop_polling(auth)
+    auth.set_server(SERVER)
+    auth._group_policy.start()
+    assert not _polling(auth)
+    return session, auth
+
+
+async def test_a_token_written_after_start_brings_the_models_and_the_group_pack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop_polling
+) -> None:
+    """The cloud VM: igni starts before its credential, then the token is written."""
+    session, auth = _following(tmp_path, stop_polling)
+    server = _Server(monkeypatch, "acme-large")
+    packs = _packs(monkeypatch)
+    _token_written(_jwt("app:reporter", 1), session)
+
+    auth.follow_sign_in(SERVER, "")
+    await asyncio.sleep(0)
+
+    assert session.cloud_auth.access_token == _jwt("app:reporter", 1)
+    assert session.settings.models.default == "acme-large"
+    assert not isinstance(_runs_on(session), NoModelConfigured)
+    assert server.tokens == [f"Bearer {_jwt('app:reporter', 1)}"]
+    assert packs == [_jwt("app:reporter", 1)]
+    assert _polling(auth)
+
+
+async def test_a_renewed_token_is_taken_without_a_rebuild_or_a_catalogue_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop_polling
+) -> None:
+    session, auth = _following(tmp_path, stop_polling)
+    server = _Server(monkeypatch, "acme-large")
+    packs = _packs(monkeypatch)
+    _token_written(_jwt("app:reporter", 1), session)
+    auth.follow_sign_in(SERVER, "")
+    team = session.main_team
+
+    _token_written(_jwt("app:reporter", 2), session)
+    auth.follow_sign_in(SERVER, "")
+
+    assert session.cloud_auth.access_token == _jwt("app:reporter", 2)
+    assert session.main_team is team
+    assert server.tokens == [f"Bearer {_jwt('app:reporter', 1)}"]
+    assert (await auth._group_policy.revalidate_for_new_dialogue()).error is None
+    assert packs[-1] == _jwt("app:reporter", 2)
+
+
+async def test_a_token_for_somebody_else_is_a_new_sign_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop_polling
+) -> None:
+    session, auth = _following(tmp_path, stop_polling)
+    server = _Server(monkeypatch, "acme-large")
+    _packs(monkeypatch)
+    _token_written(_jwt("u-ada", 1), session)
+    auth.follow_sign_in(SERVER, "")
+    server.models = ["grace-model"]
+
+    _token_written(_jwt("u-grace", 1), session)
+    auth.follow_sign_in(SERVER, "")
+
+    assert session.cloud_auth.access_token == _jwt("u-grace", 1)
+    assert server.tokens[-1] == f"Bearer {_jwt('u-grace', 1)}"
+    assert "grace-model" in session.settings.models.registry
+
+
+async def test_unreadable_tokens_are_never_taken_for_a_renewal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop_polling
+) -> None:
+    session, auth = _following(tmp_path, stop_polling)
+    server = _Server(monkeypatch, "acme-large")
+    _packs(monkeypatch)
+    _token_written("opaque-1", session)
+    auth.follow_sign_in(SERVER, "")
+
+    _token_written("opaque-2", session)
+    auth.follow_sign_in(SERVER, "")
+
+    assert server.tokens == ["Bearer opaque-1", "Bearer opaque-2"]
 
 
 async def test_a_workspace_trust_change_keeps_the_servers_models(
