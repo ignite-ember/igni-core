@@ -19,6 +19,7 @@ from typing import Any
 from huggingface_hub import constants as hub
 from huggingface_hub import snapshot_download, try_to_load_from_cache
 
+from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.air_gap import air_gapped_by_environment
 
 logger = logging.getLogger(__name__)
@@ -80,8 +81,7 @@ class MultilingualCheckpoint:
             "laya: fetching its multilingual checkpoint in the background; "
             "English answers non-English text until it is here"
         )
-        self.thread = threading.Thread(target=self._run, name="laya-multilingual", daemon=True)
-        self.thread.start()
+        self.thread = BackgroundTasks.shared().thread(self._run, name="laya-multilingual")
 
     @staticmethod
     def offline() -> bool:
