@@ -201,31 +201,33 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
             )
             return None
         req_ids: list[str] = []
-        for req in to_ask:
-            req_id = await coordinator.push_requirement(
-                req,
-                run_id=run_id,
-                agent_path=self._context.agent_path,
-                session_id=session_id or "",
-            )
-            req_ids.append(req_id)
-        # One concise activity line per pause batch — the user has
-        # the dialog itself, and the parent agent doesn't need our
-        # internal req_ids in its context.
-        pause_line = (
-            f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.PAUSE.value} "
-            f"awaiting approval ({len(req_ids)} tools)"
-            if len(req_ids) > 1
-            else f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.PAUSE.value} awaiting approval"
-        )
-        self._log_line(pause_line)
-        self._emit(
-            AgentPausedEvent(
-                agent_path=state.agent_path_id,
-                count=len(req_ids),
-            )
-        )
+        # Every question pushed is dropped however the wait ends — a
+        # cancel during a later push included.
         try:
+            for req in to_ask:
+                req_id = await coordinator.push_requirement(
+                    req,
+                    run_id=run_id,
+                    agent_path=self._context.agent_path,
+                    session_id=session_id or "",
+                )
+                req_ids.append(req_id)
+            # One concise activity line per pause batch — the user has
+            # the dialog itself, and the parent agent doesn't need our
+            # internal req_ids in its context.
+            pause_line = (
+                f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.PAUSE.value} "
+                f"awaiting approval ({len(req_ids)} tools)"
+                if len(req_ids) > 1
+                else f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.PAUSE.value} awaiting approval"
+            )
+            self._log_line(pause_line)
+            self._emit(
+                AgentPausedEvent(
+                    agent_path=state.agent_path_id,
+                    count=len(req_ids),
+                )
+            )
             for req_id in req_ids:
                 await coordinator.wait_resolved(req_id)
         finally:

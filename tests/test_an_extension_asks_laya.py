@@ -56,6 +56,9 @@ class FakeRouter:
         self.truncated = truncated
         self.fail = fail
 
+    def route_batch(self, requests: list[dict[str, Any]]) -> list[dict[str, str]]:
+        return [{"model": "english"} for _ in requests]
+
     def predict_batch(self, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if self.fail is not None:
             raise self.fail
