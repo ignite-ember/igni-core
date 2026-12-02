@@ -2,7 +2,7 @@
 
 Calling ``python -m igni_core.prefetch_models`` fetches Laya, igni's
 decision model (:mod:`igni_core.decisions_server`), so the first Bypass
-check or ``host.decide`` does not stall on a ~1.7 GB download. The
+check or ``host.decide`` does not stall on a ~1.6 GB download. The
 desktop app's bootstrap (Tauri's ``runtime.rs``) calls this after
 installing igni, so the
 download is a visible install step rather than a hung first call.
@@ -29,7 +29,7 @@ from igni_core.decisions_server.model import LayaModel
 
 
 def main() -> int:
-    print("prefetch: loading igni's decision model (~1.7 GB on first run)", flush=True)
+    print("prefetch: loading igni's decision model (~1.6 GB on first run)", flush=True)
     try:
         LayaModel().prefetch()
     except Exception as exc:  # pragma: no cover — surfaced to caller
