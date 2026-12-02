@@ -280,12 +280,17 @@ class BackendApp:
         orchestrator.mount(ApproverTokenRpc(builder.ws_transport))
         # The window's terminals: each ends with its connection, and all
         # of them when igni stops; the organisation's policy may turn
-        # them off, read at every open.
+        # them off, read at every open. Each opens in the folder of the
+        # window's session, or the launch folder without one.
         terminals = TerminalRegistry(
             send=transport.send, cwd=launch.project_dir, audit=AuditLogger(settings)
         )
         orchestrator.mount(
-            TerminalRpc(terminals, policy=lambda: backend.settings.permissions.mode_policy)
+            TerminalRpc(
+                terminals,
+                policy=lambda: backend.settings.permissions.mode_policy,
+                folder=orchestrator.dir_for,
+            )
         )
         transport.watch_connections(terminals.connection_watcher)
         pool = orchestrator.pool

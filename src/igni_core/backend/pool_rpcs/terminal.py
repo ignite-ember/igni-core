@@ -8,6 +8,7 @@ its connection's, not a session's.
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 
 from igni_core.backend.pool_rpcs.base import PoolRefusal, PoolRpc, UnavailableRpc
 from igni_core.backend.rpc_binding import Correlation, rpc
@@ -31,6 +32,9 @@ from igni_core.protocol.schemas.rpc import RpcErrorCode
 #: The organisation's policy as it stands now (``None``: no policy read).
 PolicySource = Callable[[], ModePolicy | None]
 
+#: The folder a session works in, by its id.
+SessionFolder = Callable[[str], Path]
+
 
 class TerminalRpc(PoolRpc):
     """Opens a shell for the window that asks, and types into, resizes and closes its own."""
@@ -41,9 +45,15 @@ class TerminalRpc(PoolRpc):
         "that window alone"
     )
 
-    def __init__(self, terminals: TerminalRegistry, policy: PolicySource) -> None:
+    def __init__(
+        self,
+        terminals: TerminalRegistry,
+        policy: PolicySource,
+        folder: SessionFolder | None = None,
+    ) -> None:
         self._terminals = terminals
         self._policy = policy
+        self._folder = folder
 
     @classmethod
     def unmounted(cls) -> list[UnavailableRpc]:
@@ -83,7 +93,9 @@ class TerminalRpc(PoolRpc):
         if not request.from_client:
             raise PoolRefusal(f"{request.method}: {self.NO_CONNECTION}", RpcErrorCode.UNAVAILABLE)
         try:
-            return self._terminals.open(request.from_client, args.cols, args.rows)
+            return self._terminals.open(
+                request.from_client, args.cols, args.rows, cwd=self._cwd_for(request)
+            )
         except TerminalLimitReached as exc:
             raise PoolRefusal(f"{request.method}: {exc}", RpcErrorCode.REFUSED) from exc
         except TerminalUnavailable as exc:
@@ -133,6 +145,12 @@ class TerminalRpc(PoolRpc):
         await self._own(args.terminal_id, request).close()
         return TerminalAck(terminal_id=args.terminal_id)
 
+    def _cwd_for(self, request: msg.RPCRequest) -> Path | None:
+        """The folder of the asking window's session; ``None`` (the launch folder) without one."""
+        if self._folder is None or not request.session_id:
+            return None
+        return self._folder(request.session_id)
+
     def _own(self, terminal_id: str, request: msg.RPCRequest) -> Terminal:
         """The asking window's terminal; another window's is not found, never touched."""
         try:
@@ -141,4 +159,4 @@ class TerminalRpc(PoolRpc):
             raise PoolRefusal(f"{request.method}: {exc}", RpcErrorCode.NOT_FOUND) from exc
 
 
-__all__ = ["TerminalRpc"]
+__all__ = ["SessionFolder", "TerminalRpc"]
