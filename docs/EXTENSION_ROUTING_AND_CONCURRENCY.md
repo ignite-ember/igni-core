@@ -86,7 +86,7 @@ Principal
   kind:    person | app
   id:      stable id on igni server (user id / app id)
   org:     organisation id
-  group:   group id | null        # a person's one group; an app has none
+  group:   group id | null        # a person's one group, or the one an admin assigned an app to
   session: igni session id | null # which conversation, when there is one
 ```
 
