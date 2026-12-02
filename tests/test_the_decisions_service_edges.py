@@ -219,6 +219,9 @@ class FakeRouter:
             raise self.error
         return self.result
 
+    def route_batch(self, batch) -> list[dict[str, str]]:
+        return [{"model": "english"} for _ in batch]
+
     def predict_batch(self, batch) -> list[Any]:
         if self.error:
             raise self.error

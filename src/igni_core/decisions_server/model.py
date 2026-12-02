@@ -9,6 +9,9 @@ kinds of caller share it:
 * extensions, through ``host.decide``, with Laya's general
   checkpoints: ``english`` for English text, ``multilingual`` for the
   rest — Laya's own routing, which never picks ``typed-decisions``.
+  ``multilingual`` is fetched the first time a decision needs it
+  (:class:`~igni_core.decisions_server.multilingual.MultilingualCheckpoint`);
+  ``english`` answers until it is here.
 
 One model answers at a time, approvals first, across every backend the
 service serves: an extension's batch never stands between a person and
@@ -51,6 +54,7 @@ from igni_core.core.decisions.schemas import (
     DecisionsUnavailable,
     Priority,
 )
+from igni_core.decisions_server.multilingual import ENGLISH, MultilingualCheckpoint
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +69,9 @@ PRESEED_HINT = (
     "Hugging Face cache ({cache}), or point HF_HOME or HF_HUB_CACHE at a local copy, then "
     "start the decisions service again."
 )
+
+#: The checkpoints the install step fetches; ``multilingual`` comes when first needed.
+PREFETCHED = ("typed-decisions", ENGLISH)
 
 #: Checkpoints that may be resident at once: the Bypass guard's, and the
 #: two general ones extensions are routed between.
@@ -104,6 +111,7 @@ class LayaModel:
         self._router: Any = None
         self._lock = threading.Lock()
         self.gate = PriorityGate()
+        self.multilingual = MultilingualCheckpoint(BUNDLE_REPO)
 
     @property
     def loaded(self) -> bool:
@@ -131,6 +139,7 @@ class LayaModel:
         ]
         with self.gate.hold(Priority.EXTENSION):
             try:
+                batch = self.multilingual.route(router, batch)
                 return [LayaResult.model_validate(r) for r in router.predict_batch(batch)]
             except ValueError as exc:
                 # Laya names the question it cannot read; the request
@@ -161,17 +170,18 @@ class LayaModel:
         )
 
     def prefetch(self) -> None:
-        """Download (and build once) every checkpoint, for the install step.
+        """Download (and build once) the :data:`PREFETCHED` checkpoints, for the install step.
 
         :meth:`load` builds laya's ``Router``, which fetches a checkpoint
         on its first request only: a prefetch that stopped there
-        downloaded nothing and said "ready", and the ~1.7 GB still landed
+        downloaded nothing and said "ready", and the download still landed
         on the first Bypass check (campaign R085, R615). ``preload``
-        fetches and builds them all now.
+        fetches and builds them now; ``multilingual`` waits for a
+        decision that needs it.
         """
         router = self.load()
         try:
-            router.preload()
+            router.preload(list(PREFETCHED))
         except Exception as exc:  # noqa: BLE001 — any fetch failure is "unavailable"
             logger.warning("laya: could not fetch its checkpoints (%s)", type(exc).__name__)
             raise DecisionsUnavailable(
@@ -274,4 +284,4 @@ class HubCache:
         return snapshots.is_dir() and any(snapshots.iterdir())
 
 
-__all__ = ["BUNDLE_REPO", "PRESEED_HINT", "HubCache", "LayaModel", "PriorityGate"]
+__all__ = ["BUNDLE_REPO", "PREFETCHED", "PRESEED_HINT", "HubCache", "LayaModel", "PriorityGate"]

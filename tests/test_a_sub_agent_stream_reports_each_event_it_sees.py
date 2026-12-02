@@ -7,6 +7,7 @@ reports through. Every assertion is about what those sinks received.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from types import SimpleNamespace
@@ -642,6 +643,32 @@ class TestPause:
         with pytest.raises(RuntimeError, match="window closed"):
             await handler.run()
         assert cleaned == ["id-a", "id-b"]
+        assert runnable.continued == []
+
+    @pytest.mark.asyncio
+    async def test_a_cancel_during_a_later_push_cleans_up_the_questions_already_pushed(self):
+        cleaned: list[str] = []
+
+        class _Bridge:
+            async def push_requirement(self, req, *, run_id, agent_path, session_id=""):
+                if req.tool_execution.tool_name == "b":
+                    raise asyncio.CancelledError
+                return f"id-{req.tool_execution.tool_name}"
+
+            async def wait_resolved(self, req_id):
+                raise AssertionError("nothing is waited on")
+
+            async def cleanup(self, req_id):
+                cleaned.append(req_id)
+
+            async def forget_spawn(self, run_id):
+                pass
+
+        paused = ev.RunPausedEvent(run_id="r", session_id="s", requirements=[_Req("a"), _Req("b")])
+        handler, _, runnable = _handler([paused], coordinator=_Bridge())
+        with pytest.raises(asyncio.CancelledError):
+            await handler.run()
+        assert cleaned == ["id-a"]
         assert runnable.continued == []
 
     @pytest.mark.asyncio

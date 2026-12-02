@@ -50,6 +50,9 @@ if TYPE_CHECKING:
 
 _LLM_LOGGER = logging.getLogger("igni_core.llm_calls")
 
+#: How long a cancelled run's stream waits for the team run to unwind.
+_UNWIND_SECONDS = 5.0
+
 
 class HITLStreamMultiplexer:
     """Fan-in for team events + sub-agent HITL pauses.
@@ -170,6 +173,7 @@ class HITLStreamMultiplexer:
             # ``except asyncio.CancelledError`` (in server.py)
             # needs to fire so the user sees "Run cancelled".
             team_task.cancel()
+            await self._unwind(team_task)
             raise
         except asyncio.TimeoutError:
             yield msg.Error(text="Request timed out — the model took too long to respond.")
@@ -187,6 +191,17 @@ class HITLStreamMultiplexer:
             # Retain the team_task reference until the ``finally``
             # returns so the GC comment above holds.
             del team_task
+
+    @staticmethod
+    async def _unwind(team_task: asyncio.Task[None]) -> None:
+        """Wait for the cancelled team run to unwind before the stream ends.
+
+        Its spawns drop their questions as they unwind; a stream that
+        ended first said "Run cancelled" while they still waited.
+        """
+        _done, pending = await asyncio.wait({team_task}, timeout=_UNWIND_SECONDS)
+        if pending:
+            _LLM_LOGGER.warning("cancelled team run did not unwind in %ss", _UNWIND_SECONDS)
 
     # ── Drain producers ──────────────────────────────────────────────
 
