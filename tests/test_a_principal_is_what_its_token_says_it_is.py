@@ -2,8 +2,9 @@
 
 ``SignedInPerson`` reads the credentials on every call. A person's token
 gives a person (their group from the last listing); an app's or a
-space's token gives that kind of principal, with no group and, for a
-space, the app and the app's own name for the end user. A token that
+space's token gives that kind of principal, with the group the listing
+names (none before a listing or when it names none) and, for a space,
+the app and the app's own name for the end user. A token that
 says nothing, or says something igni does not know, is a person's.
 """
 
@@ -40,7 +41,7 @@ def test_an_app_s_token_names_an_app_with_no_group(tmp_path: Path) -> None:
 
     assert principal == Principal(kind=PrincipalKind.APP, id="app-1", org="org-acme")
     assert principal is not None and principal.ref == "app:app-1"
-    # A group on an app's token is not the app's: the listing's group does not reach it either.
+    # A group on an app's token is not the app's: only the listing assigns one.
     assert principal.group is None
 
 
@@ -50,8 +51,6 @@ def test_a_space_s_token_names_its_app_and_the_apps_name_for_the_end_user(
     person = _person(
         tmp_path, sub="sp-1", kind="space", org="org-acme", app="app-1", external_id="cust-42"
     )
-    store_group = ExtensionStore(tmp_path / "store")
-    store_group.listing.record_group("g-finance")
 
     principal = person()
 
@@ -74,6 +73,62 @@ def test_a_space_s_token_names_its_app_and_the_apps_name_for_the_end_user(
             "external_id": "cust-42",
         }
     }
+
+
+def test_an_app_s_token_takes_the_group_its_listing_names(tmp_path: Path) -> None:
+    person = _person(tmp_path, sub="app-1", kind="app", org="org-acme")
+    ExtensionStore(tmp_path / "store").listing.record_group("g-finance")
+
+    principal = person()
+
+    assert principal == Principal(
+        kind=PrincipalKind.APP, id="app-1", org="org-acme", group="g-finance"
+    )
+    assert person.meta() == {
+        "igni/principal": {
+            "kind": "app",
+            "id": "app-1",
+            "org": "org-acme",
+            "group": "g-finance",
+            "session": None,
+        }
+    }
+
+
+def test_an_app_s_listing_that_names_no_group_leaves_it_in_none(tmp_path: Path) -> None:
+    person = _person(tmp_path, sub="app-1", kind="app", org="org-acme", group="g-legal")
+    ExtensionStore(tmp_path / "store").listing.record_group(None)
+
+    principal = person()
+
+    assert principal is not None and principal.group is None
+
+
+def test_a_space_s_token_takes_the_group_its_listing_names(tmp_path: Path) -> None:
+    person = _person(
+        tmp_path, sub="sp-1", kind="space", org="org-acme", app="app-1", external_id="cust-42"
+    )
+    ExtensionStore(tmp_path / "store").listing.record_group("g-finance")
+
+    principal = person()
+
+    assert principal == Principal(
+        kind=PrincipalKind.SPACE,
+        id="sp-1",
+        org="org-acme",
+        group="g-finance",
+        app="app-1",
+        external_id="cust-42",
+    )
+
+
+def test_a_space_s_listing_that_names_no_group_leaves_it_in_none(tmp_path: Path) -> None:
+    person = _person(tmp_path, sub="sp-1", kind="space", org="org-acme", group="g-legal")
+    ExtensionStore(tmp_path / "store").listing.record_group(None)
+
+    principal = person()
+
+    assert principal is not None and principal.group is None
 
 
 def test_only_a_space_carries_the_app_fields_on_the_wire() -> None:
