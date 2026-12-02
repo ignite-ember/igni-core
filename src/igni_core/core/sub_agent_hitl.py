@@ -49,6 +49,7 @@ from typing import Any
 
 from agno.run.requirement import RunRequirement
 
+from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.approvals.journal import ApprovalJournal
 from igni_core.core.approvals.records import SpawnLink
@@ -303,10 +304,30 @@ class SubAgentHITLCoordinator:
         requirement_id = str(uuid.uuid4())[:8]
         entry = PendingEntry(requirement=req, run_id=run_id, agent_path=path)
         self.pending.add(requirement_id, entry)
-        await self.ledger.record(requirement_id, entry)
-        await self.ledger.record_spawn(run_id, session_id, path)
+        recording = BackgroundTasks.shared().start(
+            self._record(requirement_id, entry, session_id), holder="sub-agent-question"
+        )
+        try:
+            await asyncio.shield(recording)
+        except BaseException:
+            # Cancelled mid-write: the caller never gets the id, so it
+            # cannot drop the question — it is dropped here, or it waits
+            # for ever, and a restart asks it again.
+            await self._withdraw(requirement_id, recording)
+            raise
         self.pending.new_arrival.set()
         return requirement_id
+
+    async def _record(self, requirement_id: str, entry: PendingEntry, session_id: str) -> None:
+        """Write a pushed question and its spawn link to the journal."""
+        await self.ledger.record(requirement_id, entry)
+        await self.ledger.record_spawn(entry.run_id, session_id, entry.agent_path)
+
+    async def _withdraw(self, requirement_id: str, recording: asyncio.Future[None]) -> None:
+        """Drop a question whose push did not finish, once its row has landed."""
+        self.pending.remove(requirement_id)
+        await asyncio.wait({recording})
+        await self.ledger.forget(requirement_id)
 
     async def update_details(self, req_id: str, details: str) -> None:
         """Set why a pending question is being asked, on screen too.
