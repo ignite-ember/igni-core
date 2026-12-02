@@ -24,6 +24,7 @@ from igni_core.extensions.host.window_values import (
     Scroll,
     Sidebar,
     Toast,
+    Workspace,
 )
 from igni_core.extensions.install_service import server_name
 
@@ -178,7 +179,7 @@ class UiContentMembers(WindowModelMembers):
         return self.write(c, WindowFieldName.SCROLL, position)
 
     @get("ui.workspace")
-    async def workspace(self, c: Call) -> Any:
+    async def workspace(self, c: Call) -> Workspace:
         return self.read(c, WindowFieldName.WORKSPACE)
 
     @put("ui.workspace")
