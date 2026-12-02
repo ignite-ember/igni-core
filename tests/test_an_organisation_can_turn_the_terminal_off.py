@@ -201,5 +201,5 @@ async def test_the_policy_is_read_at_each_open(tmp_path):
     assert "group policy" in (refused.error or "")
     assert len(spawn.made) == 1
     # A terminal already open keeps working.
-    assert rig.terminals.count("window-1") == 1
+    assert rig.terminals.count("chat-1") == 1
     await rig.terminals.close_all()

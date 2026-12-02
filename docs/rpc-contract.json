@@ -9034,6 +9034,55 @@
       "title": "TerminalAck",
       "type": "object"
     },
+    "TerminalAttachArgs": {
+      "additionalProperties": false,
+      "description": "Arguments for reattaching to a terminal.",
+      "properties": {
+        "terminal_id": {
+          "description": "The terminal to reattach to, as `terminal_list` named it.",
+          "title": "Terminal Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "terminal_id"
+      ],
+      "title": "TerminalAttachArgs",
+      "type": "object"
+    },
+    "TerminalAttached": {
+      "description": "A terminal reattached to: what it is, and what it printed before.",
+      "properties": {
+        "cwd": {
+          "description": "The folder it started in.",
+          "title": "Cwd",
+          "type": "string"
+        },
+        "scrollback": {
+          "description": "What it printed most recently, up to 256 KiB of text, oldest first: written to the screen before the `terminal_output` pushes that follow.",
+          "title": "Scrollback",
+          "type": "string"
+        },
+        "shell": {
+          "description": "The shell it runs, as a path or a command name.",
+          "title": "Shell",
+          "type": "string"
+        },
+        "terminal_id": {
+          "description": "The terminal reattached to.",
+          "title": "Terminal Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "terminal_id",
+        "shell",
+        "cwd",
+        "scrollback"
+      ],
+      "title": "TerminalAttached",
+      "type": "object"
+    },
     "TerminalCloseArgs": {
       "additionalProperties": false,
       "description": "Arguments for closing a terminal.",
@@ -9051,7 +9100,7 @@
       "type": "object"
     },
     "TerminalExitedPayload": {
-      "description": "Channel `terminal_exited`. A terminal's shell ended; sent once, only to the\nwindow that opened it.",
+      "description": "Channel `terminal_exited`. A terminal's shell ended; sent once, only to the\nwindows watching it.",
       "properties": {
         "exit_code": {
           "anyOf": [
@@ -9078,6 +9127,33 @@
       "title": "TerminalExitedPayload",
       "type": "object"
     },
+    "TerminalInfo": {
+      "description": "A terminal running in a chat.",
+      "properties": {
+        "cwd": {
+          "description": "The folder it started in.",
+          "title": "Cwd",
+          "type": "string"
+        },
+        "shell": {
+          "description": "The shell it runs, as a path or a command name.",
+          "title": "Shell",
+          "type": "string"
+        },
+        "terminal_id": {
+          "description": "The terminal's id, which `terminal_attach` names.",
+          "title": "Terminal Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "terminal_id",
+        "shell",
+        "cwd"
+      ],
+      "title": "TerminalInfo",
+      "type": "object"
+    },
     "TerminalInputArgs": {
       "additionalProperties": false,
       "description": "Arguments for typing into a terminal.",
@@ -9098,6 +9174,31 @@
         "data"
       ],
       "title": "TerminalInputArgs",
+      "type": "object"
+    },
+    "TerminalList": {
+      "description": "A chat's running terminals.",
+      "properties": {
+        "terminals": {
+          "description": "Every terminal running in the chat, in the order they were opened.",
+          "items": {
+            "$ref": "#/defs/TerminalInfo"
+          },
+          "title": "Terminals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "terminals"
+      ],
+      "title": "TerminalList",
+      "type": "object"
+    },
+    "TerminalListArgs": {
+      "additionalProperties": false,
+      "description": "Arguments for listing a chat's terminals: none, the chat is the call's session.",
+      "properties": {},
+      "title": "TerminalListArgs",
       "type": "object"
     },
     "TerminalOpenArgs": {
@@ -9130,7 +9231,7 @@
       "description": "A terminal that was opened: its id, its shell and where it started.",
       "properties": {
         "cwd": {
-          "description": "The folder it started in: the project folder.",
+          "description": "The folder it started in: the chat's project folder.",
           "title": "Cwd",
           "type": "string"
         },
@@ -9154,7 +9255,7 @@
       "type": "object"
     },
     "TerminalOutputPayload": {
-      "description": "Channel `terminal_output`. What a terminal's shell printed, sent only to the\nwindow that opened it.",
+      "description": "Channel `terminal_output`. What a terminal's shell printed, sent only to the\nwindows watching it: the one that opened it and each that reattached.",
       "properties": {
         "data": {
           "description": "The output as the shell wrote it, escape sequences included, decoded as UTF-8; a character split across reads arrives whole in a later push.",
@@ -11022,6 +11123,16 @@
           },
           "title": "Toasts",
           "type": "array"
+        },
+        "workspace": {
+          "$ref": "#/defs/Workspace",
+          "default": {
+            "active_file": null,
+            "files": [],
+            "folder": "",
+            "terminal": null
+          },
+          "description": "The dock's files and terminal for the session."
         }
       },
       "title": "WindowModelState",
@@ -11298,6 +11409,54 @@
         }
       },
       "title": "WorkflowTurn",
+      "type": "object"
+    },
+    "Workspace": {
+      "description": "What a window's dock shows for the session it shows: its own files and terminal.",
+      "properties": {
+        "active_file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The file the viewer shows; null for none.",
+          "title": "Active File"
+        },
+        "files": {
+          "default": [],
+          "description": "The files open as tabs, in the order opened.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "folder": {
+          "default": "",
+          "description": "Where the file tree is: the folder it is in (ending in `/`) or what it searches for; empty for the project's root.",
+          "title": "Folder",
+          "type": "string"
+        },
+        "terminal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The terminal tab shown, by its `terminal_id`; null for none.",
+          "title": "Terminal"
+        }
+      },
+      "title": "Workspace",
       "type": "object"
     },
     "WorkspaceTrustStatus": {
@@ -14219,6 +14378,31 @@
       "summary": "Make the session this request is routed to continue another stored session.",
       "timeout_seconds": 30
     },
+    "terminal_attach": {
+      "access": "window",
+      "area": "terminal",
+      "args": {
+        "$ref": "#/defs/TerminalAttachArgs"
+      },
+      "correlate": {
+        "by": "payload.terminal_id",
+        "from": "args.terminal_id"
+      },
+      "doc": "Reattach this window to a terminal of the call's chat.\n\nReturns what it printed most recently (`scrollback`, bounded),\nto draw before the `terminal_output` pushes that follow, which\nnow reach this window too, until its connection ends. Attaching\nagain replays it again. Not found when the chat has no running\nterminal by that id.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/TerminalAttached"
+      },
+      "scope": "igni",
+      "streams": [
+        "push_notification:terminal_exited",
+        "push_notification:terminal_output"
+      ],
+      "summary": "Reattach this window to a terminal of the call's chat.",
+      "timeout_seconds": 10
+    },
     "terminal_close": {
       "access": "window",
       "area": "terminal",
@@ -14229,7 +14413,7 @@
         "by": "payload.terminal_id",
         "from": "args.terminal_id"
       },
-      "doc": "Close a terminal this window opened, ending its shell and what it started.\n\nThe shell is hung up, and killed if it is still there a moment later.\nIts `terminal_exited` push goes out before the answer. Not found when\nthis window has no open terminal by that id, or it has already ended.",
+      "doc": "Close a terminal of the call's chat, ending its shell and what it started.\n\nThe shell is hung up, and killed if it is still there a moment later.\nIts `terminal_exited` push goes out before the answer. Not found when\nthe chat has no open terminal by that id, or it has already ended.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",
@@ -14240,7 +14424,7 @@
       "streams": [
         "push_notification:terminal_exited"
       ],
-      "summary": "Close a terminal this window opened, ending its shell and what it started.",
+      "summary": "Close a terminal of the call's chat, ending its shell and what it started.",
       "timeout_seconds": 30
     },
     "terminal_input": {
@@ -14250,7 +14434,7 @@
         "$ref": "#/defs/TerminalInputArgs"
       },
       "correlate": null,
-      "doc": "Type into a terminal this window opened.\n\n`data` is sent to the shell as the keyboard sends it. What it\nprints back comes on `terminal_output`. Not found when this window\nhas no open terminal by that id.",
+      "doc": "Type into a terminal of the call's chat.\n\n`data` is sent to the shell as the keyboard sends it. What it\nprints back comes on `terminal_output`. Not found when the chat\nhas no open terminal by that id.",
       "duration": "instant",
       "may_stream": [],
       "reply": "rpc_response",
@@ -14259,7 +14443,26 @@
       },
       "scope": "igni",
       "streams": [],
-      "summary": "Type into a terminal this window opened.",
+      "summary": "Type into a terminal of the call's chat.",
+      "timeout_seconds": 10
+    },
+    "terminal_list": {
+      "access": "window",
+      "area": "terminal",
+      "args": {
+        "$ref": "#/defs/TerminalListArgs"
+      },
+      "correlate": null,
+      "doc": "List the terminals running in the call's chat, in the order they were opened.\n\nA window coming back to a chat, or a window that just connected,\nlists them and reattaches to each with `terminal_attach`. A chat\nwith none lists none.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/TerminalList"
+      },
+      "scope": "igni",
+      "streams": [],
+      "summary": "List the terminals running in the call's chat, in the order they were opened.",
       "timeout_seconds": 10
     },
     "terminal_open": {
@@ -14272,7 +14475,7 @@
         "by": "payload.terminal_id",
         "from": "result.terminal_id"
       },
-      "doc": "Open an interactive terminal: the person's login shell, in the project folder.\n\n`cols` and `rows` are its size (1 to 1000 each). Returns the\n`terminal_id` every later call names, the `shell` it runs and the\n`cwd` it started in. What the shell prints comes as\n`terminal_output` pushes, and its end once as `terminal_exited`,\nto this window alone. The terminal ends when this window's connection\ndoes. A window may have eight open at once.\n\nRefused when the organisation turned the terminal off\n(`permissions.allow_terminal: false`) or the window already has\neight; unavailable when this machine has no terminal support.",
+      "doc": "Open an interactive terminal for the call's chat: the person's login shell, in the chat's folder.\n\n`cols` and `rows` are its size (1 to 1000 each). Returns the\n`terminal_id` every later call names, the `shell` it runs and the\n`cwd` it started in. What the shell prints comes as\n`terminal_output` pushes, and its end once as `terminal_exited`,\nto the windows watching it: this one, and each that reattaches with\n`terminal_attach`. It keeps running while the window shows another\nchat or its connection drops, and ends when it is closed, when its\nchat is deleted, or when igni stops. A chat may have eight open at\nonce.\n\nRefused when the organisation turned the terminal off\n(`permissions.allow_terminal: false`) or the chat already has\neight; unavailable when this machine has no terminal support.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",
@@ -14284,7 +14487,7 @@
         "push_notification:terminal_exited",
         "push_notification:terminal_output"
       ],
-      "summary": "Open an interactive terminal: the person's login shell, in the project folder.",
+      "summary": "Open an interactive terminal for the call's chat: the person's login shell, in the chat's folder.",
       "timeout_seconds": 30
     },
     "terminal_resize": {
@@ -14294,7 +14497,7 @@
         "$ref": "#/defs/TerminalResizeArgs"
       },
       "correlate": null,
-      "doc": "Resize a terminal this window opened.\n\n`cols` and `rows` are its new size (1 to 1000 each); the shell and\nthe program in the foreground are told. Not found when this window\nhas no open terminal by that id.",
+      "doc": "Resize a terminal of the call's chat.\n\n`cols` and `rows` are its new size (1 to 1000 each); the shell and\nthe program in the foreground are told. Not found when the chat has\nno open terminal by that id.",
       "duration": "instant",
       "may_stream": [],
       "reply": "rpc_response",
@@ -14303,7 +14506,7 @@
       },
       "scope": "igni",
       "streams": [],
-      "summary": "Resize a terminal this window opened.",
+      "summary": "Resize a terminal of the call's chat.",
       "timeout_seconds": 10
     },
     "toggle_verbose": {

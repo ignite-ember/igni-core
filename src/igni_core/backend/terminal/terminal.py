@@ -1,4 +1,4 @@
-"""One open terminal: its shell, and the pushes that carry what it prints."""
+"""One open terminal: its shell, its recent output, and the pushes that carry what it prints."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import time
 from collections.abc import Awaitable, Callable
 
 from igni_core.backend.terminal.output_buffer import TerminalOutputBuffer
+from igni_core.backend.terminal.scrollback import TerminalScrollback
 from igni_core.backend.terminal.terminal_process import TerminalProcess
 from igni_core.core.activity.background import BackgroundTasks
 from igni_core.protocol import messages as msg
@@ -22,7 +23,12 @@ Send = Callable[[msg.Message], Awaitable[None]]
 
 
 class Terminal:
-    """A shell for one connection; what it prints goes to that connection alone.
+    """A shell of one session; what it prints goes to the windows watching it.
+
+    The windows that opened or reattached it watch it until their
+    connection ends; the shell runs on with nobody watching, and what it
+    printed last is kept (:class:`TerminalScrollback`) for the next window
+    to reattach.
 
     Output is gathered for :attr:`COALESCE_S` before it is sent, so a burst
     of small reads goes out as one push; a push holds at most
@@ -40,14 +46,17 @@ class Terminal:
         self,
         *,
         terminal_id: str,
+        session_id: str,
         client_id: str,
         process: TerminalProcess,
         cwd: str,
         send: Send,
     ) -> None:
         self.terminal_id = terminal_id
-        self.client_id = client_id
+        self.session_id = session_id
         self.cwd = cwd
+        self._watchers: set[str] = {client_id} if client_id else set()
+        self._scrollback = TerminalScrollback()
         self._process = process
         self._send_message = send
         self._buffer = TerminalOutputBuffer()
@@ -63,6 +72,25 @@ class Terminal:
     @property
     def shell(self) -> str:
         return self._process.shell
+
+    @property
+    def watchers(self) -> frozenset[str]:
+        """The connections its output goes to."""
+        return frozenset(self._watchers)
+
+    def printed(self) -> str:
+        """What it printed most recently, as a reattaching window replays it."""
+        return self._scrollback.text()
+
+    def watch(self, client_id: str) -> str:
+        """Send what it prints to ``client_id`` from now on; returns what it printed before."""
+        if client_id:
+            self._watchers.add(client_id)
+        return self._scrollback.text()
+
+    def unwatch(self, client_id: str) -> None:
+        """Stop sending its output to ``client_id``; the shell runs on."""
+        self._watchers.discard(client_id)
 
     def start(self, on_ended: Callable[[Terminal, int | None], None]) -> None:
         """Start the shell; ``on_ended`` is called once, after ``terminal_exited`` went out."""
@@ -118,8 +146,12 @@ class Terminal:
                     await asyncio.sleep(self.COALESCE_S)
                 self._wake.clear()
                 for chunk in self._buffer.drain():
+                    # Who is told and what is kept are settled together: a
+                    # window watching from here on has this chunk in its replay.
+                    targets = tuple(self._watchers)
+                    self._scrollback.add(chunk)
                     payload = TerminalOutputPayload(terminal_id=self.terminal_id, data=chunk)
-                    await self._send(push_terminal_output(payload))
+                    await self._send(push_terminal_output(payload), targets)
                 if self._paused:
                     self._paused = False
                     self._process.resume_reading()
@@ -127,7 +159,7 @@ class Terminal:
                     payload_exit = TerminalExitedPayload(
                         terminal_id=self.terminal_id, exit_code=self._exit_code
                     )
-                    await self._send(push_terminal_exited(payload_exit))
+                    await self._send(push_terminal_exited(payload_exit), tuple(self._watchers))
                     return
         finally:
             if self._ended is not None and not self._ended.done():
@@ -136,12 +168,13 @@ class Terminal:
                 on_ended, self._on_ended = self._on_ended, None
                 on_ended(self, self._exit_code)
 
-    async def _send(self, push: msg.PushNotification) -> None:
-        """To the connection that opened the terminal, never to every window."""
-        try:
-            await self._send_message(push.address_to(self.client_id))
-        except Exception:
-            logger.debug("terminal %s: a push did not go out", self.terminal_id, exc_info=True)
+    async def _send(self, push: msg.PushNotification, targets: tuple[str, ...]) -> None:
+        """To each window watching the terminal, never to every window."""
+        for client_id in targets:
+            try:
+                await self._send_message(push.model_copy().address_to(client_id))
+            except Exception:
+                logger.debug("terminal %s: a push did not go out", self.terminal_id, exc_info=True)
 
 
 __all__ = ["Terminal"]

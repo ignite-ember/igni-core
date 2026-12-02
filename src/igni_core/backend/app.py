@@ -278,10 +278,11 @@ class BackendApp:
         # The WebSocket's guard mints the tokens igni's window hands a
         # program it lets answer approval requests.
         orchestrator.mount(ApproverTokenRpc(builder.ws_transport))
-        # The window's terminals: each ends with its connection, and all
-        # of them when igni stops; the organisation's policy may turn
-        # them off, read at every open. Each opens in the folder of the
-        # window's session, or the launch folder without one.
+        # Each chat's terminals: each opens in the folder of the chat it
+        # was opened for, runs on while its windows look elsewhere or
+        # reconnect, and ends when closed, when its chat is deleted, or
+        # when igni stops; the organisation's policy may turn them off,
+        # read at every open.
         terminals = TerminalRegistry(
             send=transport.send, cwd=launch.project_dir, audit=AuditLogger(settings)
         )
@@ -294,6 +295,7 @@ class BackendApp:
         )
         transport.watch_connections(terminals.connection_watcher)
         pool = orchestrator.pool
+        pool.watch_deletions(terminals.session_deleted)
         supervisor.set_pool(pool)
         # Each scheduled run in a session of the pool of its own. Idempotent;
         # the window can retry with the ``start_scheduler`` RPC.

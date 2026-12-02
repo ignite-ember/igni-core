@@ -213,6 +213,8 @@ def test_the_pool_rpcs_are_the_eight_handlers_and_publish_every_method_they_answ
         RpcMethod.TERMINAL_INPUT,
         RpcMethod.TERMINAL_RESIZE,
         RpcMethod.TERMINAL_CLOSE,
+        RpcMethod.TERMINAL_LIST,
+        RpcMethod.TERMINAL_ATTACH,
     }
 
 

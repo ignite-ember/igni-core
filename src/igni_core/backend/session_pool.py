@@ -288,6 +288,19 @@ class SessionPool:
         # loaded session don't resume it twice. Also held during
         # ``evict_idle`` so we never evict a runtime mid-resume.
         self._create_lock = asyncio.Lock()
+        self._deletion_watchers: list[Callable[[str], None]] = []
+
+    def watch_deletions(self, watcher: Callable[[str], None]) -> None:
+        """``watcher(session_id)`` is told each session deleted for good."""
+        self._deletion_watchers.append(watcher)
+
+    def deleted(self, session_id: str) -> None:
+        """``session_id`` was deleted for good: tell whoever keeps something of it."""
+        for watcher in self._deletion_watchers:
+            try:
+                watcher(session_id)
+            except Exception:
+                logger.exception("a watcher of session %s's deletion failed", session_id)
 
     @property
     def default(self) -> SessionRuntime:

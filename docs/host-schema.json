@@ -514,6 +514,54 @@
       ]
     },
     {
+      "name": "Workspace",
+      "doc": "What a window's dock shows for the session it shows: that session's own open files, file tree and terminal tab. Each session has its own; showing another session shows its workspace.",
+      "fields": [
+        {
+          "name": "files",
+          "type": "list[str]",
+          "doc": "The files open as tabs, in the order opened.",
+          "optional": false
+        },
+        {
+          "name": "active_file",
+          "type": "str | None",
+          "doc": "The file the viewer shows.",
+          "optional": true
+        },
+        {
+          "name": "folder",
+          "type": "str | None",
+          "doc": "Where the file tree is: a folder (ending in `/`) or what it searches for; empty for the project's root.",
+          "optional": true
+        },
+        {
+          "name": "terminal",
+          "type": "str | None",
+          "doc": "The terminal tab shown, by its `terminal_id`.",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "WorkspaceChange",
+      "doc": "A window's workspace changed, or it showed another session's.",
+      "fields": [
+        {
+          "name": "window",
+          "type": "str",
+          "doc": "The window whose workspace changed.",
+          "optional": false
+        },
+        {
+          "name": "workspace",
+          "type": "Workspace",
+          "doc": "The workspace as it now is.",
+          "optional": false
+        }
+      ]
+    },
+    {
       "name": "Toast",
       "doc": "A transient message on screen.",
       "fields": [
@@ -4555,6 +4603,19 @@
           "permission": null,
           "inherit_permission": true,
           "stage": 1
+        },
+        {
+          "name": "workspace",
+          "type": "Workspace",
+          "doc": "The dock's files and terminal tab for the session shown. Writable.",
+          "writable": true,
+          "changed_by": [
+            "workspace_changed"
+          ],
+          "constant": false,
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1
         }
       ],
       "signals": [
@@ -4652,6 +4713,15 @@
           "name": "scrolled",
           "type": "Scroll",
           "doc": "The transcript came to rest somewhere else, or started or stopped following the newest message.",
+          "wire": null,
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1
+        },
+        {
+          "name": "workspace_changed",
+          "type": "WorkspaceChange",
+          "doc": "The workspace changed, or the window showed another session's.",
           "wire": null,
           "permission": null,
           "inherit_permission": true,

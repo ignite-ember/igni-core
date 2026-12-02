@@ -266,6 +266,9 @@ async def _second_approval(rig: Rig) -> None:
 
 async def test_a_task_keeps_its_last_runs_sessions_and_a_line_for_every_run(rig: Rig) -> None:
     rig.settings.scheduler.keep_runs = 2
+    assert rig.orchestrator is not None
+    deleted: list[str] = []
+    rig.orchestrator.pool.watch_deletions(deleted.append)
     first = await rig.schedule("Check the nightly build")
     await rig.run_of(first)
     occurrences = [first]
@@ -285,6 +288,8 @@ async def test_a_task_keeps_its_last_runs_sessions_and_a_line_for_every_run(rig:
     assert {r.session_id for r in runs[:2]} <= listed
     assert not {r.session_id for r in runs[2:]} & listed
     assert all(r.outcome is RunOutcome.SUCCEEDED for r in runs)
+    # Whoever keeps something of a session (its terminals) is told it went.
+    assert sorted(deleted) == sorted(r.session_id for r in runs[2:])
 
 
 # ── The run mode ─────────────────────────────────────────────────

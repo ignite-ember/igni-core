@@ -24,6 +24,7 @@ from igni_core.extensions.host.window_values import (
     Scroll,
     Sidebar,
     Toast,
+    Workspace,
 )
 from igni_core.extensions.install_service import server_name
 
@@ -115,7 +116,7 @@ class UiNavigationMembers(WindowModelMembers):
 
 
 class UiContentMembers(WindowModelMembers):
-    """What the window shows: its preview, selection, draft and scroll."""
+    """What the window shows: its preview, selection, draft, scroll and workspace."""
 
     @get("ui.preview")
     async def preview(self, c: Call) -> Any:
@@ -176,6 +177,14 @@ class UiContentMembers(WindowModelMembers):
     async def scroll_to(self, c: Call) -> Any:
         position = Scroll.to(str(c.params["message_id"]))
         return self.write(c, WindowFieldName.SCROLL, position)
+
+    @get("ui.workspace")
+    async def workspace(self, c: Call) -> Workspace:
+        return self.read(c, WindowFieldName.WORKSPACE)
+
+    @put("ui.workspace")
+    async def set_workspace(self, c: Call) -> None:
+        self.write(c, WindowFieldName.WORKSPACE, c.value)
 
 
 class UiNoticeMembers(WindowModelMembers):

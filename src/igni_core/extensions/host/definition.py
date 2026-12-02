@@ -289,6 +289,33 @@ TYPES = (
         field("composer", "Composer", "The composer as it now is."),
     ),
     typedef(
+        "Workspace",
+        "What a window's dock shows for the session it shows: that session's own open "
+        "files, file tree and terminal tab. Each session has its own; showing another "
+        "session shows its workspace.",
+        field("files", "list[str]", "The files open as tabs, in the order opened."),
+        field("active_file", "str | None", "The file the viewer shows.", optional=True),
+        field(
+            "folder",
+            "str | None",
+            "Where the file tree is: a folder (ending in `/`) or what it searches for; "
+            "empty for the project's root.",
+            optional=True,
+        ),
+        field(
+            "terminal",
+            "str | None",
+            "The terminal tab shown, by its `terminal_id`.",
+            optional=True,
+        ),
+    ),
+    typedef(
+        "WorkspaceChange",
+        "A window's workspace changed, or it showed another session's.",
+        field("window", "str", "The window whose workspace changed."),
+        field("workspace", "Workspace", "The workspace as it now is."),
+    ),
+    typedef(
         "Toast",
         "A transient message on screen.",
         field("type", "str", "Always `toast`: what this is."),
@@ -1728,6 +1755,13 @@ OBJECTS = (
                 changed_by=["dialog_opened", "dialog_closed"],
             ),
             prop("scroll", "Scroll", "Where the transcript is.", changed_by=["scrolled"]),
+            prop(
+                "workspace",
+                "Workspace",
+                "The dock's files and terminal tab for the session shown. Writable.",
+                changed_by=["workspace_changed"],
+                writable=True,
+            ),
         ),
         signals=(
             signal("navigated", "Route", "The page stack changed."),
@@ -1745,6 +1779,11 @@ OBJECTS = (
                 "Scroll",
                 "The transcript came to rest somewhere else, or started or stopped "
                 "following the newest message.",
+            ),
+            signal(
+                "workspace_changed",
+                "WorkspaceChange",
+                "The workspace changed, or the window showed another session's.",
             ),
         ),
         methods=(

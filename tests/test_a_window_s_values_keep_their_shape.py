@@ -229,6 +229,7 @@ def test_a_window_with_nothing_set_is_closed_empty_and_unfocused() -> None:
         "dialog": None,
         "scroll": {"message_id": None, "at_bottom": True},
         "focused": False,
+        "workspace": {"files": [], "active_file": None, "folder": "", "terminal": None},
     }
     assert WindowInfo(id="w").model_dump() == {
         "id": "w",

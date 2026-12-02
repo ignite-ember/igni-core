@@ -83,6 +83,7 @@ class _Rig:
         self.ended: list[tuple[str, int | None]] = []
         self.terminal = Terminal(
             terminal_id="term-1",
+            session_id="chat-1",
             client_id="window-1",
             process=self.pty,
             cwd="/p",

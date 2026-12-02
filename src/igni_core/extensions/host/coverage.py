@@ -92,10 +92,11 @@ NOT_REACHABLE: tuple[Unreachable, ...] = (
     ),
     Unreachable(
         key="terminal",
-        what="The window's interactive terminal (`terminal_open`, `terminal_input`, "
-        "`terminal_resize`, `terminal_close`, and the `terminal_output` and `terminal_exited` "
-        "pushes)",
-        why="The person's own shell on igni's machine, for the window that opened it alone: "
+        what="The interactive terminal (`terminal_open`, `terminal_list`, `terminal_attach`, "
+        "`terminal_input`, `terminal_resize`, `terminal_close`, and the `terminal_output` and "
+        "`terminal_exited` pushes)",
+        why="The person's own shell on igni's machine, for igni's windows showing the chat it "
+        "was opened for alone: "
         "an extension that could type into it would run any command as the person, past "
         "every approval.",
     ),
@@ -258,6 +259,8 @@ RPC_UNREACHABLE: dict[RpcMethod, str] = {
     RpcMethod.TERMINAL_INPUT: "terminal",
     RpcMethod.TERMINAL_RESIZE: "terminal",
     RpcMethod.TERMINAL_CLOSE: "terminal",
+    RpcMethod.TERMINAL_LIST: "terminal",
+    RpcMethod.TERMINAL_ATTACH: "terminal",
     RpcMethod.REPORT_VISUALIZATION_VERDICT: "verdict",
     RpcMethod.SET_SCHEDULED_TASK_MODE: "run_mode",
     RpcMethod.SET_TIME_ZONE: "time_zone",

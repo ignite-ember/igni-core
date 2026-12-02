@@ -69,6 +69,7 @@ class TestAWindowHydratesFromTheModel:
             "dialog",
             "scroll",
             "focused",
+            "workspace",
         }
         assert state["sidebar"] == {"open": False, "width": None, "section": None}
         assert state["composer"] == {"text": "", "attachments": [], "mode": "chat"}
@@ -382,8 +383,9 @@ class TestTheComposer:
         await rig.window_writes("w-1", "session", "other")
         assert ok(await rig.ask(ext, "get", "ui.composer"))["text"] == "for other"
         # The window was told: the composer it shows changed with the session.
-        last = (await rig.window_pushes("w-1"))[-1]
-        assert last["field"] == "composer" and last["value"]["text"] == "for other"
+        pushed = await rig.window_pushes("w-1")
+        composer = [p for p in pushed if p["field"] == "composer"][-1]
+        assert composer["value"]["text"] == "for other"
 
     async def test_attachments_are_the_files_the_draft_refers_to(self, rig: HostRig) -> None:
         ext = rig.install(host=["ui"])
