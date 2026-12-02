@@ -20,13 +20,15 @@ approval journal in the project's database. What we pin:
   sub-agent's) is dropped by the cancel too, and answering it continues
   nothing;
 * cancelling while a sub-agent waits on an approval ends the run, and
-  its question goes with it;
+  its question goes with it — also while the question is still being
+  written down, and from the journal before the run's stream ends;
 * cancelling an idle session still answers ``cancelled=false``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -39,6 +41,7 @@ from agno.run.requirement import RunRequirement
 
 from igni_core.backend.schemas_run import CancelRunResult
 from igni_core.backend.server import BackendServer
+from igni_core.core.approvals.journal_table import JournalTable
 from igni_core.core.config.settings_loader import SettingsLoader
 from igni_core.protocol import messages as msg
 from igni_core.protocol.rpc import RpcMethod
@@ -281,3 +284,59 @@ async def test_cancelling_while_a_sub_agent_waits_ends_the_run_and_its_question(
     assert team.ran == []
     restarted = _backend(project, _PausingTeam(), resume=backend.session_id)
     assert _waiting_ids(restarted) == [], "a restart does not ask again"
+
+
+@pytest.fixture
+def slow_journal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every approval-journal write takes a while, as on a busy disk."""
+    write = JournalTable._write
+
+    def slow(self: JournalTable, what: str, change: Any) -> Any:
+        time.sleep(0.05)
+        return write(self, what, change)
+
+    monkeypatch.setattr(JournalTable, "_write", slow)
+
+
+async def _cancel_a_delegated_run(project: Path, *, asked: bool) -> BackendServer:
+    """Delegate a run whose sub-agent asks, cancel it, and wait for its stream to end.
+
+    ``asked``: the cancel comes once the question is asked and waited on;
+    otherwise while it is still being written down.
+    """
+    backend = _backend(project, _PausingTeam())
+    coordinator = backend._session.sub_agent_hitl
+    backend._session.main_team = _TeamWhoseSubAgentPauses(coordinator)  # type: ignore[assignment]
+
+    async def run() -> None:
+        async for _ in backend.run_message("delegate it"):
+            pass
+
+    running = asyncio.create_task(run())
+    for _ in range(200):
+        if _waiting_ids(backend) and (not asked or coordinator.waiting_count):
+            break
+        await asyncio.sleep(0.01)
+    assert _waiting_ids(backend), "the sub-agent asked"
+    assert bool(coordinator.waiting_count) is asked
+
+    assert await _cancel(backend) == CancelRunResult(cancelled=True)
+    await asyncio.wait_for(running, 5)
+    return backend
+
+
+@pytest.mark.usefixtures("slow_journal")
+async def test_cancelling_while_the_question_is_written_down_drops_it(project: Path) -> None:
+    backend = await _cancel_a_delegated_run(project, asked=False)
+
+    assert _waiting_ids(backend) == [], "a window that attaches is shown no card"
+    restarted = _backend(project, _PausingTeam(), resume=backend.session_id)
+    assert _waiting_ids(restarted) == [], "a restart does not ask again"
+
+
+@pytest.mark.usefixtures("slow_journal")
+async def test_the_cancelled_run_s_stream_ends_once_its_question_is_gone(project: Path) -> None:
+    backend = await _cancel_a_delegated_run(project, asked=True)
+
+    restarted = _backend(project, _PausingTeam(), resume=backend.session_id)
+    assert _waiting_ids(restarted) == [], "a restart right after the cancel does not ask again"
