@@ -61,6 +61,7 @@ class GuestCredential:
         self._transport: GuestTransport | None = None
         self._moved: Callable[[], None] = lambda: None
         self._signed_in: Callable[[], None] = lambda: None
+        self._renewed: Callable[[], None] = lambda: None
         #: The state last pushed to the windows; ``None`` before the keeper said any.
         self._last: StateChange | None = None
         #: A person's scheduled runs, held while the VM needs a sign-in.
@@ -76,17 +77,21 @@ class GuestCredential:
         transport: GuestTransport,
         moved: Callable[[], None],
         signed_in: Callable[[], None] | None = None,
+        renewed: Callable[[], None] | None = None,
     ) -> None:
         """Make the keeper, for a VM bound to a producer through ``producer.env``.
 
         ``moved`` is called after each change of its state has been pushed;
         ``signed_in`` each time the state becomes ``ready`` from anything
-        else (the first good credential, a sign-in after a refusal).
+        else (the first good credential, a sign-in after a refusal);
+        ``renewed`` after every token written, the first and each renewal.
         """
         self._transport = transport
         self._moved = moved
         if signed_in is not None:
             self._signed_in = signed_in
+        if renewed is not None:
+            self._renewed = renewed
         if bound is None or api_url is None:
             # Nothing keeps a credential here: nothing for runs to wait for.
             self.runs.release()
@@ -99,6 +104,7 @@ class GuestCredential:
             exchange=VmCredentialExchange(api_url),
             producer=bound.producer,
             on_state=self._state_moved,
+            on_token=self._renewed,
             after_wake=self._after_wake,
             in_use=lambda: transport.client_count > 0,
         )

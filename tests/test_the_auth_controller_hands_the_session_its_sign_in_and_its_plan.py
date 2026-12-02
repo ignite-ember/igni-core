@@ -41,11 +41,14 @@ def _controller(
     )
     status = object()
     group_policy = MagicMock()
+    settings = SimpleNamespace(
+        auth=SimpleNamespace(credentials_file=path), api_url="", portal_url=""
+    )
     controller = AuthController(
-        SimpleNamespace(cloud_auth=cloud_auth),  # type: ignore[arg-type]
         SimpleNamespace(  # type: ignore[arg-type]
-            auth=SimpleNamespace(credentials_file=path), api_url="", portal_url=""
+            cloud_auth=cloud_auth, settings=settings, refresh_models=MagicMock()
         ),
+        settings,  # type: ignore[arg-type]
         status_provider=lambda: status,  # type: ignore[arg-type,return-value]
         portal=portal if portal is not None else MagicMock(),
         group_policy=group_policy,

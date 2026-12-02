@@ -750,8 +750,11 @@ the volume once; igni takes it when it appears, without a restart. The
 credential lives in `IGNI_VM_CREDENTIAL_FILE` (on the volume, `0600`,
 replaced atomically and fsynced); the 15-minute access token igni gets
 from it goes to `IGNI_ACCESS_TOKEN_FILE` (the run directory), which every
-part of igni already reads on every credentials load, so nothing else
-changes when it is renewed. Renewal (`vm-credential` grant) runs a minute
+part of igni already reads on every credentials load. Every token written
+is told to every session of the pool, as a desktop sign-in is: one that
+started before the credential arrived reads igni server's models and the
+group's pack then, and one holding an earlier token takes the renewed
+one. Renewal (`vm-credential` grant) runs a minute
 before expiry, after a restore, and one at a time; every exchange rotates
 the credential, and the new one is written before the token is. A crash
 between the exchange and that write leaves the rotated-away credential

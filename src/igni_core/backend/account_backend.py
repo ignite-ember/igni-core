@@ -108,6 +108,9 @@ class AccountHolder:
     def settings(self) -> Settings:
         return self._settings
 
+    def refresh_models(self) -> None:
+        """No agent here, so no model to read."""
+
     def rebuild_main_team(self) -> None:
         """No agent here."""
 

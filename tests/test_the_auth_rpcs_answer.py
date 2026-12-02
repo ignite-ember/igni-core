@@ -124,6 +124,25 @@ def test_set_server_hands_over_the_api_url_then_the_portal_url() -> None:
     )
 
 
+def test_a_chosen_server_is_announced_to_every_session_of_the_process() -> None:
+    handler, ctx = _handler()
+    choice = ServerChoice(api_url="https://api.acme.io", portal_url="")
+    ctx.backend.controllers.auth.set_server.return_value = choice
+
+    handler.methods()[RpcMethod.SET_SERVER]({"api_url": "https://api.acme.io"})
+
+    ctx.login.notify_server_chosen.assert_called_once_with("https://api.acme.io", "")
+
+
+def test_a_refused_server_is_announced_to_nobody() -> None:
+    handler, ctx = _handler()
+    ctx.backend.controllers.auth.set_server.return_value = ServerChoice.refused("no")
+
+    handler.methods()[RpcMethod.SET_SERVER]({"api_url": "http://plain.example"})
+
+    ctx.login.notify_server_chosen.assert_not_called()
+
+
 def test_set_server_without_an_api_url_is_refused() -> None:
     handler, ctx = _handler()
     with pytest.raises(RpcArgsError, match="api_url"):

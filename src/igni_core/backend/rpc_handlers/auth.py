@@ -136,4 +136,8 @@ class AuthRpcHandler(RpcHandler):
         breaks that rule), ``error`` saying why and nothing stored. Fails when the user configuration file cannot be read or
         written.
         """
-        return self._controllers.auth.set_server(args.api_url, args.portal_url)
+        choice = self._controllers.auth.set_server(args.api_url, args.portal_url)
+        if not choice.error:
+            # Every other session of this process talks to it too.
+            self._ctx.login.notify_server_chosen(choice.api_url, choice.portal_url)
+        return choice

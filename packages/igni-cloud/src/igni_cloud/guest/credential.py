@@ -36,6 +36,10 @@ igni needs is an exchange of it, and every exchange rotates it:
   is never handed out (:mod:`igni_cloud.credentials`): a call to igni
   server waits in :meth:`VmCredentials.ready` for the renewal, or
   renews at once — the rotation rules above unchanged.
+* **Who hears of it.** Each change of state is told (``on_state``), and
+  each token written (``on_token``): a running igni that holds the token
+  it read before re-reads it, and one that started without any reads
+  igni server's models and its group's pack then (``docs/CLOUD.md`` §9).
 * **What it was used for.** Each exchange says ``use``: ``client`` when
   a client was connected since the last one, ``scheduled_run`` after a
   scheduled run succeeded (renewed at once, so igni server hears it the
@@ -252,6 +256,7 @@ class VmCredentials:
         exchange: VmCredentialExchange,
         producer: str,
         on_state: Callable[[StateChange], None] | None = None,
+        on_token: Callable[[], None] | None = None,
         after_wake: Callable[..., Awaitable[None]] | None = None,
         in_use: Callable[[], bool] | None = None,
         clock: Callable[[], float] = time.time,
@@ -262,6 +267,8 @@ class VmCredentials:
         #: ``person:<id>``, ``app:<id>`` or ``space:<id>``.
         self._producer = producer
         self._on_state = on_state
+        #: Told after every token written: the first, and each renewal.
+        self._on_token = on_token
         #: Until the first answer after a wake (``burst=True``: and the requests sent with it).
         self._after_wake = after_wake
         #: Whether a client is connected now.
@@ -412,6 +419,11 @@ class VmCredentials:
         self._expires_at = self._clock() + grant.expires_in
         self._set(CredentialState.READY, "")
         self._arm(max(1.0, grant.expires_in - self.RENEW_BEFORE_SECONDS))
+        if self._on_token is not None:
+            try:
+                self._on_token()
+            except Exception:
+                logger.exception("telling of the renewed token failed")
 
     def _write(self, grant: TokenGrant) -> None:
         # The new credential first: the one presented no longer works.

@@ -34,7 +34,7 @@ def test_the_running_session_follows_the_new_server(tmp_path) -> None:
         portal_url="https://portal.old.example.com",
         auth=SimpleNamespace(credentials_file=str(tmp_path / "creds.json")),
     )
-    session = SimpleNamespace(cloud_auth=MagicMock())
+    session = SimpleNamespace(cloud_auth=MagicMock(), settings=settings)
     controller = AuthController(
         session,  # type: ignore[arg-type]
         settings,  # type: ignore[arg-type]
@@ -64,7 +64,7 @@ def test_choosing_the_same_server_again_keeps_its_portal(tmp_path) -> None:
         auth=SimpleNamespace(credentials_file=str(tmp_path / "creds.json")),
     )
     controller = AuthController(
-        SimpleNamespace(cloud_auth=MagicMock()),  # type: ignore[arg-type]
+        SimpleNamespace(cloud_auth=MagicMock(), settings=settings),  # type: ignore[arg-type]
         settings,  # type: ignore[arg-type]
         status_provider=MagicMock(),
         portal=MagicMock(),

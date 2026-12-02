@@ -3,9 +3,12 @@
 Exposes a single class, :class:`AuthController`:
 
 * :meth:`AuthController.login` — browser-callback OAuth flow.
-* :meth:`AuthController.reload_cloud_credentials` — refresh
-  :class:`CloudCredentials` on the session (post-login) and rebuild
-  the main team.
+* :meth:`AuthController.reload_cloud_credentials` — read the server's
+  model catalogue, refresh :class:`CloudCredentials` on the session
+  (post-login) and rebuild the main team.
+* :meth:`AuthController.follow_sign_in` /
+  :meth:`AuthController.follow_server` — the same for a session that
+  did not make the change itself (another runtime of the pool).
 * :meth:`AuthController.clear_cloud_credentials` — logout inverse.
 * :meth:`AuthController.discover_server` / :meth:`AuthController.set_server`
   — which server this install talks to.
@@ -90,14 +93,46 @@ class AuthController:
         result = await BrowserSignIn(self._portal, self._store, self._group_policy).login(on_status)
         if result.ok:
             self.reload_cloud_credentials()
+            # A backend launched signed out never started the timer.
+            self._group_policy.start_polling()
         return result
 
     def reload_cloud_credentials(self) -> msg.StatusUpdate:
-        """Reload cloud credentials after login."""
+        """Reload cloud credentials after login, with the server's models."""
+        # The catalogue first: the rebuild picks the default model, and
+        # a backend launched signed out has no model until it is read.
+        self._session.refresh_models()
         # Share the controller's :class:`CredentialsStore` so the
         # session sees the exact file the login flow just wrote.
         self._session.cloud_auth.replace(CloudCredentials(store=self._store))
         return self._status_provider()
+
+    def follow_sign_in(self, api_url: str, portal_url: str) -> None:
+        """Take on a sign-in made elsewhere: another session, or the layer's own credential."""
+        self.follow_server(api_url, portal_url)
+        saved = CloudCredentials(store=self._store)
+        token = saved.access_token
+        held = self._session.cloud_auth.credentials
+        models = self._session.settings.models
+        if token and token == held.access_token and models.registry:
+            # The session that signed in, which read the catalogue itself.
+            return
+        if token and models.registry and self._same_sign_in(held, saved):
+            # The same sign-in's token, renewed: nothing to read or rebuild.
+            self._session.cloud_auth.renew(saved)
+            self._group_policy.start_polling()
+            return
+        self.reload_cloud_credentials()
+        if token:
+            # The group's pack now, then on the timer: started without a token, neither ran.
+            self._group_policy.start()
+
+    @staticmethod
+    def _same_sign_in(held: CloudCredentials, saved: CloudCredentials) -> bool:
+        """Both tokens readable and issued to the same person of the same organisation."""
+        if held.claims is None or saved.claims is None:
+            return False
+        return (held.user_id, held.org_id) == (saved.user_id, saved.org_id)
 
     def clear_cloud_credentials(self) -> msg.StatusUpdate:
         """Sign out of igni server, as ``/logout`` does: the saved
@@ -166,15 +201,22 @@ class AuthController:
         if not portal and chosen == (self._settings.api_url or "").rstrip("/"):
             portal = (self._settings.portal_url or "").rstrip("/")
         self._user_config_store.set_server(chosen, portal)
+        self.follow_server(chosen, portal)
+        logger.info("server set to %s", chosen)
+        return ServerChoice(api_url=chosen, portal_url=portal)
+
+    def follow_server(self, api_url: str, portal_url: str) -> None:
+        """Talk to ``api_url`` from now on, without writing it down."""
         # The settings object this controller was built with is the
         # one every later call reads, so it has to learn too — a
         # config file the running process disagrees with is the
-        # confusing half of this operation.
-        self._settings.api_url = chosen
-        # Empty: derived from the new server, never the old server's.
-        self._settings.portal_url = portal
-        self._session.cloud_auth.use_server(chosen)
-        self._portal = PortalClient(api_url=chosen, portal_url=portal or None)
+        # confusing half of this operation. The session's own may be a
+        # newer one (a workspace-trust change reloads it), and the model
+        # catalogue reads that one.
+        for settings in {id(s): s for s in (self._settings, self._session.settings)}.values():
+            settings.api_url = api_url
+            # Empty: derived from the new server, never the old server's.
+            settings.portal_url = portal_url
+        self._session.cloud_auth.use_server(api_url)
+        self._portal = PortalClient(api_url=api_url, portal_url=portal_url or None)
         self._group_policy.use_portal(self._portal)
-        logger.info("server set to %s", chosen)
-        return ServerChoice(api_url=chosen, portal_url=portal)

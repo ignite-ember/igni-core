@@ -165,7 +165,7 @@ def test_choosing_a_server_moves_the_real_session_auth_to_it(tmp_path: Path) -> 
         auth=SimpleNamespace(credentials_file=str(tmp_path / "creds.json")),
     )
     controller = AuthController(
-        SimpleNamespace(cloud_auth=auth),  # type: ignore[arg-type]
+        SimpleNamespace(cloud_auth=auth, settings=settings),  # type: ignore[arg-type]
         settings,  # type: ignore[arg-type]
         status_provider=MagicMock(),
         portal=MagicMock(),
