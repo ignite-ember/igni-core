@@ -33,6 +33,8 @@ from igni_core.core.config.llm_call_logger import LlmCallLogger
 from igni_core.core.config.message_sanitizer import MessageSanitizer
 from igni_core.core.config.reply_ending import ANTHROPIC, ReplyCutRetries, ReplyEnding
 from igni_core.core.config.tool_names import ToolNameBoundary
+from igni_core.core.config.tool_result_images import ToolResultImages
+from igni_core.core.config.vision_tool_text import VisionToolText
 
 
 class LoggingClaude(ToolNameBoundary, ReplyCutRetries, Claude):
@@ -55,17 +57,17 @@ class LoggingClaude(ToolNameBoundary, ReplyCutRetries, Claude):
 
     def invoke(self, *args, **kwargs):
         self._log_call("invoke", args, kwargs, stream=False)
-        args, kwargs = self._sanitizer.sanitize_call(args, kwargs, vision=self.vision)
+        args, kwargs = self._for_wire(args, kwargs)
         return super().invoke(*args, **kwargs)
 
     async def ainvoke(self, *args, **kwargs):
         self._log_call("ainvoke", args, kwargs, stream=False)
-        args, kwargs = self._sanitizer.sanitize_call(args, kwargs, vision=self.vision)
+        args, kwargs = self._for_wire(args, kwargs)
         return await super().ainvoke(*args, **kwargs)
 
     def invoke_stream(self, *args, **kwargs):
         self._log_call("invoke_stream", args, kwargs, stream=True)
-        args, kwargs = self._sanitizer.sanitize_call(args, kwargs, vision=self.vision)
+        args, kwargs = self._for_wire(args, kwargs)
         ending = self._reply_ending()
         with ending.watching():
             yield from super().invoke_stream(*args, **kwargs)
@@ -73,12 +75,36 @@ class LoggingClaude(ToolNameBoundary, ReplyCutRetries, Claude):
 
     async def ainvoke_stream(self, *args, **kwargs):
         self._log_call("ainvoke_stream", args, kwargs, stream=True)
-        args, kwargs = self._sanitizer.sanitize_call(args, kwargs, vision=self.vision)
+        args, kwargs = self._for_wire(args, kwargs)
         ending = self._reply_ending()
         with ending.watching():
             async for chunk in super().ainvoke_stream(*args, **kwargs):
                 yield chunk
         ending.check()
+
+    def _for_wire(self, args: tuple, kwargs: dict) -> tuple[tuple, dict]:
+        """The call as this model is sent it: sanitized, and with a vision model's images and tool line."""
+        args, kwargs = self._sanitizer.sanitize_call(args, kwargs, vision=self.vision)
+        args, kwargs = ToolResultImages.anthropic_call(args, kwargs, vision=self.vision)
+        return VisionToolText.call(args, kwargs, vision=self.vision)
+
+    # ── A tool's images ───────────────────────────────────────────
+
+    def _handle_function_call_media(
+        self, messages, function_call_results, send_media_to_model=True
+    ):
+        """Agno's, but a vision model's tool images stay on the tool message, to go inside its result."""
+        if not (self.vision and send_media_to_model):
+            return super()._handle_function_call_media(
+                messages, function_call_results, send_media_to_model
+            )
+        kept = [result.images for result in function_call_results]
+        for result in function_call_results:
+            result.images = None
+        super()._handle_function_call_media(messages, function_call_results, send_media_to_model)
+        for result, images in zip(function_call_results, kept, strict=True):
+            result.images = images
+        return None
 
     # ── How a reply ended ─────────────────────────────────────────
 

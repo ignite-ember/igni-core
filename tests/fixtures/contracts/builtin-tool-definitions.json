@@ -1,0 +1,627 @@
+[
+ {
+  "description": "Saves the contents to a file called `file_name` and returns the file name if successful.",
+  "external_execution": false,
+  "name": "save_file",
+  "parameters": {
+   "properties": {
+    "contents": {
+     "description": "The contents to save.",
+     "type": "string"
+    },
+    "encoding": {
+     "type": "string"
+    },
+    "file_name": {
+     "description": "The name of the file to save to.",
+     "type": "string"
+    },
+    "overwrite": {
+     "description": "Overwrite the file if it already exists.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "contents",
+    "file_name"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Create a new file. Fails if the file already exists.",
+  "external_execution": false,
+  "name": "create_file",
+  "parameters": {
+   "properties": {
+    "content": {
+     "description": "File content.",
+     "type": "string"
+    },
+    "file_path": {
+     "description": "Path for the new file.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_path",
+    "content"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Replace a specific string in a file. The old_string must appear exactly once.",
+  "external_execution": false,
+  "name": "edit_file",
+  "parameters": {
+   "properties": {
+    "file_path": {
+     "description": "Path to the file to edit.",
+     "type": "string"
+    },
+    "new_string": {
+     "description": "The replacement text.",
+     "type": "string"
+    },
+    "old_string": {
+     "description": "The exact text to find and replace. Must be unique in the file.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_path",
+    "old_string",
+    "new_string"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Replace ALL occurrences of a string in a file.",
+  "external_execution": false,
+  "name": "edit_file_replace_all",
+  "parameters": {
+   "properties": {
+    "file_path": {
+     "description": "Path to the file to edit.",
+     "type": "string"
+    },
+    "new_string": {
+     "description": "The replacement text.",
+     "type": "string"
+    },
+    "old_string": {
+     "description": "The text to find.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_path",
+    "old_string",
+    "new_string"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Wait until a background process exits, then report how it went.\nUse this when the next thing you do depends on the result: a\nbuild, a test run, a migration, a deploy. It sleeps until the\nprocess is actually finished — no polling, no turn burned every\nthirty seconds — and returns the exit code, the duration, and\nthe tail of the output.\n\nPrefer :meth:`watch_process` when you want to *look in on*\nsomething that is supposed to keep running, like a dev server.\nPrefer this when you want to *wait for* something that is\nsupposed to stop.\n\nBranch on the exit code in the returned text: it reads\n``[Exited with code 0 …]`` on success and a non-zero code on\nfailure.",
+  "external_execution": false,
+  "name": "await_process",
+  "parameters": {
+   "properties": {
+    "pid": {
+     "description": "Process ID to wait for, as returned by\n``run_shell_command(background=True)``.",
+     "type": "integer"
+    },
+    "timeout_seconds": {
+     "description": "Give up waiting after this long and say so,\nleaving the process running. Default 1 hour, capped at\n24; the cap exists so a wedged process cannot pin a\nsession open forever, not because waiting is discouraged.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pid"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "List all running background processes.",
+  "external_execution": false,
+  "name": "list_processes",
+  "parameters": {
+   "properties": {},
+   "required": [],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "Read recent output from a running or finished background process.\nThe agent can call this repeatedly — both before and after the\nprocess has finished — and pass different ``tail`` values\n(e.g. ``tail=50`` to peek, then ``tail=500`` to dig deeper if\nthe peek looked off). The buffer is in-memory, capped at\n~1MB per process. After the first read of a finished\nprocess, an eviction task (default 10 min) is armed; each\nsubsequent read resets it, so as long as the agent is\nactively engaging with the output the entry sticks around.\nUse ``stop_process(pid)`` to free it explicitly while it's\nstill running.",
+  "external_execution": false,
+  "name": "read_process_output",
+  "parameters": {
+   "properties": {
+    "pid": {
+     "description": "Process ID returned by run_shell_command.",
+     "type": "integer"
+    },
+    "tail": {
+     "description": "Number of lines to return. Default 100.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pid"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "Run a shell command and return its output.\nPass ONE shell command string — exactly as you would type it at\na terminal. The string is executed via ``/bin/sh -c``, so full\nshell syntax works: pipes ``|``, redirection ``>`` / ``2>&1``,\nchaining ``&&`` / ``||`` / ``;``, variable expansion ``$VAR``,\nenv-var prefixes (``PATH=X cmd``), command substitution\n``$(...)``, globs, and builtins like ``cd`` / ``export``.\n\nDO NOT pass an argv list — pass a single string.\n    Good: ``\"ls -la | wc -l\"``\n    Good: ``\"cd portal && npm run build\"``\n    Bad:  ``[\"ls\", \"-la\"]``\n\nFor short-lived commands (ls, git, grep, cat, curl), waits up to\n`timeout` seconds and returns the output.\n\nFor long-running commands (servers, watchers, anything that runs\nindefinitely), you MUST set background=True. This starts the process\nand returns its PID with initial output. Use watch_process(pid) to\nmonitor and stop_process(pid) to stop.\n\nExamples of commands that MUST use background=True:\n- uvicorn, gunicorn, flask run, npm start, python -m http.server\n- docker compose up, npm run dev, tail -f, watch\n- Any command that starts a server or runs indefinitely\n\nIf a foreground command exceeds the timeout, it is automatically\nbackgrounded and its PID is returned.",
+  "external_execution": false,
+  "name": "run_shell_command",
+  "parameters": {
+   "properties": {
+    "background": {
+     "description": "If True, start in background and return PID immediately.",
+     "type": "boolean"
+    },
+    "command": {
+     "description": "A single shell command string.",
+     "type": "string"
+    },
+    "tail": {
+     "description": "Number of output lines to return. Default 100.",
+     "type": "integer"
+    },
+    "timeout": {
+     "description": "Max seconds to wait for the command to finish. Default 7.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "command"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Stop a running background process.",
+  "external_execution": false,
+  "name": "stop_process",
+  "parameters": {
+   "properties": {
+    "pid": {
+     "description": "Process ID to stop.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pid"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Watch a background process for a period, then return new output.\nCollects output for `seconds` seconds (or until the process exits),\nthen returns only the NEW lines produced during that window. Use this\nafter starting a background process to verify it works, or to monitor\na running server for errors. Call repeatedly to keep watching.",
+  "external_execution": false,
+  "name": "watch_process",
+  "parameters": {
+   "properties": {
+    "pid": {
+     "description": "Process ID to watch.",
+     "type": "integer"
+    },
+    "seconds": {
+     "description": "How many seconds to watch (1–30). Default 10.",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pid"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "Use this function to get the latest news from the web.",
+  "external_execution": false,
+  "name": "search_news",
+  "parameters": {
+   "properties": {
+    "max_results": {
+     "description": "(optional, default=5) The maximum number of results to return.",
+     "type": "integer"
+    },
+    "query": {
+     "description": "(str) The query to search for.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Use this function to search the web for a query.",
+  "external_execution": false,
+  "name": "web_search",
+  "parameters": {
+   "properties": {
+    "max_results": {
+     "description": "(optional, default=5) The maximum number of results to return.",
+     "type": "integer"
+    },
+    "query": {
+     "description": "(str) The query to search for.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Fetch and return JSON from a URL.",
+  "external_execution": false,
+  "name": "fetch_json",
+  "parameters": {
+   "properties": {
+    "url": {
+     "description": "The URL to fetch JSON from.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Fetch URL content and extract text.",
+  "external_execution": false,
+  "name": "fetch_url",
+  "parameters": {
+   "properties": {
+    "max_length": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Maximum content length to return. Omit to use\nthe fetcher's configured limit."
+    },
+    "url": {
+     "description": "The URL to fetch.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Cancel a scheduled task (stops recurring tasks too).",
+  "external_execution": false,
+  "name": "cancel_scheduled_task",
+  "parameters": {
+   "properties": {
+    "task_id": {
+     "description": "The task ID to cancel.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "List scheduled tasks.",
+  "external_execution": false,
+  "name": "list_scheduled_tasks",
+  "parameters": {
+   "properties": {
+    "include_done": {
+     "description": "If True, include completed/failed/cancelled tasks.",
+     "type": "boolean"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "Schedule a task for deferred or recurring execution.",
+  "external_execution": false,
+  "name": "schedule_task",
+  "parameters": {
+   "properties": {
+    "description": {
+     "description": "What the task should do (e.g., \"Review the codebase for security issues\").",
+     "type": "string"
+    },
+    "when": {
+     "description": "When to run it. Supports:\nOne-shot: \"in 5 minutes\", \"at 5pm\", \"tomorrow\", \"2026-03-20 14:00\"\nRecurring: \"every 30 minutes\", \"daily\", \"daily at 9am\",\n           \"hourly\", \"weekly\", \"every 2 hours\"",
+     "type": "string"
+    }
+   },
+   "required": [
+    "description",
+    "when"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "Insert a new cell at the given index.",
+  "external_execution": false,
+  "name": "notebook_add_cell",
+  "parameters": {
+   "properties": {
+    "cell_index": {
+     "description": "Position to insert at (0 = beginning). Use -1 to append.",
+     "type": "integer"
+    },
+    "cell_type": {
+     "description": "One of \"code\", \"markdown\", or \"raw\".",
+     "type": "string"
+    },
+    "file_path": {
+     "description": "Path to the .ipynb file.",
+     "type": "string"
+    },
+    "source": {
+     "description": "The cell source content.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_path",
+    "cell_index",
+    "cell_type",
+    "source"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Replace a cell's source content.\nClears outputs for code cells (standard Jupyter behavior for\nmodified cells).",
+  "external_execution": false,
+  "name": "notebook_edit_cell",
+  "parameters": {
+   "properties": {
+    "cell_index": {
+     "description": "Zero-based index of the cell to edit.",
+     "type": "integer"
+    },
+    "file_path": {
+     "description": "Path to the .ipynb file.",
+     "type": "string"
+    },
+    "new_source": {
+     "description": "The new source content for the cell.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_path",
+    "cell_index",
+    "new_source"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Read a Jupyter notebook and return a summary of all cells.",
+  "external_execution": false,
+  "name": "notebook_read",
+  "parameters": {
+   "properties": {
+    "file_path": {
+     "description": "Path to the .ipynb file.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_path"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "Read a specific cell's full source and outputs.",
+  "external_execution": false,
+  "name": "notebook_read_cell",
+  "parameters": {
+   "properties": {
+    "cell_index": {
+     "description": "Zero-based index of the cell to read.",
+     "type": "integer"
+    },
+    "file_path": {
+     "description": "Path to the .ipynb file.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_path",
+    "cell_index"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "Remove a cell by index.",
+  "external_execution": false,
+  "name": "notebook_remove_cell",
+  "parameters": {
+   "properties": {
+    "cell_index": {
+     "description": "Zero-based index of the cell to remove.",
+     "type": "integer"
+    },
+    "file_path": {
+     "description": "Path to the .ipynb file.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "file_path",
+    "cell_index"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ },
+ {
+  "description": "Render a json-render spec inline in the chat.\nThe FE has already rendered the card progressively as the\nmodel streamed this call's arguments — the ``_LoggingModel``\nwrapper emits ``CustomEvent(event=\"tool_call_input_delta\")``\non every model chunk, and ``orchestrate.py`` forwards each\nto the FE as a ``visualization_delta``. By the time this\nmethod actually executes, the card is already on screen and\nmarked ``final=True`` (via the ``ToolCallStartedEvent``\nhandler in orchestrate.py). This method just returns a\nconfirmation for the sub-agent's own recap; the wire-side\nwork is done.",
+  "external_execution": false,
+  "name": "visualize",
+  "parameters": {
+   "properties": {
+    "spec": {
+     "additionalProperties": true,
+     "description": "A json-render spec of the form\n``{\"root\": \"<id>\", \"elements\": {\"<id>\": {\"type\": ..., \"props\": ..., \"children\": [...]}}}``.\nAgno validates the tool call's arguments against this\nannotation *before* the body runs, so the annotation\nabsorbs whatever the model wrote instead of rejecting\nit — a spec the FE would have drawn must never fail\nthe call. It goes to the FE via the stream\ninterception; ``@json-render/core``'s ``validateSpec``\n/ ``Renderer`` fallback handle malformed input.",
+     "properties": {
+      "elements": {
+       "additionalProperties": {
+        "additionalProperties": true,
+        "description": "One element of a json-render spec.\n\n``type`` names a component from the FE's catalog and ``props``\ncarries that component's own data, so both stay free-form.",
+        "properties": {
+         "children": {
+          "items": {
+           "type": "string"
+          },
+          "title": "Children",
+          "type": "array"
+         },
+         "on": {
+          "additionalProperties": true,
+          "title": "On",
+          "type": "object"
+         },
+         "props": {
+          "additionalProperties": true,
+          "title": "Props",
+          "type": "object"
+         },
+         "type": {
+          "default": "",
+          "title": "Type",
+          "type": "string"
+         },
+         "visible": {
+          "anyOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "additionalProperties": true,
+            "type": "object"
+           },
+           {
+            "items": {
+             "additionalProperties": true,
+             "type": "object"
+            },
+            "type": "array"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "default": null,
+          "title": "Visible"
+         }
+        },
+        "title": "JsonRenderElement",
+        "type": "object"
+       },
+       "title": "Elements",
+       "type": "object"
+      },
+      "root": {
+       "title": "Root",
+       "type": "string"
+      },
+      "state": {
+       "additionalProperties": true,
+       "title": "State",
+       "type": "object"
+      }
+     },
+     "required": [
+      "root",
+      "elements"
+     ],
+     "title": "JsonRenderSpec",
+     "type": "object"
+    },
+    "title": {
+     "description": "A short label for the card (e.g. ``\"AAPL — Monthly\nClose\"``). The FE draws the card's own heading from the\nspec's components, so this is the label the BE records\nabout the card, not a heading it renders. Optional — a\nmissing title is the empty string, not a failure.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "spec"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": false
+ },
+ {
+  "description": "Read a document that is not plain text: PDF, Word (.docx), Excel (.xlsx, .xlsm, .xls), PowerPoint (.pptx), OpenDocument (.odt, .ods, .odp), RTF, EPUB, a saved email (.eml), a Jupyter notebook (.ipynb), or an Apple Numbers, Pages or Keynote file (through its preview). CSV and TSV files are read too, as a table.\nPlain-text and code files are not for this tool: read them with the shell, as before. A long document is cut, and the cut says which part to ask for next.",
+  "external_execution": false,
+  "name": "read_document",
+  "parameters": {
+   "properties": {
+    "part": {
+     "description": "Which part to read, as a range: \"21-40\", \"21-\" (to the end) or \"21\". It counts pages in a PDF (or an Apple file's preview), slides in a deck, sheets in a workbook, rows in a CSV or TSV, chapters in an EPUB, cells in a notebook, and paragraphs in a Word, OpenDocument or RTF document or an email's body. For rows of one sheet, write the sheet's name first: \"Sales!501-\". Leave it empty to read from the start.",
+     "type": "string"
+    },
+    "path": {
+     "description": "The document's path, absolute or relative to the project. Only files inside the project are read.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "type": "object"
+  },
+  "requires_confirmation": true
+ }
+]

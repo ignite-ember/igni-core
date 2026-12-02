@@ -66,6 +66,8 @@ class CloudModelEntry(BaseModel):
     #: ``POST /v1/messages``, anything else (or nothing, from an older
     #: server) for the ``/v1/chat/completions`` proxy.
     api: str | None = None
+    multimodal: bool = False
+    """igni server's flag that the model accepts image input; an older server leaves it out, which is no vision."""
 
 
 class CloudCatalogResponse(BaseModel):
@@ -229,6 +231,7 @@ class CloudModelCatalogClient:
                 proxy_url=self._proxy_url,
                 api=cloud_entry.api,
                 server_url=self._api_url.rstrip("/"),
+                vision=cloud_entry.multimodal,
             )
             for cloud_entry in catalog.models
             if cloud_entry.model_id

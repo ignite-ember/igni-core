@@ -7,10 +7,14 @@ import codecs
 from pathlib import Path
 from typing import Any, ClassVar
 
+from agno.agent import Agent
+from agno.team import Team
 from agno.tools import Toolkit
+from agno.tools.function import ToolResult
 
 from igni_core.core.documents.block import DocumentBlock
 from igni_core.core.documents.exceptions import DocumentRefused
+from igni_core.core.documents.image_file import ImageFile
 from igni_core.core.documents.notes import DocumentNotes
 from igni_core.core.documents.registry import DocumentReaders
 from igni_core.core.documents.window import ReadWindow
@@ -41,7 +45,9 @@ class ReadDocumentTools(Toolkit):
                     if name in requires_confirmation_tools:
                         func.requires_confirmation = True
 
-    async def read_document(self, path: str, part: str = "") -> str:
+    async def read_document(
+        self, path: str, part: str = "", agent: Agent | None = None, team: Team | None = None
+    ) -> str | ToolResult:
         """Read a document that is not plain text: PDF, Word (.docx), Excel (.xlsx, .xlsm, .xls), PowerPoint (.pptx), OpenDocument (.odt, .ods, .odp), RTF, EPUB, a saved email (.eml), a Jupyter notebook (.ipynb), or an Apple Numbers, Pages or Keynote file (through its preview). CSV and TSV files are read too, as a table.
 
         Plain-text and code files are not for this tool: read them with the shell, as before. A long document is cut, and the cut says which part to ask for next.
@@ -50,12 +56,22 @@ class ReadDocumentTools(Toolkit):
             path: The document's path, absolute or relative to the project. Only files inside the project are read.
             part: Which part to read, as a range: "21-40", "21-" (to the end) or "21". It counts pages in a PDF (or an Apple file's preview), slides in a deck, sheets in a workbook, rows in a CSV or TSV, chapters in an EPUB, cells in a notebook, and paragraphs in a Word, OpenDocument or RTF document or an email's body. For rows of one sheet, write the sheet's name first: "Sales!501-". Leave it empty to read from the start.
         """
-        return await asyncio.to_thread(self._read, path, part)
+        return await asyncio.to_thread(self._read, path, part, self._sees_images(agent, team))
 
-    def _read(self, raw: str, part: str) -> str:
-        """The document's text block, or the note that stands in for it."""
+    @staticmethod
+    def _sees_images(agent: Agent | None, team: Team | None) -> bool:
+        """Whether the model of the agent (or team) calling is flagged ``vision``."""
+        caller = agent if agent is not None else team
+        return getattr(getattr(caller, "model", None), "vision", False) is True
+
+    def _read(self, raw: str, part: str, vision: bool = False) -> str | ToolResult:
+        """The document's text block, the image a vision model sees, or the note that stands in for either."""
         try:
             target = DocumentAccess(self.base_dir, self._readers.bundle_extensions).check(raw)
+            if vision and ImageFile.claims(target):
+                image = ImageFile.read(target)
+                if image is not None:
+                    return image
             window = ReadWindow.parse(part, str(target))
             document = self._readers.read(target, window)
             if document is None:
