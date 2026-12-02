@@ -205,6 +205,7 @@ class CloudGuest(BackendHooks):
         on_rebind: Callable[[], None] | None = None,
         api_url: Callable[[], str | None] | None = None,
         on_signed_in: Callable[[], None] | None = None,
+        on_token_renewed: Callable[[], None] | None = None,
     ) -> None:
         """Start what runs while igni serves the producer.
 
@@ -212,7 +213,8 @@ class CloudGuest(BackendHooks):
         good: igni started before the VM had one (a warm base binds later),
         so what waits on a sign-in — the extensions igni server
         distributes — runs then, and again after the person signs the VM
-        in anew.
+        in anew. ``on_token_renewed`` is called after every token the VM
+        writes, so the sessions that read the token before re-read it.
         """
         self.credential.open(
             self.binding.bound,
@@ -220,6 +222,7 @@ class CloudGuest(BackendHooks):
             transport=transport,
             moved=self._rewrite_now,
             signed_in=on_signed_in,
+            renewed=on_token_renewed,
         )
         if orchestrator is not None:
             orchestrator.mount(VmSignInRpc(self.vm_sign_in))

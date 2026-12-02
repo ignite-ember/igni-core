@@ -45,7 +45,7 @@ class Principal(BaseModel):
     id: str
     #: Their organisation.
     org: str | None = None
-    #: The one group a person belongs to in ``org``; an app has none.
+    #: The one group a person belongs to in ``org``, or the group an admin assigned an app to.
     group: str | None = None
     #: The igni session the call comes from, when there is one.
     session: str | None = None
@@ -76,8 +76,8 @@ class SignedInPerson:
     Read fresh on every call, as the session is: signing in and out
     rewrites the credentials, and a principal remembered from before
     would answer for somebody who left. Their group comes from the last
-    extension listing — igni server reads it at the time it lists — and
-    the session token's snapshot only before any listing arrived.
+    extension listing — igni server reads it at the time it lists — and,
+    for a person, the session token's snapshot only before any listing arrived.
     """
 
     def __init__(self, credentials_file: str | None, store: ExtensionStore) -> None:
@@ -91,16 +91,17 @@ class SignedInPerson:
             return None
         claims = credentials.claims
         kind = self._kind_of(claims.kind if claims is not None else None)
+        listed = self._store.listing.group()
         if kind is not PrincipalKind.PERSON:
-            # An app's or a space's own token (a VM it runs in): no group.
+            # An app's or a space's own token (a VM it runs in): the group an admin assigned, as listed.
             return Principal(
                 kind=kind,
                 id=user_id,
                 org=credentials.org_id,
+                group=listed.group if listed is not None else None,
                 app=claims.app if claims is not None else None,
                 external_id=claims.external_id if claims is not None else None,
             )
-        listed = self._store.listing.group()
         return Principal(
             kind=PrincipalKind.PERSON,
             id=user_id,

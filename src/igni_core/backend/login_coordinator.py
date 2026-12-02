@@ -44,6 +44,7 @@ class LoginCoordinator:
         self._task: asyncio.Task[None] | None = None
         self._flow_id = ""
         self._signed_in: list[Callable[[], object]] = []
+        self._server_chosen: list[Callable[[str, str], object]] = []
 
     def on_signed_in(self, callback: Callable[[], object]) -> None:
         """Call ``callback`` after every successful sign-in.
@@ -54,6 +55,10 @@ class LoginCoordinator:
         logged and does not undo the sign-in.
         """
         self._signed_in.append(callback)
+
+    def on_server_chosen(self, callback: Callable[[str, str], object]) -> None:
+        """Call ``callback(api_url, portal_url)`` after every server choice."""
+        self._server_chosen.append(callback)
 
     async def start(self) -> LoginStarted:
         """Cancel any previous login attempt, kick off a new one,
@@ -127,3 +132,11 @@ class LoginCoordinator:
                 callback()
             except Exception:  # noqa: BLE001 — a listener must not fail the sign-in
                 logger.exception("a sign-in listener failed")
+
+    def notify_server_chosen(self, api_url: str, portal_url: str) -> None:
+        """Call the :meth:`on_server_chosen` listeners: this server is the one now."""
+        for callback in list(self._server_chosen):
+            try:
+                callback(api_url, portal_url)
+            except Exception:  # noqa: BLE001 — a listener must not fail the choice
+                logger.exception("a server-choice listener failed")

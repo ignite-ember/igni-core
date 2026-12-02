@@ -138,6 +138,10 @@ class SessionCloudAuth:
         self._creds = creds
         self._rebuild_team()
 
+    def renew(self, creds: CloudCredentials) -> None:
+        """Swap in the same sign-in's renewed token; the team holds nothing it changes."""
+        self._creds = creds
+
     def clear(self) -> None:
         """Drop the current credentials and rebuild the main team
         in the logged-out state."""

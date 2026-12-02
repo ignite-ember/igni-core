@@ -264,6 +264,14 @@ class BackendApp:
             ),
             cli_overrides=launch.cli_overrides,
         )
+        # A sign-in or a server choice made through one session reaches
+        # every session of the pool, models and all, without a restart.
+        login.on_server_chosen(orchestrator.follow_server)
+
+        def follow_sign_in() -> None:
+            orchestrator.follow_sign_in(backend.settings.api_url, backend.settings.portal_url or "")
+
+        login.on_signed_in(follow_sign_in)
         # When what extensions do to the prompts changes, every session's
         # agent is rebuilt, once, on the next turn of the loop.
         contributions.watch(AgentRefresh(loop=loop, refresh=orchestrator.refresh_agents).request)
@@ -321,6 +329,8 @@ class BackendApp:
             on_rebind=supervisor.request_shutdown,
             api_url=access.api_url,
             on_signed_in=login.notify_signed_in,
+            # A token the layer renews reaches every session the same way.
+            on_token_renewed=follow_sign_in,
         )
         startup = ExtensionStartup(
             runtime=extensions,

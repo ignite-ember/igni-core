@@ -284,6 +284,7 @@ class ModelRegistryEntry(BaseModel):
         proxy_url: str,
         api: str | None = None,
         server_url: str | None = None,
+        vision: bool = False,
     ) -> ModelRegistryEntry:
         """Build the canonical entry shape for a cloud-discovered model.
 
@@ -303,6 +304,8 @@ class ModelRegistryEntry(BaseModel):
         (``api="anthropic"``) is an ``anthropic`` entry at ``server_url``
         instead: the SDK adds ``/v1/messages``, and the chat proxy answers
         404 for such a model.
+
+        ``vision`` is the catalogue's ``multimodal`` flag for the model.
         """
         if api == "anthropic" and server_url:
             provider, url = "anthropic", server_url
@@ -314,6 +317,7 @@ class ModelRegistryEntry(BaseModel):
                 "model_id": model_id,
                 "url": url,
                 "api_key": CLOUD_TOKEN_SENTINEL,
+                "vision": vision,
                 "source": "cloud",
             }
         )

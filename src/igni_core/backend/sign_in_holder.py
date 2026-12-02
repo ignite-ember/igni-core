@@ -29,6 +29,10 @@ class SignInHolder(Protocol):
         """The settings in force; a sign-out may change the model they name."""
         ...
 
+    def refresh_models(self) -> None:
+        """Read the server's model catalogue into the settings."""
+        ...
+
     def rebuild_main_team(self) -> None:
         """Rebuild the agent on the settings as they are now."""
         ...

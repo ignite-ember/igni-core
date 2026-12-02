@@ -130,6 +130,14 @@ class SessionOrchestrator:
     def refresh_agents(self) -> None:
         self._sessions.refresh_agents()
 
+    def follow_server(self, api_url: str, portal_url: str) -> None:
+        """Every live session talks to ``api_url`` from now on."""
+        self._sessions.follow_server(api_url, portal_url)
+
+    def follow_sign_in(self, api_url: str, portal_url: str) -> None:
+        """Every live session takes on the sign-in just made."""
+        self._sessions.follow_sign_in(api_url, portal_url)
+
     async def open_session(self, session_id: str, project_dir: str | Path) -> SessionRuntime:
         """``session_id``'s runtime, a new session made in ``project_dir`` if it has none."""
         return await self._sessions.open_in(session_id, project_dir)

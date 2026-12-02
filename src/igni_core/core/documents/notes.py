@@ -16,6 +16,13 @@ class DocumentNotes:
         return f"[Text extracted from {path} ({count}):]"
 
     @staticmethod
+    def image(path: str, size: str) -> str:
+        """The line beside an image a vision model is shown."""
+        if not size:
+            return f"[Image read from {path}:]"
+        return f"[Image read from {path} ({size}):]"
+
+    @staticmethod
     def no_text(path: str) -> str:
         """A document that gave no text: empty, scanned, damaged or not what its name says."""
         return f"[No text could be extracted from {path}.]"

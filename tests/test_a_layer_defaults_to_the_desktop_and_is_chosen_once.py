@@ -90,6 +90,7 @@ class TestTheDoNothingBackendHooks:
                 on_rebind=lambda: None,
                 api_url=lambda: None,
                 on_signed_in=lambda: None,
+                on_token_renewed=lambda: None,
             )
             is None
         )
