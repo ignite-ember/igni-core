@@ -12,6 +12,7 @@ import pytest
 
 from igni_core.backend.pool_replier import PoolReplier
 from igni_core.backend.pool_rpcs import PoolRpcRouter, TerminalRpc
+from igni_core.backend.pool_rpcs.terminal import SessionFolder
 from igni_core.backend.terminal.terminal_process import (
     ExitCallback,
     OutputCallback,
@@ -90,6 +91,7 @@ class Rig:
         policy: ModePolicy | None = None,
         spawn: Spawn | None = None,
         audit: Any = None,
+        folder: SessionFolder | None = None,
     ) -> None:
         self.wire = Wire()
         self.policy = policy
@@ -100,14 +102,20 @@ class Rig:
                 send=self.wire.send, cwd=cwd, audit=audit, spawn=spawn
             )
         self.router = PoolRpcRouter(PoolReplier(self.wire))  # type: ignore[arg-type]
-        self.router.mount(TerminalRpc(self.terminals, policy=lambda: self.policy))
+        self.router.mount(TerminalRpc(self.terminals, policy=lambda: self.policy, folder=folder))
         self._ids = 0
 
     async def call(
-        self, method: RpcMethod, args: dict[str, Any], client: str = "window-1"
+        self,
+        method: RpcMethod,
+        args: dict[str, Any],
+        client: str = "window-1",
+        session: str = "",
     ) -> msg.RPCResponse:
         self._ids += 1
-        request = msg.RPCRequest(id=f"r{self._ids}", method=method.value, args=args)
+        request = msg.RPCRequest(
+            id=f"r{self._ids}", method=method.value, args=args, session_id=session
+        )
         if client:
             request.mark_from(client)
         await self.router.handle(request)
