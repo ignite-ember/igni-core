@@ -307,7 +307,9 @@ measure it on your own data before you act on an answer, and act on the
 probabilities, not on `answer` alone. It is not a chat model and cannot
 answer open questions. Extensions get Laya's general checkpoints —
 `english` for English text, `multilingual` for the rest, as Laya routes
-them. The Bypass guard's `typed-decisions` checkpoint is tuned on four
+them. `multilingual` is downloaded the first time a decision needs it;
+until it is there (and always when offline without it) `english` answers,
+and `model` says so. The Bypass guard's `typed-decisions` checkpoint is tuned on four
 synthetic workflows and is not offered; an extension that needs a
 fine-tuned model ships and runs its own.
 

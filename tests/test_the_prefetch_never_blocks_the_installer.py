@@ -34,7 +34,7 @@ def test_a_model_that_cannot_be_fetched_is_reported_on_stderr_and_exits_zero(tmp
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
-        "prefetch: loading igni's decision model (~1.7 GB on first run)"
+        "prefetch: loading igni's decision model (~1.6 GB on first run)"
     ]
     assert "prefetch: decision model not fetched: DecisionsUnavailable(" in result.stderr
     assert "ready" not in result.stdout
@@ -55,7 +55,7 @@ def test_a_model_that_loads_is_announced_and_exits_zero(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "prefetch: loading igni's decision model (~1.7 GB on first run)",
+        "prefetch: loading igni's decision model (~1.6 GB on first run)",
         "prefetch: decision model ready",
     ]
     assert result.stderr == ""

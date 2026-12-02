@@ -1,7 +1,7 @@
 """Laya, asked over HTTP: the backend's client for igni's decisions service.
 
 Laya answers typed questions — choice, score, yes/no — about a short
-text. It brings torch and ~1.7 GB of checkpoints, so it does not run in
+text. It brings torch and gigabytes of checkpoints, so it does not run in
 the backend: it runs in the decisions service
 (:mod:`igni_core.decisions_server`), and this client asks it. Two
 callers share the process's one client, :data:`process_laya`:

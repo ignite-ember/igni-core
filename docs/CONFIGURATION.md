@@ -935,6 +935,14 @@ cache (`~/.cache/huggingface/hub` by default), or set `HF_HOME` or
 incomplete copy is refused with a message saying this; Bypass mode then
 falls back to its rules alone and logs why, once.
 
+The prefetch fetches the `typed-decisions` and `english` checkpoints
+(about 1.6 GB). Air-gapped, `host.decide` then answers non-English text
+with `english`. To give it Laya's `multilingual` checkpoint as well (about
+600 MB), also run
+`HF_HOME=/tmp/laya huggingface-cli download convaiinnovations/laya --include "multilingual/*"`
+before copying. Online, the decisions service fetches it in the background
+the first time a decision needs it, and `english` answers until it is there.
+
 ## OpenTelemetry
 
 igni can send traces and metrics to **your own** OpenTelemetry collector, over
