@@ -33,13 +33,19 @@ from igni_core.core.tools.orchestrate_team_stream import TEAM_EVENT_HANDLERS, Te
 
 
 class _Coordinator:
-    def __init__(self, wait_error: BaseException | None = None) -> None:
+    def __init__(
+        self, wait_error: BaseException | None = None, push_error: BaseException | None = None
+    ) -> None:
         self.pushed: list[dict[str, Any]] = []
         self.waited: list[str] = []
         self.cleaned: list[str] = []
         self.wait_error = wait_error
+        #: Raised by the second push: the run cancelled mid-batch.
+        self.push_error = push_error
 
     async def push_requirement(self, req, *, run_id, agent_path, session_id):
+        if self.push_error is not None and self.pushed:
+            raise self.push_error
         self.pushed.append(
             {"req": req, "run_id": run_id, "agent_path": agent_path, "session_id": session_id}
         )
@@ -472,4 +478,16 @@ async def test_a_wait_that_fails_still_cleans_up_every_requirement(error):
         await handler._handle(team_events.RunPausedEvent(requirements=[_req(), _req()], run_id="r"))
 
     assert coordinator.cleaned == ["req-1", "req-2"]
+    assert team.continued == []
+
+
+async def test_a_cancel_during_a_later_push_cleans_up_the_questions_already_pushed():
+    coordinator = _Coordinator(push_error=asyncio.CancelledError())
+    handler, _, team = _handler(coordinator=coordinator)
+
+    with pytest.raises(asyncio.CancelledError):
+        await handler._handle(team_events.RunPausedEvent(requirements=[_req(), _req()], run_id="r"))
+
+    assert coordinator.cleaned == ["req-1"]
+    assert coordinator.waited == []
     assert team.continued == []

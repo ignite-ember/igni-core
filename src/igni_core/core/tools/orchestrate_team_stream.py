@@ -197,30 +197,32 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             )
             return None
         req_ids: list[str] = []
-        for req in to_ask:
-            # If Agno tagged the requirement with a member name (set
-            # for team-internal pauses), append it to the path so
-            # the FE shows e.g. ``review-team → security``.
-            member = getattr(req, "member_agent_name", None)
-            req_path = self._base_path + [member] if member else self._base_path
-            req_id = await coordinator.push_requirement(
-                req, run_id=run_id, agent_path=req_path, session_id=session_id or ""
-            )
-            req_ids.append(req_id)
-        pause_line = (
-            f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.PAUSE.value} "
-            f"awaiting approval ({len(req_ids)} tools)"
-            if len(req_ids) > 1
-            else f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.PAUSE.value} awaiting approval"
-        )
-        self._log_line(pause_line)
-        self._emit(
-            AgentPausedEvent(
-                agent_path=self._agent_path_for(state.current_agent),
-                count=len(req_ids),
-            )
-        )
+        # Every question pushed is dropped however the wait ends — a
+        # cancel during a later push included.
         try:
+            for req in to_ask:
+                # If Agno tagged the requirement with a member name (set
+                # for team-internal pauses), append it to the path so
+                # the FE shows e.g. ``review-team → security``.
+                member = getattr(req, "member_agent_name", None)
+                req_path = self._base_path + [member] if member else self._base_path
+                req_id = await coordinator.push_requirement(
+                    req, run_id=run_id, agent_path=req_path, session_id=session_id or ""
+                )
+                req_ids.append(req_id)
+            pause_line = (
+                f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.PAUSE.value} "
+                f"awaiting approval ({len(req_ids)} tools)"
+                if len(req_ids) > 1
+                else f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.PAUSE.value} awaiting approval"
+            )
+            self._log_line(pause_line)
+            self._emit(
+                AgentPausedEvent(
+                    agent_path=self._agent_path_for(state.current_agent),
+                    count=len(req_ids),
+                )
+            )
             for req_id in req_ids:
                 await coordinator.wait_resolved(req_id)
         finally:

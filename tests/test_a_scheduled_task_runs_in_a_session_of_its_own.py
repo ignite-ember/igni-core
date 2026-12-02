@@ -173,7 +173,7 @@ async def test_an_approval_pauses_the_run_and_answering_it_finishes_the_run(rig:
     assert waiting.give_up_at is not None
     assert not (rig.project / "deployed.txt").exists()
     assert (await rig.tasks.get(task.id)).status is TaskStatus.running  # type: ignore[union-attr]
-    nxt = [t for t in await rig.tasks.get_all() if t.id != task.id]
+    nxt = await eventually(lambda: _the_other_tasks(rig, task))
     assert [t.series_id for t in nxt] == [task.series_id], "the schedule did not wait"
     listed = {s.session_id: s for s in (await rig.backend.list_sessions()).sessions}
     assert listed[waiting.session_id].has_paused_run
