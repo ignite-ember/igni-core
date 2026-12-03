@@ -135,6 +135,15 @@ class ToolCallDetails(BaseModel):
     error_type: str | None = None
 
 
+class SettledCall(BaseModel):
+    """A paused call the permission policy confirmed before it ran."""
+
+    #: The evaluator step that allowed it (``PermissionOutcome.source``).
+    source: str
+    #: The session's permission mode when it was confirmed, when known.
+    mode: str | None = None
+
+
 class TerminalDetails(BaseModel):
     """Details variant for an interactive terminal opened or closed; never what was typed or shown."""
 

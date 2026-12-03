@@ -299,6 +299,8 @@ class VmCredentials:
         self._timer: asyncio.Future[None] | None = None
         self._watcher: asyncio.Future[None] | None = None
         self._sign_in_retry: asyncio.Future[None] | None = None
+        #: The session, organisation and occasion the pending retry signs in with.
+        self._retrying: tuple[str, str | None, str | None] | None = None
 
     @property
     def state(self) -> CredentialState:
@@ -388,10 +390,16 @@ class VmCredentials:
     async def sign_in(
         self, session_token: str, organisation: str | None = None, occasion: str | None = None
     ) -> StateChange:
-        """The gateway handed the person's session: exchange it for the VM's own credential."""
-        retry, self._sign_in_retry = self._sign_in_retry, None
-        if retry is not None:
+        """The gateway handed the person's session: exchange it for the VM's own credential.
+
+        The same session sent again while its retry waits keeps that retry's schedule.
+        """
+        retry = self._sign_in_retry
+        if retry is not None and not retry.done():
+            if self._retrying == (session_token, organisation, occasion):
+                return self._change()
             retry.cancel()
+        self._sign_in_retry = self._retrying = None
         return await self._sign_in(session_token, organisation, occasion, tries=0)
 
     async def _sign_in(
@@ -414,6 +422,7 @@ class VmCredentials:
                 else:
                     delay = self.SIGN_IN_RETRY_SECONDS[tries]
                     self._set(CredentialState.UNREACHABLE, f"{exc}; trying again in {delay:g} s")
+                    self._retrying = (session_token, organisation, occasion)
                     self._sign_in_retry = background.daemon(
                         self._sign_in_after(
                             delay, session_token, organisation, occasion, tries + 1

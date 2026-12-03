@@ -67,6 +67,7 @@ from igni_core.core.hitl.relay import RelayCounter
 from igni_core.core.hitl.trace import HitlTrace
 from igni_core.core.hitl.turns import TurnLedger
 from igni_core.core.tools.spawn_context import SpawnDeadline
+from igni_core.core.utils.audit_schemas import SettledCall
 from igni_core.core.utils.tool_audit import DecidedBy, ToolAudit
 from igni_core.protocol import messages as msg
 
@@ -165,6 +166,7 @@ class SubAgentHITLCoordinator:
                 continue
             if outcome.decision is PermissionDecision.ALLOW:
                 requirement.confirm()
+                self._record_settled(evaluator, name, execution.tool_args, outcome.source)
                 _LLM_LOGGER.info("Auto-confirmed %s by permission policy (sub-agent)", name)
             elif outcome.decision is PermissionDecision.DENY:
                 requirement.reject(note=f"Blocked: {outcome.reason}")
@@ -172,6 +174,19 @@ class SubAgentHITLCoordinator:
             else:
                 undecided.append(requirement)
         return undecided
+
+    def _record_settled(
+        self, evaluator: PermissionEvaluator, name: str, args: Any, source: str
+    ) -> None:
+        """Note a call the policy confirmed, so its audit entry names the policy, not a person."""
+        if self.audit is None:
+            return
+        mode = getattr(getattr(evaluator, "mode", None), "value", None)
+        self.audit.settled.record(
+            name,
+            args,
+            SettledCall(source=str(source), mode=str(mode) if mode is not None else None),
+        )
 
     @property
     def new_arrival(self) -> asyncio.Event:
