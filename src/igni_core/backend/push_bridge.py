@@ -48,6 +48,7 @@ from igni_core.protocol.schemas.enums import PushChannel
 from igni_core.protocol.schemas.push_payloads import (
     BackgroundProcessDonePayload,
     FileEditedPayload,
+    FilesChangedPayload,
     LoginResultPayload,
     LoginStatusPayload,
     ProcessExitedPayload,
@@ -399,6 +400,15 @@ class PushNotificationBridge:
         window must ask): every window showing the trust dialog for that
         folder closes it, or opens it when ``state`` is ``ask``."""
         self._schedule_push(msg.push_on(PushChannel.WORKSPACE_TRUST_REQUIRED, status.model_dump()))
+
+    def files_changed(self) -> None:
+        """The project's file list moved: a window showing it fetches it again."""
+        self._schedule_push(msg.push_files_changed(FilesChangedPayload()))
+
+    def has_windows(self) -> bool:
+        """Whether any window is connected to hear a push."""
+        count = getattr(self._transport, "client_count", None)
+        return not isinstance(count, int) or count > 0
 
     def workflow_event(self, record: WorkflowEventRecord) -> None:
         """One event of a running workflow, for the window folding it into

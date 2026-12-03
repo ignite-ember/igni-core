@@ -196,6 +196,12 @@ class FileCompletion(BaseModel):
         description="How many files matched in all; more than the length of `matches` "
         "when the list was cut at the limit."
     )
+    directories: list[str] = Field(
+        default_factory=list,
+        description="For an empty query, the folders with no listed file in them (an empty "
+        "folder, or one holding only ignored files), relative to the project folder; at "
+        "most the requested limit. Empty for any other query.",
+    )
 
 
 class SkillDefinition(BaseModel):

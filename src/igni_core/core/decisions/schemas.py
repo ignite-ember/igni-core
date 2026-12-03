@@ -178,6 +178,10 @@ class DecisionsUnavailable(Exception):
     """The decisions service could not be reached, or Laya could not load or run; nothing was decided."""
 
 
+class ModelUnavailable(DecisionsUnavailable):
+    """Laya itself could not load or run; asking again soon will not change that."""
+
+
 class DecisionTooLong(Exception):
     """The context and questions do not fit what Laya reads."""
 
@@ -192,6 +196,7 @@ __all__ = [
     "DecisionRequest",
     "DecisionTooLong",
     "DecisionsUnavailable",
+    "ModelUnavailable",
     "Priority",
     "QuestionKind",
     "Strict",

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
+import time
 from pathlib import Path
+from typing import NamedTuple
 
 # Directories to skip when git is not available
 _IGNORE_DIRS = {
@@ -26,36 +29,141 @@ _IGNORE_DIRS = {
     "*.egg-info",
 }
 
+#: How many folders inside one empty folder git reported are listed.
+_EMPTY_TREE_LIMIT = 200
 
-def _git_ls_files(project_dir: Path) -> list[str]:
-    """Run git ls-files and return relative paths."""
+#: A folder changed this close to the listing is looked at again next time.
+_COARSE_CLOCK_NS = 1_000_000_000
+
+#: The stamp of a folder that is gone.
+_GONE = -1
+
+
+class _Listing(NamedTuple):
+    """The project's files and the folders nothing listed lives in."""
+
+    files: list[str]
+    empty_dirs: list[str]
+
+
+def _ignored(name: str) -> bool:
+    return name in _IGNORE_DIRS or name.endswith(".egg-info")
+
+
+def _run_git(project_dir: Path, *args: str) -> str | None:
+    """``git``'s output, or ``None`` when it cannot run or fails."""
     try:
-        result = subprocess.run(
-            ["git", "ls-files", "--cached", "--others", "--exclude-standard"],  # noqa: S607 — git from PATH, as the user runs it
+        result = subprocess.run(  # noqa: S603 — git with an argv list, no shell
+            ["git", *args],  # noqa: S607 — git from PATH, as the user runs it
             cwd=project_dir,
             capture_output=True,
             text=True,
             timeout=10,
         )
-        if result.returncode == 0 and result.stdout.strip():
-            return sorted(result.stdout.strip().splitlines())
     except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
-        pass
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def _git_ls_files(project_dir: Path) -> list[str]:
+    """Run git ls-files and return relative paths."""
+    out = _run_git(project_dir, "ls-files", "--cached", "--others", "--exclude-standard")
+    if out and out.strip():
+        return sorted(out.strip().splitlines())
     return []
+
+
+def _git_deleted(project_dir: Path) -> set[str]:
+    """Tracked files that are gone from disk."""
+    out = _run_git(project_dir, "ls-files", "--deleted")
+    return set(out.splitlines()) if out else set()
+
+
+def _ancestors(files: list[str]) -> set[str]:
+    """Every folder on the way to the listed files, the project root as ``""``."""
+    dirs = {""}
+    for path in files:
+        cut = path.rfind("/")
+        while cut > 0:
+            parent = path[:cut]
+            if parent in dirs:
+                break
+            dirs.add(parent)
+            cut = path.rfind("/", 0, cut)
+    return dirs
+
+
+def _subfolders(project_dir: Path, top: str) -> list[str]:
+    """``top`` and the folders inside it, up to :data:`_EMPTY_TREE_LIMIT`."""
+    found = [top]
+    for root, dirnames, _ in os.walk(project_dir / top):
+        dirnames[:] = sorted(d for d in dirnames if not _ignored(d))
+        rel = Path(root).relative_to(project_dir).as_posix()
+        for name in dirnames:
+            if len(found) >= _EMPTY_TREE_LIMIT:
+                return found
+            found.append(f"{rel}/{name}")
+    return found
+
+
+def _git_empty_dirs(project_dir: Path, files: list[str]) -> list[str]:
+    """Folders git does not ignore that hold no listed file."""
+    out = _run_git(project_dir, "ls-files", "--others", "--exclude-standard", "--directory")
+    if not out:
+        return []
+    shown = _ancestors(files)
+    empty: list[str] = []
+    for entry in out.splitlines():
+        if not entry.endswith("/"):
+            continue
+        top = entry.rstrip("/")
+        if top in shown or _ignored(top.rsplit("/", 1)[-1]):
+            continue
+        empty.extend(_subfolders(project_dir, top))
+    return sorted(empty)
+
+
+def _walk(project_dir: Path) -> _Listing:
+    """Walk the tree, skipping common non-project dirs."""
+    files: list[str] = []
+    dirs: list[str] = []
+    for root, dirnames, filenames in os.walk(project_dir):
+        dirnames[:] = [d for d in dirnames if not _ignored(d)]
+        rel = Path(root).relative_to(project_dir).as_posix()
+        prefix = "" if rel == "." else f"{rel}/"
+        if prefix:
+            dirs.append(rel)
+        for name in filenames:
+            if not _ignored(name) and os.path.isfile(os.path.join(root, name)):
+                files.append(prefix + name)
+    shown = _ancestors(files)
+    return _Listing(sorted(files), sorted(d for d in dirs if d not in shown))
 
 
 def _fallback_list(project_dir: Path) -> list[str]:
     """Walk the directory tree, skipping common non-project dirs."""
-    files: list[str] = []
-    for path in project_dir.rglob("*"):
-        if not path.is_file():
-            continue
-        # Skip ignored directories
-        parts = path.relative_to(project_dir).parts
-        if any(p in _IGNORE_DIRS or p.endswith(".egg-info") for p in parts):
-            continue
-        files.append(str(path.relative_to(project_dir)))
-    return sorted(files)
+    return _walk(project_dir).files
+
+
+def _list(project_dir: Path) -> _Listing:
+    """The project as git sees it, or as a walk does when git lists nothing."""
+    files = _git_ls_files(project_dir)
+    if not files:
+        return _walk(project_dir)
+    deleted = _git_deleted(project_dir)
+    if not deleted:
+        return _Listing(files, _git_empty_dirs(project_dir, files))
+    files = [path for path in files if path not in deleted]
+    shown = _ancestors(files)
+    emptied = {d for d in _ancestors(sorted(deleted)) - shown if (project_dir / d).is_dir()}
+    return _Listing(files, sorted(emptied.union(_git_empty_dirs(project_dir, files))))
+
+
+def _stamp(path: Path) -> int:
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return _GONE
 
 
 def _score_match(query: str, path: str) -> int | None:
@@ -110,30 +218,67 @@ def _score_match(query: str, path: str) -> int | None:
 
 
 class FileIndex:
-    """Cached project file listing with fuzzy matching."""
+    """Cached project file listing with fuzzy matching.
+
+    Every folder the listing shows is stamped with its mtime, which moves
+    when an entry in it is added, removed or renamed: :meth:`stale_sync`
+    compares the stamps, so noticing a change costs a ``stat`` per folder.
+    """
 
     def __init__(self, project_dir: Path | None = None) -> None:
         self._project_dir = project_dir or Path.cwd()
         self._files: list[str] = []
+        self._empty_dirs: list[str] = []
+        self._stamps: dict[str, int] = {}
+        self._recheck = False
         self._loaded = False
 
     async def ensure_loaded(self) -> None:
-        """Load the file list (runs git ls-files in a thread)."""
+        """Load the file list (in a thread)."""
         if self._loaded:
             return
-        files = await asyncio.to_thread(_git_ls_files, self._project_dir)
-        if not files:
-            files = await asyncio.to_thread(_fallback_list, self._project_dir)
-        self._files = files
-        self._loaded = True
+        await asyncio.to_thread(self.refresh_sync)
 
-    def refresh_sync(self) -> None:
-        """Synchronously refresh the file list."""
-        files = _git_ls_files(self._project_dir)
-        if not files:
-            files = _fallback_list(self._project_dir)
-        self._files = files
+    def refresh_sync(self) -> bool:
+        """List the project again; whether the listing changed."""
+        started = time.time_ns()
+        listing = _list(self._project_dir)
+        stamps = {
+            rel: _stamp(self._project_dir / rel)
+            for rel in _ancestors(listing.files) | set(listing.empty_dirs)
+        }
+        # A folder that moved during the listing may have moved after git read it.
+        self._recheck = any(
+            stamp >= started - _COARSE_CLOCK_NS and self._stamps.get(rel) != stamp
+            for rel, stamp in stamps.items()
+        )
+        changed = listing.files != self._files or listing.empty_dirs != self._empty_dirs
+        self._files = listing.files
+        self._empty_dirs = listing.empty_dirs
+        self._stamps = stamps
         self._loaded = True
+        return changed
+
+    def stale_sync(self) -> bool:
+        """Whether a folder the listing shows has changed since it was made."""
+        return self._recheck or any(
+            _stamp(self._project_dir / rel) != stamp for rel, stamp in self._stamps.items()
+        )
+
+    def refresh_if_stale_sync(self) -> bool:
+        """List the project again if a folder changed; whether the listing did."""
+        if not self._loaded or not self.stale_sync():
+            return False
+        return self.refresh_sync()
+
+    async def refresh_if_stale(self) -> bool:
+        """:meth:`refresh_if_stale_sync`, in a thread."""
+        return await asyncio.to_thread(self.refresh_if_stale_sync)
+
+    @property
+    def empty_dirs(self) -> list[str]:
+        """Folders with no listed file in them, project-relative."""
+        return self._empty_dirs
 
     def match(self, query: str, limit: int = 100) -> list[str]:
         """Return files matching query via fuzzy subsequence match."""

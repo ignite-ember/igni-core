@@ -46,6 +46,7 @@ from igni_core.protocol.schemas.envelope import Direction, Message
 from igni_core.protocol.schemas.push_payloads import (
     BackgroundProcessDonePayload,
     FileEditedPayload,
+    FilesChangedPayload,
     LoginResultPayload,
     LoginStatusPayload,
     ProcessExitedPayload,
@@ -189,6 +190,11 @@ def push_user_sentiment(payload: UserSentimentPayload) -> PushNotification:
     return _push(PushChannel.USER_SENTIMENT, payload)
 
 
+def push_files_changed(payload: FilesChangedPayload) -> PushNotification:
+    """The ``files_changed`` push — the project's file list moved."""
+    return _push(PushChannel.FILES_CHANGED, payload)
+
+
 def push_terminal_output(payload: TerminalOutputPayload) -> PushNotification:
     """The ``terminal_output`` push — what a terminal's shell printed."""
     return _push(PushChannel.TERMINAL_OUTPUT, payload)
@@ -204,6 +210,7 @@ __all__ = [
     "PushPayload",
     "push_background_process_done",
     "push_file_edited",
+    "push_files_changed",
     "push_login_result",
     "push_login_status",
     "push_on",

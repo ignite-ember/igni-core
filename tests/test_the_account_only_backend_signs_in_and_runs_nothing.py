@@ -41,6 +41,7 @@ from igni_core.backend.account_backend import (
 from igni_core.backend.group_policy_sync import GroupPolicySync
 from igni_core.backend.lockfile import Lockfile
 from igni_core.backend.login_coordinator import LoginCoordinator
+from igni_core.backend.policy_nudges import PolicyNudges
 from igni_core.backend.push_bridge import PushNotificationBridge
 from igni_core.backend.rpc_binding import RpcBinding
 from igni_core.backend.rpc_handlers.auth import AuthRpcHandler
@@ -426,6 +427,8 @@ async def test_the_process_serves_its_window_and_runs_nothing(project, capsys, m
         return False
 
     monkeypatch.setattr(GroupPolicySync, "hydrate", hydrate)
+    followed: list[PolicyNudges] = []
+    monkeypatch.setattr(PolicyNudges, "start", lambda self: followed.append(self))
     app = AccountBackend(BackendLaunch(ws_port=0, project_dir=project))
     assert app.serving_port is None
     with _signal_handlers_restored():
@@ -462,6 +465,7 @@ async def test_the_process_serves_its_window_and_runs_nothing(project, capsys, m
 
     assert nothing.started == []
     assert hydrated, "the pack sync ran with the stored sign-in"
+    assert len(followed) == 1, "it follows the stream for a changed group policy"
     assert app.supervisor is not None and app.supervisor.phase is LifecyclePhase.STOPPED
     assert app.serving_port is None
 

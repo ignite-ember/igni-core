@@ -29,6 +29,9 @@ from igni_core.core.tools.orchestrate_stream_state import StreamState
 
 _stream_log = logging.getLogger("igni_core.llm_calls")
 
+#: The stored statuses of a run that ended without finishing.
+UNFINISHED_STATUSES = frozenset({"CANCELLED", "PAUSED"})
+
 
 class FinalizeResult(BaseModel):
     """What one attempt to read a finished run's answer found."""
@@ -43,6 +46,11 @@ class FinalizeResult(BaseModel):
     status: str | None = None
     #: Whether the store had a run for this id at all.
     found: bool = False
+
+    @property
+    def unfinished(self) -> bool:
+        """Whether the store says the run ended cancelled or still paused."""
+        return self.status in UNFINISHED_STATUSES
 
 
 class RunFinalizer:
@@ -61,7 +69,11 @@ class RunFinalizer:
         self._path = list(path)
 
     async def final_content(self) -> str:
-        """The run's final answer, ready to hand to the parent.
+        """The run's final answer, ready to hand to the parent."""
+        return (await self.read()).content or ""
+
+    async def read(self) -> FinalizeResult:
+        """The run's stored outcome, its answer cleaned and ready for the parent.
 
         The store is asked first; when it has nothing, the content
         the stream itself carried is used.
@@ -75,7 +87,7 @@ class RunFinalizer:
                 self._path,
                 len(content),
             )
-        return self.clean_final(content)
+        return result.model_copy(update={"content": self.clean_final(content)})
 
     async def fetch(self) -> FinalizeResult:
         """Ask Agno's session store for the run's output.
@@ -123,9 +135,9 @@ class RunFinalizer:
         return FinalizeResult(
             content=str(content) if content else None,
             # Agno reports a run's status as ``RunStatus``, a string
-            # enum. Coercing it here keeps the field a plain string
-            # whatever the store hands back.
-            status=str(status) if status is not None else None,
+            # enum. Its value keeps the field a plain string whatever
+            # the store hands back.
+            status=str(getattr(status, "value", status)) if status is not None else None,
             found=run_output is not None,
         )
 
@@ -142,4 +154,4 @@ class RunFinalizer:
         return content.replace("<think>", "").replace("</think>", "").strip()
 
 
-__all__ = ["FinalizeResult", "RunFinalizer"]
+__all__ = ["UNFINISHED_STATUSES", "FinalizeResult", "RunFinalizer"]

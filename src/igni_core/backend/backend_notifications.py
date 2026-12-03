@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from igni_core.backend.extensions_runtime import ExtensionsRuntime
@@ -39,11 +40,13 @@ class BackendNotifications:
         runtime: ExtensionsRuntime,
         mcp: Any,
         login: LoginCoordinator,
+        on_policy: Callable[[], None] | None = None,
     ) -> BackendNotifications:
         center = NotificationCenter(
             server=access.signed_in_server(),
             local=LocalNotificationStore.from_locator(StorageLocator.from_settings(settings)),
             announce=push_bridge.notifications_changed,
+            on_policy=on_policy,
         )
         notices = ExtensionNoticeReceiver(registry=runtime.registry, sink=center)
         if mcp is not None:

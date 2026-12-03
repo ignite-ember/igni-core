@@ -330,6 +330,8 @@ class PushChannel(StrEnum):
     """What a terminal's shell printed, to the windows watching it alone; the payload is ``TerminalOutputPayload``."""
     TERMINAL_EXITED = "terminal_exited"
     """A terminal's shell ended, told once to the windows watching it; the payload is ``TerminalExitedPayload``."""
+    FILES_CHANGED = "files_changed"
+    """The chat's project gained, lost or renamed a file or folder; the payload is ``FilesChangedPayload``."""
     UNKNOWN = "unknown"
 
     @classmethod

@@ -65,6 +65,12 @@ class GroupPolicySync:
         loop (a bare CLI utility) there is nothing to schedule on, so
         this does nothing.
         """
+        if self._session.cloud_auth.access_token:
+            self.refresh_now()
+            self.start_polling()
+
+    def refresh_now(self) -> None:
+        """Fetch the pack now, in the background, with the stored token; nothing without one or a loop."""
         token = self._session.cloud_auth.access_token
         if not token:
             return
@@ -78,7 +84,6 @@ class GroupPolicySync:
             reason="reading the group's policy",
             loop=loop,
         )
-        self.start_polling()
 
     def start_polling(self) -> None:
         """Re-check the group on a timer, if the deployment wants one.

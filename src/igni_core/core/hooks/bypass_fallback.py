@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 
 from igni_core.core.decisions import DecisionsUnavailable
+from igni_core.core.decisions.endpoints import URL_ENV
+from igni_core.core.layer import layers
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +28,14 @@ class RulesOnlyFallback:
     def notice(exc: Exception) -> str:
         """The warning: the safety model is not available, why, and how to turn it back on."""
         why = str(exc) if isinstance(exc, DecisionsUnavailable) and str(exc) else type(exc).__name__
+        fix = (
+            "Install igni-core[decisions] to turn it back on."
+            if layers.current().starts_decisions_service()
+            else f"Point {URL_ENV} at a shared decisions service to turn it back on."
+        )
         return (
             f"Bypass safety check: the safety model is not available ({why}), so only its rules "
-            "decide what to ask about. Install igni-core[decisions] to turn it back on."
+            f"decide what to ask about. {fix}"
         )
 
 

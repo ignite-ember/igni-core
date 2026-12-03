@@ -42,6 +42,7 @@ from igni_core.core.tools.orchestrate_spawn_types import (
     SubagentStopPayload,
 )
 from igni_core.core.tools.spawn_context import SpawnDeadline
+from igni_core.core.tools.spawn_outcome import SpawnOutcome
 
 
 class SpawnRunner:
@@ -74,8 +75,15 @@ class SpawnRunner:
         contract). Internally routes error branches through
         :class:`SpawnResult` before rendering via
         :meth:`_render_error` so the failure information is typed at
-        the boundary even though the outer return is a string.
+        the boundary even though the outer return is a string. A failed
+        spawn is reported to the audit of the call that ran it
+        (:class:`SpawnOutcome`).
         """
+        with SpawnOutcome.claimed() as outcome:
+            return await self._run(outcome)
+
+    async def _run(self, outcome: SpawnOutcome | None) -> str:
+        """:meth:`run`, reporting a failure to ``outcome``."""
         scope = self._context.scope
         session_id = self._context.wiring.session_id
 
@@ -132,7 +140,9 @@ class SpawnRunner:
                 )
             )
             return self.format_result(elapsed=elapsed, result=result, activity=activity)
-        except asyncio.TimeoutError:
+        except asyncio.TimeoutError as exc:
+            if outcome is not None:
+                outcome.fail(type(exc).__name__)
             envelope = SpawnResult(ok=False, message=self._timeout_message())
             await self._hooks.fire_stop_once(
                 SubagentStopPayload(
@@ -161,6 +171,8 @@ class SpawnRunner:
             )
             raise
         except Exception as exc:
+            if outcome is not None:
+                outcome.fail(type(exc).__name__)
             envelope = SpawnResult(ok=False, message=self._exception_message(exc))
             await self._hooks.fire_stop_once(
                 SubagentStopPayload(

@@ -30,6 +30,7 @@ from igni_core.core.tools.orchestrate_events import AgentCompletedEvent, Orchest
 from igni_core.core.tools.orchestrate_stream_context import StreamContext
 from igni_core.core.tools.orchestrate_stream_finalize import RunFinalizer
 from igni_core.core.tools.orchestrate_stream_state import StreamState
+from igni_core.core.tools.orchestrate_symbols import NO_BRIDGE
 
 _stream_log = logging.getLogger("igni_core.llm_calls")
 
@@ -151,8 +152,21 @@ class BaseStreamHandler(Generic[_TState]):
                     await coordinator.forget_spawn(run_id)
 
         self._ensure_agent_completed_emitted()
-        final = await self._finalizer().final_content()
-        return await self._shape_final(final), self.state.log
+        read = await self._finalizer().read()
+        if read.unfinished and not self.state.unfinished:
+            self.state.unfinished = self._unfinished_reason(read.status)
+        if self.state.unfinished:
+            # Agno's stand-in text for a paused or cancelled run is not an
+            # answer: the parent is told the run did not finish instead.
+            return "", self.state.log
+        return await self._shape_final(read.content or ""), self.state.log
+
+    def _unfinished_reason(self, status: str | None) -> str:
+        """Why a run the store holds as cancelled or paused did not finish."""
+        if status == "PAUSED":
+            return NO_BRIDGE
+        # Agno's own words for a cancelled run (``_normalize_cancellation_reason``).
+        return f"Run {self.state.current_run_id} was cancelled"
 
     def _first_stream(self) -> Any:
         """The stream the run starts with: a fresh run of the task."""
