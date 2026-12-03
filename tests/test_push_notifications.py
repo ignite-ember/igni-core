@@ -31,6 +31,7 @@ from igni_core.protocol.schemas.push import (
     PushNotification,
     push_background_process_done,
     push_file_edited,
+    push_files_changed,
     push_login_result,
     push_login_status,
     push_on,
@@ -45,6 +46,7 @@ from igni_core.protocol.schemas.push import (
 from igni_core.protocol.schemas.push_payloads import (
     BackgroundProcessDonePayload,
     FileEditedPayload,
+    FilesChangedPayload,
     LoginResultPayload,
     LoginStatusPayload,
     ProcessExitedPayload,
@@ -159,6 +161,7 @@ CASES = [
         PushChannel.FILE_EDITED,
         {"path": "/project/main.py"},
     ),
+    _Case(push_files_changed, FilesChangedPayload, PushChannel.FILES_CHANGED, {}),
     _Case(
         push_user_sentiment,
         UserSentimentPayload,
@@ -203,7 +206,7 @@ class TestEachFactoryBindsItsChannelToItsPayload:
 def test_every_channel_with_a_payload_model_has_a_factory():
     """A producer set that grows a payload model grows a factory.
 
-    The thirteen models in ``push_payloads`` are the channels igni produces
+    The fourteen models in ``push_payloads`` are the channels igni produces
     with a shape of its own; each one has a factory that takes it, so
     the pairing is spelled out once and cannot drift.
     """
@@ -218,6 +221,7 @@ def test_every_channel_with_a_payload_model_has_a_factory():
     assert models == {
         "BackgroundProcessDonePayload",
         "FileEditedPayload",
+        "FilesChangedPayload",
         "LoginResultPayload",
         "LoginStatusPayload",
         "ProcessExitedPayload",
@@ -233,6 +237,7 @@ def test_every_channel_with_a_payload_model_has_a_factory():
     assert factories == {
         "push_background_process_done",
         "push_file_edited",
+        "push_files_changed",
         "push_login_result",
         "push_login_status",
         "push_process_exited",

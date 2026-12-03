@@ -124,7 +124,11 @@ class RpcRouter:
         # Cached here so per-runtime routers each get their own
         # warm ``FileIndex`` instead of sharing one across sessions
         # (a stale index would list files from the wrong project).
-        file_completion = FileCompletionService(project_dir=backend.project_dir)
+        file_completion = FileCompletionService(
+            project_dir=backend.project_dir,
+            on_change=lambda: push.files_changed(),
+            watched=lambda: push.has_windows(),
+        )
         shell_runner = CapturedShellRunner(
             project_dir=backend.project_dir,
             supervisor=backend.supervisor,
@@ -145,14 +149,16 @@ class RpcRouter:
             extension_store=extension_store,
             notifications=notifications,
         )
+        self._file_completion = file_completion
         self._handlers: list[RpcHandler] = [handler(ctx) for handler in RPC_HANDLERS]
 
     def has_live_workflows(self) -> bool:
         return self._workflows.has_live_runs()
 
     async def close(self) -> None:
-        """Stop what this router started: its live workflow runs."""
+        """Stop what this router started: its live workflow runs and its files watch."""
         await self._workflows.close()
+        await self._file_completion.close()
 
     def build_table(self) -> dict[str, RpcCall]:
         """Produce the dispatch table ``{method_wire_string: call}``.
