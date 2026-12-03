@@ -21,6 +21,7 @@ from igni_core.core.config.cloud_models import (
     MergeResult,
 )
 from igni_core.core.config.settings import Settings
+from igni_core.core.session.remembered_model import RememberedModel
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +43,9 @@ class CloudModelCatalog:
     field.
     """
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, remembered: RememberedModel | None = None) -> None:
         self._settings = settings
+        self._remembered = remembered if remembered is not None else RememberedModel(settings)
 
     def use_settings(self, settings: Settings) -> None:
         """Merge into ``settings`` from now on — the session reloaded its own."""
@@ -97,14 +99,18 @@ class CloudModelCatalog:
                 "cloud_models: %d cloud entries already present, none added",
                 merge_result.skipped_existing,
             )
-        # Auto-pick the first entry as the default if nothing else
-        # has set it. Lets a brand-new install reach a usable state
-        # right after login without a hardcoded fallback name —
-        # whatever the server returns first is the choice.
+        # Nothing set a default: the person's last choice while it is
+        # served, else the first entry, so a brand-new install reaches a
+        # usable state right after login without a hardcoded name.
         if not settings.models.default and settings.models.registry:
-            settings.models.default = next(iter(settings.models.registry))
-            logger.info(
-                "Auto-selected default model from cloud discovery: %s",
-                settings.models.default,
-            )
+            chosen = self._remembered.recall()
+            if chosen in settings.models.registry:
+                settings.models.default = chosen
+                logger.info("Default model is the person's last choice: %s", chosen)
+            else:
+                settings.models.default = next(iter(settings.models.registry))
+                logger.info(
+                    "Auto-selected default model from cloud discovery: %s",
+                    settings.models.default,
+                )
         return added

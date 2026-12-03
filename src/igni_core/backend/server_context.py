@@ -79,6 +79,11 @@ class ContextController:
         #: then is no run of this process's, so igni stopped while it ran.
         self._started_at = int(time.time())
 
+    def use_settings(self, settings: Settings) -> None:
+        """Report from ``settings`` from now on — the session reloaded its own."""
+        self._settings = settings
+        self._models = ModelRegistry(settings)
+
     def get_status(self) -> msg.StatusUpdate:
         """Status-bar snapshot.
 
