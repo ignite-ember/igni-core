@@ -43,6 +43,11 @@ _ALLOWED_HOSTS: dict[str, str] = {
     "placeholder.invalid": "RFC 2606, a deliberately unroutable stand-in",
     "tauri.localhost": "not contacted: the desktop webview's Origin, which the "
     "backend's WebSocket accepts (transport/ws_auth.py)",
+    # Named in the message a workflow run gives when no node can start
+    # it. The one-time Node.js download is the desktop app's, which
+    # hands igni the binary through IGNI_NODE; igni itself fetches nothing.
+    "nodejs.org": "not contacted: where the 'workflows need Node.js' message "
+    "sends the person (backend/workflow_node.py)",
     # The one-time Neo4j and JDK downloads left with the local code
     # index: the CodeIndex extension makes them, and declares both hosts
     # in its manifest's `permissions.egress`.

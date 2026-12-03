@@ -13,6 +13,7 @@ import pytest
 
 from igni_core.backend.cmd_model import ModelCommand, cmd_model
 from igni_core.core.config.settings import Settings
+from igni_core.core.session.cloud_catalog import CloudModelCatalog
 from igni_core.core.session.core import Session
 from igni_core.protocol.messages import CommandAction, CommandResultKind
 
@@ -23,6 +24,7 @@ def _session(monkeypatch) -> Session:
     settings.models.default = "alpha"
     session = Session.__new__(Session)
     session.settings = settings
+    session.cloud_catalog = CloudModelCatalog(settings)
     session.rebuilds = 0
 
     def rebuild() -> None:

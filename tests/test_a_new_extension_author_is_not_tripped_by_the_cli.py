@@ -284,9 +284,9 @@ def test_the_service_scaffold_tests_pass_as_written(run, tmp_path):
 
 
 def test_ci_gives_the_scaffold_tests_an_interpreter_with_both_sdks():
-    """The test job sets IGNI_SDK_PYTHON for the suite, built from packages/."""
+    """The test shards set IGNI_SDK_PYTHON for the suite, built from packages/."""
     ci = (Path(__file__).parent.parent / ".github" / "workflows" / "ci.yml").read_text()
-    test_job = ci.split("\n  test:\n", 1)[1].split("\n  sandbox-linux:\n", 1)[0]
+    test_job = ci.split("\n  test-shard:\n", 1)[1].split("\n  test:\n", 1)[0]
     assert "IGNI_SDK_PYTHON" in test_job
     assert "packages/igni-extension" in test_job and "packages/igni-service" in test_job
 

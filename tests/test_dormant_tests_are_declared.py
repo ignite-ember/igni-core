@@ -53,6 +53,12 @@ DECLARED_GATES: dict[str, str] = {
         "runner, it makes the tests that need igni-sdk or igni-app fail "
         "rather than skip when a checkout is missing (tests/siblings.py)."
     ),
+    "IGNI_REQUIRE_NODE": (
+        "Not a way to switch tests off but the opposite: the `needs_node` tests "
+        "start a real `node` (the workflow runtime) and skip without one on PATH "
+        "locally (tests/conftest.py). CI's test shards install Node and set it "
+        "to 1, so a missing node fails those tests rather than skip."
+    ),
     "IGNI_TEST_LLM_API_KEY": (
         "Live model calls, which cost money per run. Not in the per-push "
         "CI: .github/workflows/live-model.yml runs them weekly and on "
