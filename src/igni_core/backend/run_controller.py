@@ -44,6 +44,7 @@ from agno.team import Team
 
 from igni_core.backend.interrupted_turn_recall import InterruptedTurnRecall
 from igni_core.backend.model_http_client_manager import ModelHttpClientManager
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.backend.pending_message_journal import PendingMessageJournal
 from igni_core.backend.prompt_builder import PromptBuilder
 from igni_core.backend.run_hook_gate import RunHookGate
@@ -148,6 +149,7 @@ class RunController:
         self._http_client_manager = http_client_manager or ModelHttpClientManager()
         self._prompt_builder = PromptBuilder(session)
         self._hook_gate = RunHookGate(lambda: session.hook_executor, lambda: session.session_id)
+        self._models = ModelListWait(lambda: session.settings)
         self._dispatcher = StreamEventDispatcher(session, self.checkpoint)
         self._phase = RunPhase.idle
         self._interrupted_summary: InterruptedRunSummary | None = None
@@ -888,6 +890,10 @@ class RunController:
         # it has to happen before ``main_team`` is read — otherwise the
         # run would use the team without the MCP tools.
         await self._ensure_mcp()
+
+        # A turn that beat igni server's model list waits for it, then
+        # reads the team that list rebuilt.
+        await self._models.until_loaded()
 
         team = self._session.main_team
 

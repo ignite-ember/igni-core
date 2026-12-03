@@ -4,7 +4,8 @@
 is the Bypass guard's raw question set on one checkpoint;
 ``POST /v1/decide`` (:class:`DecideCall` → :class:`DecideAnswer`) is an
 extension's ``host.decide``. A model that cannot load or run answers
-``503`` with a :class:`DecisionsFailure`; a request without the secret
+``503`` with a :class:`DecisionsFailure`, and with ``Retry-After`` when
+asking again soon will not help; a request without the secret
 answers ``401``. ``GET /v1/health`` says whether the model is loaded.
 
 The model runs off the event loop; the gate inside
@@ -26,7 +27,12 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from igni_core.core.decisions.laya_wire import LayaQuestions, LayaResult
-from igni_core.core.decisions.schemas import DecisionRequest, DecisionsUnavailable, Priority
+from igni_core.core.decisions.schemas import (
+    DecisionRequest,
+    DecisionsUnavailable,
+    ModelUnavailable,
+    Priority,
+)
 from igni_core.core.decisions.service_wire import (
     DecideAnswer,
     DecideCall,
@@ -60,6 +66,9 @@ class Activity:
 
 class DecisionsApp:
     """The Starlette app, over a model and a secret."""
+
+    #: How long a caller should leave a model that would not load alone.
+    RETRY_AFTER_S = 300
 
     def __init__(self, model: DecisionModel, secret: str) -> None:
         if not secret:
@@ -111,7 +120,12 @@ class DecisionsApp:
             answer = await run(call)
         except DecisionsUnavailable as exc:
             failure = DecisionsFailure(error="unavailable", detail=str(exc))
-            return JSONResponse(failure.model_dump(), status_code=503)
+            headers = (
+                {"retry-after": str(self.RETRY_AFTER_S)}
+                if isinstance(exc, ModelUnavailable)
+                else None
+            )
+            return JSONResponse(failure.model_dump(), status_code=503, headers=headers)
         finally:
             self.activity.in_flight -= 1
             self.activity.last = time.monotonic()

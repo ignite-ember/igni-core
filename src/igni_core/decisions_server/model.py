@@ -52,6 +52,7 @@ from igni_core.core.decisions.laya_wire import LayaBatchItem, LayaQuestions, Lay
 from igni_core.core.decisions.schemas import (
     DecisionRequest,
     DecisionsUnavailable,
+    ModelUnavailable,
     Priority,
 )
 from igni_core.decisions_server.multilingual import ENGLISH, MultilingualCheckpoint
@@ -149,7 +150,7 @@ class LayaModel:
                 raise self._unavailable(exc) from exc
 
     @staticmethod
-    def _unavailable(exc: Exception) -> DecisionsUnavailable:
+    def _unavailable(exc: Exception) -> ModelUnavailable:
         """The router loads each checkpoint the first time it is asked for it.
 
         Air-gapped, the copy on this machine is the only copy there is, so
@@ -161,11 +162,11 @@ class LayaModel:
         logger.warning("laya: could not run (%s: %s)", type(exc).__name__, exc)
         if air_gapped_by_environment():
             cache = hub.HF_HUB_CACHE
-            return DecisionsUnavailable(
+            return ModelUnavailable(
                 f"igni is air-gapped and its decision model in {cache} is incomplete "
                 f"({type(exc).__name__}). " + PRESEED_HINT.format(cache=cache)
             )
-        return DecisionsUnavailable(
+        return ModelUnavailable(
             f"igni's decision model could not be loaded or run ({type(exc).__name__})"
         )
 
@@ -199,7 +200,7 @@ class LayaModel:
                     raise
                 except Exception as exc:  # noqa: BLE001 — any load failure is "unavailable"
                     logger.warning("laya: could not load (%s)", type(exc).__name__)
-                    raise DecisionsUnavailable(
+                    raise ModelUnavailable(
                         f"igni's decision model could not be loaded ({type(exc).__name__})"
                     ) from exc
         return self._router
@@ -242,7 +243,7 @@ class LayaModel:
         hub.HF_HUB_OFFLINE = True
         cache = hub.HF_HUB_CACHE
         if not HubCache.has(BUNDLE_REPO):
-            raise DecisionsUnavailable(
+            raise ModelUnavailable(
                 f"igni is air-gapped, so its decision model ({BUNDLE_REPO}) is loaded only "
                 f"from the local cache, and it is not in {cache}. "
                 + PRESEED_HINT.format(cache=cache)
@@ -250,7 +251,7 @@ class LayaModel:
         try:
             return self._quietly(build)
         except Exception as exc:  # noqa: BLE001 — named, never retried online
-            raise DecisionsUnavailable(
+            raise ModelUnavailable(
                 f"igni is air-gapped and its decision model in {cache} is incomplete "
                 f"({type(exc).__name__}). " + PRESEED_HINT.format(cache=cache)
             ) from exc

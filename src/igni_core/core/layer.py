@@ -26,6 +26,9 @@ otherwise:
   (:meth:`Layer.connections_speak_for_extensions`,
   :meth:`Layer.extension_calls_need_page_mark`), and whether igni's own
   port serves the extensions' page files (:meth:`Layer.serves_page_files`);
+* whether igni starts its own decisions service
+  (:meth:`Layer.starts_decisions_service`), and whether a turn waits
+  for igni server's model list (:meth:`Layer.waits_for_server_models`);
 * what a backend does around its boot and serving (:meth:`Layer.backend`).
 
 **Choosing one.** :data:`layers`, the process's :class:`Layers`, reads
@@ -224,6 +227,14 @@ class Layer:
         and must keep running.
         """
         return True
+
+    def starts_decisions_service(self) -> bool:
+        """igni starts Laya's service beside itself when ``IGNI_DECISIONS_URL`` names none."""
+        return True
+
+    def waits_for_server_models(self) -> bool:
+        """A turn that finds no model waits for igni server's list, which loads after start."""
+        return False
 
     def backend(self) -> BackendHooks:
         return BackendHooks()
