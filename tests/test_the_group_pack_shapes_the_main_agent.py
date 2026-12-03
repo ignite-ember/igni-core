@@ -16,7 +16,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from igni_cloud.layer import CloudLayer
 
 from igni_core.core.agents import AgentPool
 from igni_core.core.config.group_policy.cache import GroupPolicyCache
@@ -48,7 +47,8 @@ GROUP_PROMPT = "<!-- section:identity -->\nYou are the Legal group's igni.\n<!--
 def layer(request: pytest.FixtureRequest) -> Iterator[str]:
     """Each test runs on the desktop's layer and on the cloud's."""
     if request.param == "cloud":
-        layers.install(CloudLayer())
+        cloud = pytest.importorskip("igni_cloud.layer")
+        layers.install(cloud.CloudLayer())
     yield request.param
     layers.reset()
 
