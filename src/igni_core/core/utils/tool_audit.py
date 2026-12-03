@@ -30,6 +30,7 @@ from enum import StrEnum
 from typing import Any
 
 from igni_core.core.utils.audit import AuditEntry, AuditLogger, ToolCallDetails
+from igni_core.core.utils.policy_settled_calls import PolicySettledCalls
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,8 @@ class ToolAudit:
         self._audit = audit
         self._session_id_ref = session_id_ref
         self._failed = 0
+        #: Sub-agents' paused calls the policy confirmed, not a person.
+        self.settled = PolicySettledCalls()
 
     @property
     def failed(self) -> int:

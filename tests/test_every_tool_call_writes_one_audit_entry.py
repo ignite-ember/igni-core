@@ -599,6 +599,43 @@ async def test_a_sub_agents_paused_and_approved_call_is_written_as_run_by_the_pe
 
 
 @pytest.mark.asyncio
+async def test_a_sub_agents_paused_call_the_mode_confirmed_is_written_as_run_by_the_mode(
+    audit: ToolAudit, log_path: Path
+) -> None:
+    """Auto mode confirms the sub-agent's pause by policy: nobody was asked."""
+    coordinator = SubAgentHITLCoordinator(audit=audit)
+    evaluator = PermissionEvaluator.from_strings(mode="bypassPermissions")
+    coordinator.use_policy(lambda: evaluator)
+    requirement = _requirement("run_shell_command", command="ls")
+    assert coordinator.settle_by_policy([requirement]) == []
+    agent = SimpleNamespace(
+        name="explorer", tools=[Function(name="run_shell_command", requires_confirmation=True)]
+    )
+    await ToolAuditHook(audit)(
+        name="run_shell_command", func=_Ran(), args={"command": "ls"}, agent=agent
+    )
+    details = _base(_only(log_path), agent="explorer", tool="run_shell_command", status="success")
+    assert details["decided_by"] == "mode"
+    assert details["mode"] == "bypassPermissions"
+
+
+@pytest.mark.asyncio
+async def test_a_policy_confirmation_does_not_cover_a_later_call_the_person_approved(
+    audit: ToolAudit, log_path: Path
+) -> None:
+    coordinator = SubAgentHITLCoordinator(audit=audit)
+    coordinator.use_policy(lambda: PermissionEvaluator.from_strings(mode="bypassPermissions"))
+    coordinator.settle_by_policy([_requirement("run_shell_command", command="ls")])
+    agent = SimpleNamespace(
+        name="explorer", tools=[Function(name="run_shell_command", requires_confirmation=True)]
+    )
+    hook = ToolAuditHook(audit)
+    await hook(name="run_shell_command", func=_Ran(), args={"command": "ls"}, agent=agent)
+    await hook(name="run_shell_command", func=_Ran(), args={"command": "ls"}, agent=agent)
+    assert [line["details"]["decided_by"] for line in _lines(log_path)] == ["mode", "person"]
+
+
+@pytest.mark.asyncio
 async def test_a_sub_agents_failing_call_is_written_as_an_error(
     audit: ToolAudit, log_path: Path
 ) -> None:
