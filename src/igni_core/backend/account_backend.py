@@ -32,8 +32,10 @@ from typing import Any
 
 from igni_core.backend import standing_policy
 from igni_core.backend.group_policy_sync import GroupPolicySync
+from igni_core.backend.igni_server_access import IgniServerAccess
 from igni_core.backend.in_flight_tasks import InFlightTasks
 from igni_core.backend.login_coordinator import LoginCoordinator
+from igni_core.backend.policy_nudges import PolicyNudges
 from igni_core.backend.pool_replier import PoolReplier, WindowsTransport
 from igni_core.backend.push_bridge import PushNotificationBridge
 from igni_core.backend.rpc_binding import NoArgs, RpcBinding, RpcCall
@@ -323,6 +325,7 @@ class AccountBackend:
         self._supervisor = supervisor
         sync: GroupPolicySync | None = None
         login: LoginCoordinator | None = None
+        nudges: PolicyNudges | None = None
         try:
             settings = BackendSettingsLoader(
                 self._launch.project_dir, self._gate, self._launch.cli_overrides
@@ -359,6 +362,16 @@ class AccountBackend:
             self._transport_builder.ready_line().emit()
             supervisor.mark_running()
             sync.start()
+            # The cloud runs igni for this person; this process hears when that changes.
+            nudges = PolicyNudges.build(
+                access=IgniServerAccess(
+                    credentials_file=settings.auth.credentials_file,
+                    api_url=lambda: holder.settings.api_url,
+                ),
+                sync=sync,
+                login=login,
+            )
+            nudges.start()
             logger.info("account-only backend serving: sign-in, server, plan and status")
             await self._serve(transport, dispatcher, supervisor.shutdown_event)
         except Exception as exc:
@@ -366,6 +379,9 @@ class AccountBackend:
         finally:
             if sync is not None:
                 sync.stop_polling()
+            if nudges is not None:
+                with contextlib.suppress(Exception):
+                    await nudges.stop()
             if login is not None:
                 with contextlib.suppress(Exception):
                     await login.cancel()

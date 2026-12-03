@@ -213,6 +213,7 @@ class BackendApp:
             runtime=extensions,
             mcp=backend.mcp_manager,
             login=login,
+            on_policy=backend.controllers.group_policy.refresh_now,
         )
         extensions.attach_faults(notifications.center)
         # Where igni's port serves the pages' files (the cloud), from the

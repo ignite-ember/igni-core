@@ -65,6 +65,7 @@ class NotificationCenter:
         server: SignedInServer,
         local: LocalNotificationStore,
         announce: Callable[[NotificationsChanged], None],
+        on_policy: Callable[[], None] | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         backoff: Backoff | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -74,6 +75,7 @@ class NotificationCenter:
             announce: Tell the client the counts moved. Called with the
                 merged counts, and what moved them, every time either half
                 changes.
+            on_policy: The stream said the person's group or its mode changed.
             transport, backoff, sleep: For tests — a fake igni server
                 and a clock that does not wait.
         """
@@ -85,6 +87,7 @@ class NotificationCenter:
             server,
             on_reconnect=self.wake,
             on_wake=self.wake,
+            on_policy=on_policy,
             transport=transport,
             backoff=backoff,
             sleep=sleep,
