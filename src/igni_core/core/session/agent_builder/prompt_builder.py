@@ -54,6 +54,7 @@ class PromptBuilder:
         prompt_loader: PromptLoader,
         contributions: PromptContributions,
         user_memory_available: bool = True,
+        main_prompt: str | None = None,
     ) -> None:
         self._project_dir = project_dir
         self._settings = settings
@@ -62,6 +63,7 @@ class PromptBuilder:
         self._agent_catalog = agent_catalog
         self._skill_descriptions = skill_descriptions
         self._prompt_loader = prompt_loader
+        self._main_prompt = main_prompt
 
     def compose(self) -> str:
         """igni's prompt, or an extension's override of it, with every edit applied.
@@ -71,11 +73,17 @@ class PromptBuilder:
         """
         composition = self._contributions.compose(
             PromptKind.MAIN.value,
-            self._prompt_loader.load("main_agent"),
+            self.base_prompt(),
             prepare=self.include_sections,
         )
         assert composition is not None  # igni always has a main prompt
         return self._prompt_loader.expand(composition.document.render())
+
+    def base_prompt(self) -> str:
+        """The group pack's main prompt, else igni's own ``main_agent.md``."""
+        if self._main_prompt:
+            return self._prompt_loader.expand(self._main_prompt.strip())
+        return self._prompt_loader.load("main_agent")
 
     def include_sections(self, prompt: str) -> str:
         """``{{PERSISTING}}``: a block kept in its own file, part of this prompt."""

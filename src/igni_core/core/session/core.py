@@ -150,6 +150,7 @@ class Session(SessionSurface):
         """
         try:
             AgentsBuilder(self).build_pools()
+            self.cloud_catalog.choose_default()
             self.rebuild_main_team()
             return True
         except Exception as exc:  # noqa: BLE001 — a live session outranks an update
@@ -181,6 +182,7 @@ class Session(SessionSurface):
                 available=sorted(registry.keys()),
             )
         self.settings.models.default = model_name
+        self.cloud_catalog.forget_pick()
         self.rebuild_main_team()
         return ModelSwitchResult(ok=True, model_name=model_name)
 
