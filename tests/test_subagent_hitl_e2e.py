@@ -32,6 +32,7 @@ from pydantic import BaseModel
 
 from igni_core.core.hitl.models import PendingEntry
 from igni_core.core.sub_agent_hitl import SubAgentHITLCoordinator
+from igni_core.core.tools.exceptions import SubAgentRunUnfinished
 from igni_core.core.tools.orchestrate_stream_context import StreamContext, StreamSinks
 from igni_core.core.tools.orchestrate_streaming import run_agent_streaming
 from igni_core.protocol import messages as msg
@@ -253,20 +254,17 @@ class TestSubAgentHITLPlumbing:
         assert agent._requirement.reject_note == "Blocked: the person declined 'edit_file'."
 
     @pytest.mark.asyncio
-    async def test_no_coordinator_passes_silently(self):
-        """Without a coordinator wired, the pause is a no-op (logs only) — the
-        spawn task completes without resuming. Confirms we haven't broken
-        the no-coordinator code path."""
+    async def test_no_coordinator_fails_the_spawn_instead_of_answering(self):
+        """Without a coordinator wired, nobody can answer the pause: the run
+        is not resumed, and the spawn fails rather than handing Agno's
+        paused stand-in back as the sub-agent's answer."""
         agent = _FakeAgent()
 
-        spawn_task = asyncio.create_task(_stream(agent))
+        with pytest.raises(SubAgentRunUnfinished) as raised:
+            await asyncio.wait_for(_stream(agent), timeout=2)
 
-        # No coordinator → the loop just falls through the pause event.
-        # Should complete (no resume happens, but no infinite wait either).
-        result, activity = await asyncio.wait_for(spawn_task, timeout=2)
         assert agent.acontinue_run_calls == []  # never resumed
-        # Activity log should mention the pause was dropped.
-        assert any("paused: no HITL bridge" in line for line in activity)
+        assert raised.value.reason == "paused: no HITL bridge available"
 
     @pytest.mark.asyncio
     async def test_coordinator_cleanup_after_resolve(self):
