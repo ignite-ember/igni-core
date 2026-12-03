@@ -20,6 +20,9 @@ from igni_core.backend.schemas_model import ModelSwitchResult
 from igni_core.core.config.model_entry import ModelRegistryEntry
 from igni_core.core.config.schemas.models import ModelsConfig
 from igni_core.core.config.user_config_store import UserConfigStore
+from igni_core.core.layer import Layer, layers
+from igni_core.core.session.client_state import ClientStateStore
+from igni_core.core.session.remembered_model import RememberedModel
 from igni_core.core.session.session_preferences import SessionPreferencesStore
 from igni_core.protocol import messages as msg
 
@@ -56,7 +59,9 @@ class _Rig:
         self.config_path = tmp_path / "home" / "config.yaml"
         self.user = UserConfigStore(self.config_path)
         self.prefs = SessionPreferencesStore(tmp_path / "state.db")
-        self.switcher = ModelSwitcher(self.session, self.prefs, self.user)
+        self.client_state = ClientStateStore(tmp_path / "igni.db")
+        remembered = RememberedModel(self.session.settings, self.user, self.client_state)  # type: ignore[arg-type]
+        self.switcher = ModelSwitcher(self.session, self.prefs, remembered)
 
     def saved_default(self) -> Any:
         if not self.config_path.is_file():
@@ -66,6 +71,28 @@ class _Rig:
 
 def _text(reply: msg.Info | msg.Error) -> str:
     return reply.text
+
+
+class _ReadsNoLocalSettings(Layer):
+    name = "no-local-settings"
+
+    def reads_local_settings(self) -> bool:
+        return False
+
+
+def test_where_no_config_file_is_read_the_choice_is_kept_in_the_database(
+    tmp_path: Path,
+) -> None:
+    layers.install(_ReadsNoLocalSettings())
+    rig = _Rig(tmp_path)
+
+    reply = rig.switcher.switch("text")
+
+    assert isinstance(reply, msg.Info)
+    assert "default for new sessions" not in reply.text
+    assert rig.saved_default() is None
+    kept = rig.client_state.get_for_client(RememberedModel.CLIENT_ID)
+    assert kept.values == {RememberedModel.KEY: "text"}
 
 
 def test_a_switch_is_saved_for_new_sessions_and_for_this_one(tmp_path: Path) -> None:

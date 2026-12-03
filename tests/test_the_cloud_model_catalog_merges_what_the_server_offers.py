@@ -17,7 +17,11 @@ import pytest
 from igni_core.core.config.model_entry import ModelRegistryEntry
 from igni_core.core.config.schemas import AuthConfig, ModelsConfig
 from igni_core.core.config.settings import Settings
+from igni_core.core.config.user_config_store import UserConfigStore
+from igni_core.core.layer import Layer, layers
+from igni_core.core.session.client_state import ClientStateStore
 from igni_core.core.session.cloud_catalog import CloudModelCatalog
+from igni_core.core.session.remembered_model import RememberedModel
 
 _REAL_CLIENT = httpx.Client
 API = "https://igni.example"
@@ -103,6 +107,88 @@ def test_a_default_somebody_chose_is_not_replaced(
     CloudModelCatalog(settings).refresh()
 
     assert settings.models.default == "mine"
+
+
+class _ReadsNoLocalSettings(Layer):
+    name = "no-local-settings"
+
+    def reads_local_settings(self) -> bool:
+        return False
+
+
+def _remembered(tmp_path: Path, settings: Settings, choice: str = "") -> RememberedModel:
+    remembered = RememberedModel(
+        settings,
+        UserConfigStore(tmp_path / "home" / "config.yaml"),
+        ClientStateStore(tmp_path / "igni.db"),
+    )
+    if choice:
+        remembered.remember(choice)
+    return remembered
+
+
+def test_where_no_config_file_is_read_the_persons_last_choice_beats_the_first_served(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layers.install(_ReadsNoLocalSettings())
+    settings = _settings(tmp_path)
+    _serve(monkeypatch, _models("first", "second"))
+
+    CloudModelCatalog(settings, _remembered(tmp_path, settings, "second")).refresh()
+
+    assert settings.models.default == "second"
+
+
+def test_a_choice_made_before_a_restart_is_the_default_after_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layers.install(_ReadsNoLocalSettings())
+    _serve(monkeypatch, _models("first", "second"))
+    before = _settings(tmp_path)
+    assert _remembered(tmp_path, before).remember("second")
+
+    after = _settings(tmp_path)
+    CloudModelCatalog(after, _remembered(tmp_path, after)).refresh()
+
+    assert after.models.default == "second"
+
+
+def test_a_last_choice_the_server_no_longer_serves_gives_way_to_the_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layers.install(_ReadsNoLocalSettings())
+    settings = _settings(tmp_path)
+    _serve(monkeypatch, _models("first", "second"))
+
+    CloudModelCatalog(settings, _remembered(tmp_path, settings, "retired")).refresh()
+
+    assert settings.models.default == "first"
+
+
+def test_a_default_the_settings_name_beats_the_last_choice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layers.install(_ReadsNoLocalSettings())
+    settings = _settings(tmp_path, default="first")
+    _serve(monkeypatch, _models("first", "second"))
+
+    CloudModelCatalog(settings, _remembered(tmp_path, settings, "second")).refresh()
+
+    assert settings.models.default == "first"
+
+
+def test_where_the_config_file_is_read_the_database_holds_no_choice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _settings(tmp_path)
+    _serve(monkeypatch, _models("first", "second"))
+    ClientStateStore(tmp_path / "igni.db").set_value(
+        RememberedModel.CLIENT_ID, RememberedModel.KEY, "second"
+    )
+
+    CloudModelCatalog(settings, _remembered(tmp_path, settings)).refresh()
+
+    assert settings.models.default == "first"
 
 
 def test_a_registry_that_was_already_filled_still_gets_its_default_after_a_failed_fetch(

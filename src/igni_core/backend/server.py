@@ -494,6 +494,7 @@ class BackendServer:
         settings = reload_settings(self.project_dir)
         self._settings = settings
         await self._session.apply_workspace_trust(settings)
+        self.controllers.context.use_settings(settings)
 
     # ── Panels + plugins ──────────────────────────────────────────
 

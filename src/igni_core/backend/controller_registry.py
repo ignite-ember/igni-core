@@ -43,6 +43,7 @@ from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.config.group_policy.layout import GroupPolicyLayout
 from igni_core.core.config.group_policy.meta import PackMetaStore
 from igni_core.core.config.models import ModelRegistry
+from igni_core.core.session.remembered_model import RememberedModel
 from igni_core.core.tools.process_supervisor import ProcessSupervisor
 
 if TYPE_CHECKING:
@@ -236,7 +237,7 @@ class ControllerRegistry:
         model_switcher = ModelSwitcher(
             session=session,
             session_prefs=session_prefs,
-            user_config_store=user_config_store,
+            remembered=RememberedModel(settings, user_config_store),
         )
 
         return Controllers(

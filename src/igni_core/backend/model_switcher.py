@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING
 from igni_core.protocol import messages as msg
 
 if TYPE_CHECKING:
-    from igni_core.core.config.user_config_store import UserConfigStore
     from igni_core.core.session import Session
+    from igni_core.core.session.remembered_model import RememberedModel
     from igni_core.core.session.session_preferences import SessionPreferencesStore
 
 
@@ -26,11 +26,11 @@ class ModelSwitcher:
         self,
         session: Session,
         session_prefs: SessionPreferencesStore,
-        user_config_store: UserConfigStore,
+        remembered: RememberedModel,
     ) -> None:
         self._session = session
         self._session_prefs = session_prefs
-        self._user_config_store = user_config_store
+        self._remembered = remembered
 
     def switch(self, model_name: str) -> msg.Info | msg.Error:
         """Switch the active model and persist the choice.
@@ -38,8 +38,9 @@ class ModelSwitcher:
         Two layers of persistence so the choice survives both an
         app restart AND a session resume:
 
-        * **User-level default** — ``~/.igni/config.yaml`` via
-          :class:`UserConfigStore`, so the next launch opens on it.
+        * **User-level default** — :class:`RememberedModel`: the user's
+          config, or the database where no config file is read (the
+          cloud), so the next launch opens on it.
         * **Per-session preference** — the session-preferences
           table of ``state.db``, which ``--continue``
           consults on startup.
@@ -57,7 +58,7 @@ class ModelSwitcher:
             return msg.Error(text=result.failure_text)
 
         lines = [f"Switched to {model_name}"]
-        if not self._user_config_store.set_default_model(model_name):
+        if not self._remembered.remember(model_name):
             lines.append("Note: couldn't save it as the default for new sessions.")
         if not self._session_prefs.set_model(self._session.session_id, model_name):
             lines.append("Note: couldn't save it for this session; --continue won't restore it.")

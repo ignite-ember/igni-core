@@ -68,26 +68,41 @@ class ToolAuditHook(AgnoCallableAdapter):
     ) -> Any:
         # Parameter names are Agno's (see AgnoCallableAdapter).
         ctx = ToolCallContext(name=name, func=func, args=args or {}, agent=agent, team=team)
-        decided_by = DecidedBy.PERSON if ctx.built_with_pause() else DecidedBy.POLICY
+        decided_by, mode = self._decided_by(ctx)
         started = time.perf_counter()
         try:
             result = func(**ctx.args) if func is not None else None
             if inspect.isawaitable(result):
                 result = await result
         except BaseException as exc:
-            self._ran(ctx, decided_by, started, type(exc).__name__)
+            self._ran(ctx, decided_by, mode, started, type(exc).__name__)
             raise
-        self._ran(ctx, decided_by, started, UNANSWERED if unanswered(result) else None)
+        self._ran(ctx, decided_by, mode, started, UNANSWERED if unanswered(result) else None)
         return result
 
+    def _decided_by(self, ctx: ToolCallContext) -> tuple[DecidedBy, str | None]:
+        """Who let the call run, and in which mode: a paused call is the person's unless the policy confirmed it."""
+        if not ctx.built_with_pause():
+            return DecidedBy.POLICY, None
+        settled = self.audit.settled.take(ctx.name, ctx.args)
+        if settled is None:
+            return DecidedBy.PERSON, None
+        return DecidedBy.of_policy(settled.source), settled.mode
+
     def _ran(
-        self, ctx: ToolCallContext, decided_by: DecidedBy, started: float, error_type: str | None
+        self,
+        ctx: ToolCallContext,
+        decided_by: DecidedBy,
+        mode: str | None,
+        started: float,
+        error_type: str | None,
     ) -> None:
         self.audit.ran(
             agent=ctx.caller_name(SUB_AGENT),
             tool=ctx.name,
             args=ctx.args,
             decided_by=decided_by,
+            mode=mode,
             duration_ms=(time.perf_counter() - started) * 1000,
             error_type=error_type,
         )

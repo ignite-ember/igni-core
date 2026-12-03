@@ -310,6 +310,36 @@ async def test_a_new_sign_in_replaces_the_one_waiting_to_be_tried_again(
     await vm.keeper.stop()
 
 
+async def test_the_same_sign_in_sent_again_keeps_the_retrys_schedule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The app re-sending the session while the VM retries it does not restart the clock."""
+    monkeypatch.setattr(VmCredentials, "SIGN_IN_RETRY_SECONDS", (30.0, 30.0))
+    vm = Keeper(tmp_path, httpx.Response(502))
+    first = await vm.keeper.sign_in("s", "org-acme")
+    waiting = vm.keeper._sign_in_retry
+    assert waiting is not None
+    again = await vm.keeper.sign_in("s", "org-acme")
+    assert again == first
+    assert again.message == "igni server answered 502; trying again in 30 s"
+    assert vm.keeper._sign_in_retry is waiting and not waiting.done()
+    assert len(vm.seen) == 1, "nothing asked until the retry's own time"
+    await vm.keeper.stop()
+
+
+async def test_a_sign_in_for_another_organisation_is_not_the_one_being_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(VmCredentials, "SIGN_IN_RETRY_SECONDS", (30.0,))
+    vm = Keeper(tmp_path, _answers(None, httpx.Response(200, json=GRANT)))
+    await vm.keeper.sign_in("s", "org-acme")
+    waiting = vm.keeper._sign_in_retry
+    assert (await vm.keeper.sign_in("s", "org-other")).state is CredentialState.READY
+    await asyncio.sleep(0)
+    assert waiting is not None and waiting.cancelled()
+    await vm.keeper.stop()
+
+
 async def test_stopping_ends_a_sign_in_waiting_to_be_tried_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
