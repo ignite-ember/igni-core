@@ -47,6 +47,7 @@ from igni_core.backend.schemas_workflows import (
     WorkflowRunIdentity,
     WorkflowStartResult,
 )
+from igni_core.backend.workflow_node import WorkflowNode
 
 logger = logging.getLogger(__name__)
 
@@ -129,9 +130,10 @@ class WorkflowRuntimeProcess:
 class WorkflowRuntime:
     """Starts the bridge, for a probe or for a run, from ``cwd``."""
 
-    def __init__(self, *, runtime_path: Path, cwd: Path) -> None:
+    def __init__(self, *, runtime_path: Path, cwd: Path, node: WorkflowNode | None = None) -> None:
         self._runtime_path = Path(runtime_path)
         self._cwd = Path(cwd)
+        self._node = node or WorkflowNode()
 
     @property
     def available(self) -> bool:
@@ -145,18 +147,23 @@ class WorkflowRuntime:
         )
 
     def preflight(self) -> WorkflowStartResult | None:
-        """The refusal to start a run when the bridge is missing; None when it is there."""
-        if self.available:
-            return None
-        return WorkflowStartResult.runtime_missing(self.missing_message)
+        """The refusal to start a run when the bridge or node is missing; None when both are there."""
+        if not self.available:
+            return WorkflowStartResult.runtime_missing(self.missing_message)
+        if self._node.command() is None:
+            return WorkflowStartResult.runtime_missing(self._node.missing_message)
+        return None
 
     async def probe_meta(self, path: Path) -> MetaProbeResult:
         """Run ``path`` with ``--discovery`` and read its ``meta`` export."""
         if not self.available:
             logger.warning("workflow runtime missing at %s", self._runtime_path)
             return MetaProbeResult(reason=f"workflow runtime missing at {self._runtime_path}")
+        node = self._node.command()
+        if node is None:
+            return MetaProbeResult(reason=self._node.missing_message)
         proc = await asyncio.create_subprocess_exec(
-            "node",
+            node,
             str(self._runtime_path),
             str(path),
             "--discovery",
@@ -192,8 +199,11 @@ class WorkflowRuntime:
         args: dict[str, JsonValue],
     ) -> WorkflowRuntimeProcess:
         """Spawn a run of the workflow ``envelope`` describes."""
+        node = self._node.command()
+        if node is None:
+            raise FileNotFoundError(self._node.missing_message)
         proc = await asyncio.create_subprocess_exec(
-            "node",
+            node,
             str(self._runtime_path),
             str(self._cwd / envelope.path),
             "--workflow-run-id",
