@@ -21,6 +21,11 @@ has stayed up. A ``retry:`` field from the server is honoured as the
 shortest delay. The server ending a connection that had stayed up on purpose (its
 ``reconnect`` event) is answered promptly rather than as a failure.
 
+**A changed group policy.** The server's ``policy`` event says the
+person's group or its mode changed. It is not about the list: it goes to
+``on_policy``, which fetches the group pack again, and never to
+``on_wake``.
+
 **Stopping.** Refused (401, 403) or not there (404), the follower stops
 until somebody signs in again: retrying a session igni does not accept
 would be polling with extra steps. Signed out, it stops too.
@@ -146,6 +151,8 @@ class NotificationStreamFollower:
     PATH = "/v1/notifications/stream"
     #: The server's ``reconnect`` event: "this connection is spent".
     RECONNECT_EVENT = "reconnect"
+    #: The server's ``policy`` event: "your group or its mode changed".
+    POLICY_EVENT = "policy"
     #: A connection that stayed up this long resets the backoff.
     STABLE_SECONDS = 30.0
     #: Silence longer than this means a dead connection. igni server
@@ -159,6 +166,7 @@ class NotificationStreamFollower:
         *,
         on_reconnect: Callable[[], None],
         on_wake: Callable[[], None],
+        on_policy: Callable[[], None] | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         backoff: Backoff | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -172,12 +180,14 @@ class NotificationStreamFollower:
                 needs no read of its own: whoever started following read
                 the list as they did.)
             on_wake: An event arrived: something changed.
+            on_policy: The person's group or its mode changed.
         """
         self._server = server
         self._on_reconnect = on_reconnect
         #: Connections opened since :meth:`start`.
         self._opens = 0
         self._on_wake = on_wake
+        self._on_policy = on_policy
         self._transport = transport
         self._backoff = backoff or Backoff()
         self._sleep = sleep
@@ -307,6 +317,10 @@ class NotificationStreamFollower:
                     if event.event == self.RECONNECT_EVENT:
                         return StreamOutcome.RECONNECT
                     if not event.data:
+                        continue
+                    if event.event == self.POLICY_EVENT:
+                        if self._on_policy is not None:
+                            self._on_policy()
                         continue
                     # igni server opens every connection with an event
                     # repeating the cursor it was given ("" for none). The
