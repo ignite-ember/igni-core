@@ -205,6 +205,136 @@ async def test_a_sign_in_that_cannot_reach_the_server_leaves_the_state_unreachab
     await vm.keeper.stop()
 
 
+@pytest.mark.parametrize(
+    ("status", "transient"),
+    [(500, True), (502, True), (503, True), (504, True), (408, True), (429, True)]
+    + [(401, False), (403, False), (404, False), (400, False)],
+)
+async def test_only_a_failure_asking_again_may_change_is_one_to_try_again(
+    status: int, transient: bool
+):
+    exchange, _ = _exchange(httpx.Response(status, json={"error": "something_else"}))
+    with pytest.raises(ExchangeFailed, match=str(status)) as raised:
+        await exchange.sign_in("s")
+    assert raised.value.transient is transient
+    await exchange.aclose()
+
+
+def _answers(*answers: httpx.Response | None) -> Callable[[httpx.Request], httpx.Response]:
+    """Each request gets the next answer (``None``: unreachable); the last repeats."""
+    left = list(answers)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        given = left.pop(0) if len(left) > 1 else left[0]
+        if given is None:
+            raise httpx.ConnectError("no route", request=request)
+        return given
+
+    return answer
+
+
+async def _until(predicate: Callable[[], bool]) -> None:
+    for _ in range(300):
+        if predicate():
+            return
+        await asyncio.sleep(0.01)
+
+
+async def test_a_sign_in_igni_server_did_not_answer_is_tried_again_until_it_takes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(VmCredentials, "SIGN_IN_RETRY_SECONDS", (0.01, 0.01, 0.01))
+    vm = Keeper(tmp_path, _answers(httpx.Response(502), None, httpx.Response(200, json=GRANT)))
+    change = await vm.keeper.sign_in("s", "org-acme")
+    assert change.state is CredentialState.UNREACHABLE
+    assert change.message == "igni server answered 502; trying again in 0.01 s"
+    await _until(lambda: vm.keeper.state is CredentialState.READY)
+    assert vm.keeper.state is CredentialState.READY
+    assert len(vm.seen) == 3
+    forms = [parse_qs(r.content.decode()) for r in vm.seen]
+    assert all(f["subject_token"] == ["s"] and f["organisation"] == ["org-acme"] for f in forms)
+    assert vm.credential.read() == "credential-1" and vm.token.read_text() == "token-1"
+    assert [c.state for c in vm.changes] == [
+        CredentialState.UNREACHABLE,
+        CredentialState.UNREACHABLE,
+        CredentialState.READY,
+    ]
+    await vm.keeper.stop()
+
+
+async def test_a_sign_in_that_never_gets_an_answer_ends_asking_the_person_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(VmCredentials, "SIGN_IN_RETRY_SECONDS", (0.01, 0.01))
+    vm = Keeper(tmp_path, httpx.Response(503))
+    await vm.keeper.sign_in("s")
+    await _until(lambda: vm.keeper.state is CredentialState.NEEDS_SIGN_IN)
+    assert vm.keeper._change() == StateChange(
+        state=CredentialState.NEEDS_SIGN_IN, message="igni server answered 503; sign in again"
+    )
+    await asyncio.sleep(0.05)
+    assert len(vm.seen) == 3, "the first try and two more, then no more"
+    assert vm.credential.read() is None
+    await vm.keeper.stop()
+
+
+@pytest.mark.parametrize("status", [403, 404])
+async def test_a_sign_in_igni_server_refused_is_not_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int
+):
+    monkeypatch.setattr(VmCredentials, "SIGN_IN_RETRY_SECONDS", (0.01, 0.01))
+    vm = Keeper(tmp_path, httpx.Response(status, json={"error": "group_local_only"}))
+    change = await vm.keeper.sign_in("s")
+    assert change == StateChange(
+        state=CredentialState.NEEDS_SIGN_IN,
+        message=f"the sign-in was refused: igni server answered {status}",
+    )
+    await asyncio.sleep(0.05)
+    assert len(vm.seen) == 1
+    assert vm.keeper._sign_in_retry is None
+    await vm.keeper.stop()
+
+
+async def test_a_new_sign_in_replaces_the_one_waiting_to_be_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(VmCredentials, "SIGN_IN_RETRY_SECONDS", (30.0,))
+    vm = Keeper(tmp_path, _answers(None, httpx.Response(200, json=GRANT)))
+    await vm.keeper.sign_in("old-session")
+    waiting = vm.keeper._sign_in_retry
+    assert waiting is not None and not waiting.done()
+    assert (await vm.keeper.sign_in("new-session")).state is CredentialState.READY
+    await asyncio.sleep(0)
+    assert waiting.cancelled()
+    assert parse_qs(vm.seen[-1].content.decode())["subject_token"] == ["new-session"]
+    await vm.keeper.stop()
+
+
+async def test_stopping_ends_a_sign_in_waiting_to_be_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(VmCredentials, "SIGN_IN_RETRY_SECONDS", (30.0,))
+    vm = Keeper(tmp_path, httpx.Response(502))
+    await vm.keeper.sign_in("s")
+    waiting = vm.keeper._sign_in_retry
+    assert waiting is not None
+    await vm.keeper.stop()
+    assert waiting.cancelled() and vm.keeper._sign_in_retry is None
+
+
+async def test_a_credential_that_became_good_meanwhile_ends_the_tries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(VmCredentials, "SIGN_IN_RETRY_SECONDS", (0.05,))
+    vm = Keeper(tmp_path, _answers(httpx.Response(502), httpx.Response(200, json=GRANT)))
+    await vm.keeper.sign_in("s")
+    vm.credential.write("credential-0")
+    assert (await vm.keeper.refresh()).state is CredentialState.READY
+    await asyncio.sleep(0.1)
+    assert len(vm.seen) == 2, "the waiting sign-in found the credential good and asked nothing"
+    await vm.keeper.stop()
+
+
 async def test_a_state_is_announced_once_and_a_listener_that_raises_changes_nothing(
     tmp_path: Path,
 ):
