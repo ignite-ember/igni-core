@@ -8,8 +8,10 @@ igni needs is an exchange of it, and every exchange rotates it:
 * **A person's** first credential comes when they sign in through the
   gateway: the gateway hands igni the person's session
   (``vm_sign_in``), igni exchanges it (``vm-sign-in`` grant) and keeps
-  the credential it gets. **An app's** the node agent writes to the
-  producer's volume once, when the app's VM is first made.
+  the credential it gets; a sign-in igni server did not answer is tried
+  again a few times (``SIGN_IN_RETRY_SECONDS``), a refusal never.
+  **An app's** the node agent writes to the producer's volume once,
+  when the app's VM is first made.
 * The credential lives in ``IGNI_VM_CREDENTIAL_FILE`` (on the volume,
   ``0600``, replaced atomically and fsynced). The access token (15
   minutes) is written to ``IGNI_ACCESS_TOKEN_FILE`` (the tmpfs), which
@@ -111,6 +113,11 @@ class InvalidGrant(Exception):
 class ExchangeFailed(Exception):
     """igni server did not answer the exchange (network, 5xx): try again later."""
 
+    def __init__(self, message: str, *, transient: bool = True) -> None:
+        super().__init__(message)
+        #: Whether asking again may get another answer (``False``: a 4xx refusal).
+        self.transient = transient
+
 
 class VmCredentialExchange:
     """``POST {igni}/v1/oauth/token`` with the VM grants."""
@@ -180,11 +187,18 @@ class VmCredentialExchange:
         if response.status_code == 400 and self._error_of(response) == "invalid_grant":
             raise InvalidGrant(self._description_of(response))
         if response.status_code != 200:
-            raise ExchangeFailed(f"igni server answered {response.status_code}")
+            raise ExchangeFailed(
+                f"igni server answered {response.status_code}",
+                transient=self._transient(response.status_code),
+            )
         try:
             return TokenGrant.model_validate_json(response.content)
         except ValidationError as exc:
             raise ExchangeFailed(f"igni server's answer is malformed: {exc}") from exc
+
+    @staticmethod
+    def _transient(status: int) -> bool:
+        return status >= 500 or status in (408, 429)
 
     @staticmethod
     def _error_of(response: httpx.Response) -> str:
@@ -247,6 +261,8 @@ class VmCredentials:
     OVERSLEPT_SECONDS: ClassVar[float] = 5.0
     #: A token with less than this left is not handed out (a request takes a moment).
     SEND_MARGIN_SECONDS: ClassVar[float] = 5.0
+    #: Between tries of a sign-in igni server did not answer; after the last, the person signs in again.
+    SIGN_IN_RETRY_SECONDS: ClassVar[tuple[float, ...]] = (5.0, 15.0, 30.0, 60.0, 120.0)
 
     def __init__(
         self,
@@ -282,6 +298,7 @@ class VmCredentials:
         self._message = ""
         self._timer: asyncio.Future[None] | None = None
         self._watcher: asyncio.Future[None] | None = None
+        self._sign_in_retry: asyncio.Future[None] | None = None
 
     @property
     def state(self) -> CredentialState:
@@ -347,12 +364,12 @@ class VmCredentials:
 
     async def stop(self) -> None:
         ActivityRegistry.shared().off_rearm(self._schedule_soon)
-        for task in (self._timer, self._watcher):
+        for task in (self._timer, self._watcher, self._sign_in_retry):
             if task is not None:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
-        self._timer = self._watcher = None
+        self._timer = self._watcher = self._sign_in_retry = None
         await self._exchange.aclose()
 
     def note_use(self, use: CredentialUse) -> None:
@@ -372,14 +389,37 @@ class VmCredentials:
         self, session_token: str, organisation: str | None = None, occasion: str | None = None
     ) -> StateChange:
         """The gateway handed the person's session: exchange it for the VM's own credential."""
+        retry, self._sign_in_retry = self._sign_in_retry, None
+        if retry is not None:
+            retry.cancel()
+        return await self._sign_in(session_token, organisation, occasion, tries=0)
+
+    async def _sign_in(
+        self, session_token: str, organisation: str | None, occasion: str | None, *, tries: int
+    ) -> StateChange:
+        """One try of a sign-in; one igni server did not answer is tried again later, a few times."""
         async with self._lock:
+            if tries and self._state is CredentialState.READY:
+                return self._change()
             try:
                 grant = await self._exchange.sign_in(session_token, organisation, occasion)
             except InvalidGrant as exc:
                 self._set(CredentialState.NEEDS_SIGN_IN, f"the sign-in was refused: {exc}")
                 return self._change()
             except ExchangeFailed as exc:
-                self._set(CredentialState.UNREACHABLE, str(exc))
+                if not exc.transient:
+                    self._set(CredentialState.NEEDS_SIGN_IN, f"the sign-in was refused: {exc}")
+                elif tries >= len(self.SIGN_IN_RETRY_SECONDS):
+                    self._set(CredentialState.NEEDS_SIGN_IN, f"{exc}; sign in again")
+                else:
+                    delay = self.SIGN_IN_RETRY_SECONDS[tries]
+                    self._set(CredentialState.UNREACHABLE, f"{exc}; trying again in {delay:g} s")
+                    self._sign_in_retry = background.daemon(
+                        self._sign_in_after(
+                            delay, session_token, organisation, occasion, tries + 1
+                        ),
+                        name="vm-sign-in-retry",
+                    )
                 return self._change()
             await self._take(grant)
             # The file the watcher waits for is the one just written: it has
@@ -388,6 +428,18 @@ class VmCredentials:
             if watcher is not None:
                 watcher.cancel()
         return self._change()
+
+    async def _sign_in_after(
+        self,
+        delay: float,
+        session_token: str,
+        organisation: str | None,
+        occasion: str | None,
+        tries: int,
+    ) -> None:
+        """Try the sign-in again in ``delay`` seconds."""
+        await asyncio.sleep(delay)
+        await self._sign_in(session_token, organisation, occasion, tries=tries)
 
     async def refresh(self, *, force: bool = True) -> StateChange:
         """Exchange the credential for a token. Single flight: a second caller waits for the first."""
