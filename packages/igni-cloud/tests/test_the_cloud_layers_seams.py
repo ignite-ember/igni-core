@@ -69,3 +69,15 @@ def test_an_mcp_server_is_approved_by_the_person_on_igni_server():
     assert policy is not None, "the desktop's would prompt; the cloud's does not"
     refusal = policy.refusal("search", "/gp/search.json")
     assert "/v1/me/mcp-approvals" in refusal, "the person's approval endpoint is named"
+
+
+def test_igni_in_a_vm_starts_no_decisions_service_of_its_own():
+    """The image carries no Laya and cloud mode downloads no model: a shared service or none."""
+    assert CloudLayer().starts_decisions_service() is False
+    assert Layer().starts_decisions_service() is True, "the desktop's"
+
+
+def test_a_turn_in_a_vm_waits_for_igni_servers_model_list():
+    """Its models come only from igni server, after the VM's first sign-in."""
+    assert CloudLayer().waits_for_server_models() is True
+    assert Layer().waits_for_server_models() is False, "the desktop's"

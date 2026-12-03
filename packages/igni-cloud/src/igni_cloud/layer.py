@@ -28,6 +28,11 @@ installs it when the image sets ``IGNI_PROFILE=cloud`` — for the backend,
   would open one (``pick_dir_native``) is refused as an RPC error;
 * **the group's mode** — this igni *is* the cloud a ``cloud`` group sends
   its people to, so the mode never closes its run gate;
+* **the decisions service** — never started in the VM, so its model is
+  never downloaded there: ``IGNI_DECISIONS_URL`` names a shared one, or
+  Auto's last check is left to its rules;
+* **the model list** — only igni server's, read once the VM is signed
+  in, so a turn that arrives first waits for it (bounded);
 * **the backend's boot and serving** — the guest contract with the VM's
   agents: ``ready``, late binding to its producer, ``activity.json``,
   restores, the VM's own credential (:mod:`igni_cloud.guest`).
@@ -134,6 +139,14 @@ class CloudLayer(Layer):
     def runs_on_the_persons_computer(self) -> bool:
         # The VM is where a ``cloud`` group's people run igni.
         return False
+
+    def starts_decisions_service(self) -> bool:
+        # The image carries no Laya, and cloud mode downloads no model.
+        return False
+
+    def waits_for_server_models(self) -> bool:
+        # The models arrive with the VM's first sign-in, seconds after it serves.
+        return True
 
     def backend(self) -> BackendHooks:
         return CloudGuest.from_env(tokens=self._credentials, logs=self._logs)

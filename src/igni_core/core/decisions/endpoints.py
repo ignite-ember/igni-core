@@ -2,6 +2,8 @@
 
 * ``IGNI_DECISIONS_URL`` set (the cloud: one service per node) —
   :class:`RemoteDecisions`, sending ``IGNI_DECISIONS_TOKEN``;
+* otherwise, where the layer runs none of its own (the cloud) —
+  :class:`~.no_decisions.NoDecisions`: no service, no download;
 * otherwise (a desktop) — :class:`LocalDecisions`, which starts the
   service on first use as its own process on a loopback port, with a
   per-run secret, and starts it again if it has idled out. It never
@@ -31,11 +33,15 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 
 from igni_core.core.decisions.kill_on_close import KillOnClose
+from igni_core.core.decisions.no_decisions import NoDecisions
 from igni_core.core.decisions.schemas import DecisionsUnavailable
+from igni_core.core.layer import layers
 
 URL_ENV = "IGNI_DECISIONS_URL"
 TOKEN_ENV = "IGNI_DECISIONS_TOKEN"  # noqa: S105 — an environment variable's name, not a secret
 SECRET_ENV = "IGNI_DECISIONS_SECRET"  # noqa: S105 — an environment variable's name, not a secret
+#: Why an igni that starts no service of its own, and was pointed at none, decides nothing.
+NO_SERVICE = f"this workspace runs no decisions service of its own and {URL_ENV} names none"
 
 
 class Connection(BaseModel):
@@ -180,6 +186,8 @@ class DecisionsEndpoints:
         url = os.environ.get(URL_ENV, "").strip()
         if url:
             return RemoteDecisions(url, os.environ.get(TOKEN_ENV, ""))
+        if not layers.current().starts_decisions_service():
+            return NoDecisions(NO_SERVICE)
         return LocalDecisions()
 
 

@@ -17,7 +17,9 @@ it is, is :mod:`~igni_core.core.decisions.endpoints`'s to say.
 
 Anything that keeps an answer from coming back — the service will not
 start, cannot be reached, or cannot load the model — is
-:class:`~.schemas.DecisionsUnavailable`: never a guess.
+:class:`~.schemas.DecisionsUnavailable`: never a guess. Those three are
+remembered (:class:`~.known_unavailable.KnownUnavailable`) and answered
+without asking until it is worth asking again.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from pydantic import BaseModel, ValidationError
 
 from igni_core.core.activity.http import busy_call
 from igni_core.core.decisions.endpoints import Connection, DecisionsEndpoint, DecisionsEndpoints
+from igni_core.core.decisions.known_unavailable import KnownUnavailable
 from igni_core.core.decisions.laya_wire import LayaResult
 from igni_core.core.decisions.schemas import (
     Decision,
@@ -55,11 +58,16 @@ class Laya:
 
     #: A first call may wait for the service to load a checkpoint.
     TIMEOUT = httpx.Timeout(300.0, connect=10.0)
+    #: How long a service that would not start, or could not be reached, is left alone.
+    RECHECK_S = 300.0
 
-    def __init__(self, endpoint: DecisionsEndpoint | None = None) -> None:
+    def __init__(
+        self, endpoint: DecisionsEndpoint | None = None, known: KnownUnavailable | None = None
+    ) -> None:
         #: None until first asked: then the one the environment configures.
         self._endpoint = endpoint
         self._endpoint_lock = threading.Lock()
+        self._known = known or KnownUnavailable()
 
     async def predict(
         self,
@@ -94,9 +102,14 @@ class Laya:
             raise DecisionsUnavailable("igni's decisions service answered nonsense") from exc
 
     async def _ask(self, path: str, call: BaseModel, shape: type[Answer]) -> Answer:
+        self._known.check()
         body = call.model_dump_json()
         for attempt in (1, 2):
-            connection = await self._connection()
+            try:
+                connection = await self._connection()
+            except DecisionsUnavailable as exc:
+                self._known.remember(exc, self.RECHECK_S)
+                raise
             try:
                 async with (
                     busy_call("decisions"),
@@ -115,16 +128,40 @@ class Laya:
                 # A local service that idled out between our check and the call.
                 self._where().lost()
                 if attempt == 2:
-                    raise DecisionsUnavailable(
+                    refusal = DecisionsUnavailable(
                         f"igni's decisions service could not be reached ({exc})"
-                    ) from exc
+                    )
+                    self._known.remember(refusal, self.RECHECK_S)
+                    raise refusal from exc
                 continue
             except httpx.HTTPError as exc:
                 raise DecisionsUnavailable(
                     f"igni's decisions service did not answer ({type(exc).__name__})"
                 ) from exc
-            return self._read(response, shape)
+            return self._answered(response, shape)
         raise AssertionError("unreachable")
+
+    def _answered(self, response: httpx.Response, shape: type[Answer]) -> Answer:
+        """The answer; a refusal the service says will hold is remembered for as long as it says."""
+        try:
+            answer = self._read(response, shape)
+        except DecisionsUnavailable as exc:
+            wait = self._retry_after(response)
+            if wait is not None:
+                self._known.remember(exc, wait)
+            raise
+        self._known.forget()
+        return answer
+
+    @staticmethod
+    def _retry_after(response: httpx.Response) -> float | None:
+        if response.status_code != 503:
+            return None
+        try:
+            seconds = float(response.headers.get("retry-after", ""))
+        except ValueError:
+            return None
+        return min(seconds, Laya.RECHECK_S) if seconds > 0 else None
 
     def _where(self) -> DecisionsEndpoint:
         with self._endpoint_lock:
