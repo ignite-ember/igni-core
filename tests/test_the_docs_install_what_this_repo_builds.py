@@ -60,7 +60,7 @@ _NOTE = "last pre-split release"
 #: What is published now, and the version it is at. The next release
 #: changes this — and this test is what says so.
 _PUBLISHED = "igni-core"
-_PUBLISHED_VERSION = "1.0.14"
+_PUBLISHED_VERSION = "1.0.15"
 
 
 def _shell_blocks(doc: pathlib.Path) -> list[str]:
