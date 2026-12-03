@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -27,7 +26,7 @@ import pytest
 
 from igni_core.backend.workflow_runtime_process import RUNTIME_PATH
 
-pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node not on PATH")
+pytestmark = pytest.mark.needs_node
 
 Event = dict[str, Any]
 OnEvent = Callable[[Event, "_Node"], Awaitable[None]]

@@ -3,19 +3,15 @@
 Spawns the Node bridge against a tiny on-disk workflow file and
 verifies the runner drains the structured event stream, persists
 + pushes every event, and tears down cleanly on a one-phase
-run. Skipped unless Node is on PATH.
+run. Marked ``needs_node`` (``tests/conftest.py``).
 
 This is the smallest slice that exercises the full subprocess
-lifecycle (spawn → drain → push → exit → cleanup). The
-heavier ``refactor-to-standards`` workflow has a 5-phase
-end-to-end test gated behind ``@pytest.mark.integration`` in
-``test_workflow_runner.py``.
+lifecycle (spawn → drain → push → exit → cleanup).
 """
 
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -26,10 +22,7 @@ from igni_core.backend.workflow_runner import WorkflowRunner
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.session.event_log_schema import SessionEventAppendResult
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("node") is None,
-    reason="Node not on PATH; workflow runner needs the Node bridge",
-)
+pytestmark = pytest.mark.needs_node
 
 
 async def test_runner_drains_simple_workflow(tmp_path: Path) -> None:
