@@ -226,6 +226,9 @@ markers = [
     # WebSocket against a scripted model. Minutes, not seconds; CI runs it
     # as its own job, and the main test job deselects it.
     "session_lifecycle: the end-to-end session-lifecycle matrix against the real backend process",
+    # tests/conftest.py skips these without Node, and fails them instead
+    # under IGNI_REQUIRE_NODE=1 (CI), so a runner without Node is never green.
+    "needs_node: the test starts a real node process (the workflow runtime)",
 ]
 
 [tool.ruff]

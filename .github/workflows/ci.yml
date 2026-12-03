@@ -127,6 +127,16 @@ jobs:
         with:
           python-version-file: .python-version
 
+      # The workflow runtime (workflow_runtime.mjs) runs under Node, and the
+      # tests marked ``needs_node`` start it for real. Installed rather than
+      # taken from whatever the runner image happens to carry; with
+      # IGNI_REQUIRE_NODE=1 below a missing node fails those tests instead
+      # of skipping them.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: matrix.shard != 'cloud'
+        with:
+          node-version: "24"
+
       - name: Install uv
         uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
 
@@ -160,6 +170,7 @@ jobs:
           IGNI_SDK_PYTHON: /tmp/igni-sdks/bin/python
           IGNI_SDK_DIR: ${{ github.workspace }}/.siblings/igni-sdk
           IGNI_APP_DIR: ${{ github.workspace }}/.siblings/igni-app
+          IGNI_REQUIRE_NODE: "1"
           PYTHONPATH: ${{ github.workspace }}
         run: >-
           uv run pytest tests/ -q -rs -m "not session_lifecycle"
