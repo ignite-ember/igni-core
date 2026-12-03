@@ -58,8 +58,26 @@ TASK_STATUS_ICONS: dict[str, str] = {
 VIS_SPEC_PREFIX: str = "VISUALIZE SPEC "
 
 
+#: The activity-log mark of a run that failed (``AgentSpawn.format_result`` scans for it).
+RUN_ERROR_MARKER: str = "RUN ERROR"
+
+#: The audit's error type for a team spawn in which a member's run failed.
+MEMBER_RUN_ERROR_TYPE: str = "RunErrorEvent"
+
+#: What the parent is told when a sub-agent's run failed.
+SUB_AGENT_ERROR: str = "Error running sub-agent '{name}': {error}"
+
+
 #: Why a spawned run that paused with nobody to answer did not go on.
 NO_BRIDGE: str = "paused: no HITL bridge available"
 
 
-__all__ = ["NO_BRIDGE", "TASK_STATUS_ICONS", "VIS_SPEC_PREFIX", "LogSymbols"]
+__all__ = [
+    "MEMBER_RUN_ERROR_TYPE",
+    "NO_BRIDGE",
+    "RUN_ERROR_MARKER",
+    "SUB_AGENT_ERROR",
+    "TASK_STATUS_ICONS",
+    "VIS_SPEC_PREFIX",
+    "LogSymbols",
+]

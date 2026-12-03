@@ -41,14 +41,21 @@ from igni_core.core.tools.orchestrate_events import (
     ToolCompletedEvent,
     ToolStartedEvent,
 )
+from igni_core.core.tools.orchestrate_modes import TeamMode
 from igni_core.core.tools.orchestrate_preview import PREVIEWS
 from igni_core.core.tools.orchestrate_stream_context import StreamContext
+from igni_core.core.tools.orchestrate_stream_finalize import RunFinalizer
 from igni_core.core.tools.orchestrate_stream_handler import (
     BaseStreamHandler,
     active_requirements,
     handler_name,
 )
-from igni_core.core.tools.orchestrate_symbols import NO_BRIDGE, TASK_STATUS_ICONS, LogSymbols
+from igni_core.core.tools.orchestrate_symbols import (
+    NO_BRIDGE,
+    RUN_ERROR_MARKER,
+    TASK_STATUS_ICONS,
+    LogSymbols,
+)
 from igni_core.core.tools.subagent_stream import TeamStreamState
 from igni_core.protocol.agno_compat import RunProducer
 
@@ -100,6 +107,18 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
         if isinstance(event, team_events.BaseTeamRunEvent):
             super()._latch_run_ids(event)
 
+    async def _shape_final(self, final: str) -> str:
+        """The team's answer, then each member's in broadcast, then each failure."""
+        parts = [final] if final else []
+        if self._context.team_mode is TeamMode.BROADCAST:
+            answered = [m for m in self.state.members if not m.failed and m.content]
+            if any(final == RunFinalizer.clean_final(m.content) for m in answered):
+                # The store had no answer: the fallback is a member's own.
+                parts = []
+            parts += [m.answer_block() for m in answered]
+        parts += [m.error_line() for m in self.state.failed_members()]
+        return "\n\n".join(parts)
+
     # ── Dispatch ───────────────────────────────────────────────────
     async def _handle(self, event: Any) -> Any:
         """Return a follow-up async iterator on pause+resume, else
@@ -138,6 +157,8 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
     async def _on_agent_run_started(self, event: agent_events.RunStartedEvent) -> None:
         state = self.state
         name = RunProducer.from_agno(event).name
+        if name:
+            state.member(name)
         if not name or name == state.current_agent:
             return
         state.current_agent = name
@@ -337,15 +358,19 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             state.current_tool = None
 
     async def _on_run_error(self, event: agent_events.RunErrorEvent) -> None:
-        ev_path, _name = self._event_agent_path(event)
+        ev_path, name = self._event_agent_path(event)
         err = str(getattr(event, "content", "?"))
-        self._log_line(f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.T_LEAF.value} ERROR: {err}")
+        self.state.record_member_error(name, err, str(event.error_type or ""))
+        self._log_line(
+            f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.T_LEAF.value} {RUN_ERROR_MARKER}: {err}"
+        )
         self._emit(
             RunErrorEvent(
                 agent_path=ev_path,
                 error=err[:400],
             )
         )
+        self._emit(AgentCompletedEvent(agent_path=ev_path, is_error=True))
 
     async def _on_team_run_cancelled(self, event: team_events.RunCancelledEvent) -> None:
         state = self.state
@@ -356,8 +381,10 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
 
     async def _on_agent_run_completed(self, event: agent_events.RunCompletedEvent) -> None:
         state = self.state
-        ev_path, _name = self._event_agent_path(event)
-        state.record_completion(getattr(event, "content", None))
+        ev_path, name = self._event_agent_path(event)
+        content = getattr(event, "content", None)
+        state.record_completion(content)
+        state.record_member_answer(name, content)
         # Pull per-agent token totals off ``event.metrics`` so the
         # team-progress card can show "N tokens" per agent and
         # sum them in the header.

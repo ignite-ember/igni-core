@@ -35,6 +35,7 @@ from igni_core.core.tools.orchestrate_spawn_types import (
     TeamSpec,
 )
 from igni_core.core.tools.orchestrate_stream_context import StreamContext
+from igni_core.core.tools.orchestrate_symbols import MEMBER_RUN_ERROR_TYPE, RUN_ERROR_MARKER
 
 
 class TeamSpawn(SpawnRunner):
@@ -166,11 +167,18 @@ class TeamSpawn(SpawnRunner):
             agent_path=[self._state.team_label],
             card_id=self._hooks.card_id,
             sinks=self._context.wiring.sinks,
+            team_mode=self._state.mode,
         )
         return await self._context.deps.team_streamer(context)
 
     def _agent_label(self) -> str:
         return f"team({','.join(self._state.names)})"
+
+    def _failure_type(self, activity: list[str]) -> str | None:
+        """A member whose run failed fails the team's spawn, partly."""
+        if any(RUN_ERROR_MARKER in line for line in activity):
+            return MEMBER_RUN_ERROR_TYPE
+        return None
 
     def _start_mode(self) -> str | None:
         return self._state.mode.value

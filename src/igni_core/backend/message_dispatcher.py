@@ -453,7 +453,7 @@ class MessageDispatcher:
         await self._transport.send(result)
 
     async def _on_model_switch(self, message: msg.ModelSwitch, req_id: str) -> None:
-        result = self._backend.switch_model(message.model_name)
+        result = await self._backend.switch_model(message.model_name)
         result = result.model_copy(update={"id": req_id})
         await self._transport.send(result)
 

@@ -411,8 +411,8 @@ class BackendServer:
     async def truncate_history(self, session_id: str, run_id: str) -> TruncateHistoryResult:
         return await self.controllers.context.truncate_history(session_id, run_id)
 
-    def switch_model(self, model_name: str) -> msg.Info | msg.Error:
-        return self.controllers.model_switcher.switch(model_name)
+    async def switch_model(self, model_name: str) -> msg.Info | msg.Error:
+        return await self.controllers.model_switcher.switch_once_listed(model_name)
 
     def toggle_verbose(self) -> bool:
         return self._settings.display.toggle_show_routing()

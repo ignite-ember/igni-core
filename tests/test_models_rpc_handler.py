@@ -79,11 +79,11 @@ def test_save_permission_rule_refuses_an_unknown_level() -> None:
     ctx.backend.controllers.hitl.permissions.save_rule.assert_not_called()
 
 
-def test_a_refused_model_switch_fails_the_call() -> None:
+async def test_a_refused_model_switch_fails_the_call() -> None:
     handler, ctx = _handler()
-    ctx.backend.switch_model.return_value = msg.Error(text="no such model")
+    ctx.backend.switch_model = AsyncMock(return_value=msg.Error(text="no such model"))
     with pytest.raises(ValueError, match="no such model"):
-        _call(handler, RpcMethod.SWITCH_MODEL, {"model_name": "nope"})
+        await _call(handler, RpcMethod.SWITCH_MODEL, {"model_name": "nope"})
 
 
 async def test_no_newer_release_answers_none(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,7 +182,7 @@ async def test_a_successful_model_switch_answers_an_rpc_response_with_its_declar
     from igni_core.backend.message_dispatcher import MessageDispatcher
 
     handler, ctx = _handler()
-    ctx.backend.switch_model.return_value = msg.Info(text="Switched to m1")
+    ctx.backend.switch_model = AsyncMock(return_value=msg.Info(text="Switched to m1"))
     sent: list = []
 
     class _Transport:

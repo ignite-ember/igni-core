@@ -126,7 +126,7 @@ class _Backend:
         self.calls.append(("switch_session", session_id))
         return msg.Info(text=f"now {session_id}")
 
-    def switch_model(self, model_name: str) -> Any:
+    async def switch_model(self, model_name: str) -> Any:
         self.calls.append(("switch_model", model_name))
         return msg.Info(text=f"model {model_name}")
 
