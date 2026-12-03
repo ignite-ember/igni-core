@@ -2021,6 +2021,15 @@
     "FileCompletion": {
       "description": "Project files matching a partial name, for `@`-mention completion.",
       "properties": {
+        "directories": {
+          "default": [],
+          "description": "For an empty query, the folders with no listed file in them (an empty folder, or one holding only ignored files), relative to the project folder; at most the requested limit. Empty for any other query.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Directories",
+          "type": "array"
+        },
         "matches": {
           "description": "Matching file paths, relative to the project folder, best match first; at most the requested limit.",
           "items": {
@@ -2055,6 +2064,12 @@
         "path"
       ],
       "title": "FileEditedPayload",
+      "type": "object"
+    },
+    "FilesChangedPayload": {
+      "description": "Channel `files_changed`. The chat's project gained, lost or renamed a file\nor folder, by any hand: the agent, a terminal, an upload, another program. A\nwindow showing the project's files fetches the list again (`complete_files`).",
+      "properties": {},
+      "title": "FilesChangedPayload",
       "type": "object"
     },
     "FloorNotification": {
@@ -14674,6 +14689,12 @@
       "doc": "An edit tool wrote a file.",
       "schema": {
         "$ref": "#/defs/FileEditedPayload"
+      }
+    },
+    "files_changed": {
+      "doc": "The chat's project gained, lost or renamed a file or folder; fetch the list again.",
+      "schema": {
+        "$ref": "#/defs/FilesChangedPayload"
       }
     },
     "host_signal": {

@@ -121,6 +121,7 @@ def test_the_small_rpc_results_keep_their_wire_keys():
     assert FileCompletion(matches=["a.py"], total=1).model_dump() == {
         "matches": ["a.py"],
         "total": 1,
+        "directories": [],
     }
     assert AttachSessionResult(session_id="s", project_dir="/p").model_dump() == {
         "session_id": "s",

@@ -1,11 +1,12 @@
 """The ``@`` picker: project files matching what was typed, from a warm index.
 
-The index walks the project tree once and the service keeps it for the
-life of the process, so a second keystroke does not walk it again.
+The index walks the project tree once and the service keeps it, so a
+second keystroke does not walk it again unless a folder changed.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -64,20 +65,30 @@ async def test_a_query_matching_nothing_is_empty_with_a_zero_total(project: Path
 @pytest.mark.asyncio
 async def test_the_index_is_built_once_and_reused(project: Path, monkeypatch):
     walks: list[Path] = []
-    real = file_index_module._fallback_list
+    real = file_index_module._walk
 
-    def counting(project_dir: Path) -> list[str]:
+    def counting(project_dir: Path):
         walks.append(project_dir)
         return real(project_dir)
 
-    monkeypatch.setattr(file_index_module, "_fallback_list", counting)
+    monkeypatch.setattr(file_index_module, "_walk", counting)
+    for folder in (project, project / "src"):
+        os.utime(folder, (0, folder.stat().st_mtime - 60))
     service = FileCompletionService(project)
 
     await service.complete("app", limit=5)
+    again = await service.complete("apple", limit=5)
+
+    assert walks == [project]
+    assert again.matches == ["src/apple.py"]
+
+
+@pytest.mark.asyncio
+async def test_a_file_added_after_the_index_is_warm_is_listed_on_the_next_call(project: Path):
+    service = FileCompletionService(project)
+    await service.complete("", limit=50)
+
     (project / "later.py").write_text("")
     again = await service.complete("later", limit=5)
 
-    assert walks == [project]
-    assert again.matches == [], (
-        "a file added after the index is warm is not seen until it is rebuilt"
-    )
+    assert again.matches == ["later.py"]

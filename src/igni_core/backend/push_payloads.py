@@ -52,6 +52,7 @@ from igni_core.protocol.schemas.enums import PushChannel
 from igni_core.protocol.schemas.push_payloads import (
     BackgroundProcessDonePayload,
     FileEditedPayload,
+    FilesChangedPayload,
     LoginResultPayload,
     LoginStatusPayload,
     ProcessExitedPayload,
@@ -194,6 +195,10 @@ PUSH_PAYLOADS: Mapping[PushChannel, PushPayload] = {
     PushChannel.TERMINAL_EXITED: PushPayload(
         TerminalExitedPayload,
         "A terminal's shell ended; sent once, only to the window that opened it.",
+    ),
+    PushChannel.FILES_CHANGED: PushPayload(
+        FilesChangedPayload,
+        "The chat's project gained, lost or renamed a file or folder; fetch the list again.",
     ),
 }
 

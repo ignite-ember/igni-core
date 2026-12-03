@@ -55,6 +55,10 @@ class WorkspaceScope:
         if isinstance(found, dict):
             found["matches"] = [m for m in found.get("matches", []) if self._access.permits(str(m))]
             found["total"] = len(found["matches"])
+            if isinstance(found.get("directories"), list):
+                found["directories"] = [
+                    d for d in found["directories"] if self._access.permits(f"{d}/x")
+                ]
         return found
 
     def visible_hits(self, found: Any) -> Any:

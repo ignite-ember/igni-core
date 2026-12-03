@@ -253,7 +253,7 @@ class TestThePushMapsAreConsistent:
 
 
 class TestTheNotReachableTable:
-    def test_the_fourteen_rows_are_unique_and_each_is_used_or_named(self) -> None:
+    def test_the_fifteen_rows_are_unique_and_each_is_used_or_named(self) -> None:
         keys = [row.key for row in coverage.NOT_REACHABLE]
         assert keys == [
             "credentials",
@@ -265,6 +265,7 @@ class TestTheNotReachableTable:
             "service",
             "approver_tokens",
             "terminal",
+            "file_list",
             "verdict",
             "dead_channel",
             "run_mode",

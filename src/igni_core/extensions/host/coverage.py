@@ -101,6 +101,13 @@ NOT_REACHABLE: tuple[Unreachable, ...] = (
         "every approval.",
     ),
     Unreachable(
+        key="file_list",
+        what="The files panel's cue to fetch the list again (the `files_changed` push)",
+        why="It names no path, only that igni's window should ask `complete_files` again; an "
+        "extension hears the project's changes as `workspace.files_changed`, cut down to what "
+        "its `workspacePaths` reach.",
+    ),
+    Unreachable(
         key="verdict",
         what="The verdict on the card the agent drew (`report_visualization_verdict`)",
         why="Only the client that draws the agent's card has a verdict to give: it is "
@@ -382,6 +389,7 @@ PUSH_UNREACHABLE: dict[PushChannel, str] = {
     PushChannel.VM_CREDENTIAL: "credentials",
     PushChannel.TERMINAL_OUTPUT: "terminal",
     PushChannel.TERMINAL_EXITED: "terminal",
+    PushChannel.FILES_CHANGED: "file_list",
 }
 
 #: ``UNKNOWN`` is the enum's catch-all for a channel nobody listed,

@@ -188,9 +188,16 @@ class TerminalExitedPayload(BaseModel):
     )
 
 
+class FilesChangedPayload(BaseModel):
+    """Channel ``files_changed``. The chat's project gained, lost or renamed a file
+    or folder, by any hand: the agent, a terminal, an upload, another program. A
+    window showing the project's files fetches the list again (``complete_files``)."""
+
+
 __all__ = [
     "BackgroundProcessDonePayload",
     "FileEditedPayload",
+    "FilesChangedPayload",
     "LoginResultPayload",
     "LoginStatusPayload",
     "ProcessExitedPayload",
