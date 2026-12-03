@@ -27,7 +27,8 @@ otherwise:
   :meth:`Layer.extension_calls_need_page_mark`), and whether igni's own
   port serves the extensions' page files (:meth:`Layer.serves_page_files`);
 * whether igni starts its own decisions service
-  (:meth:`Layer.starts_decisions_service`), and whether a turn waits
+  (:meth:`Layer.starts_decisions_service`), or reaches one its own way
+  (:meth:`Layer.decisions_endpoint`), and whether a turn waits
   for igni server's model list (:meth:`Layer.waits_for_server_models`);
 * what a backend does around its boot and serving (:meth:`Layer.backend`).
 
@@ -64,6 +65,7 @@ if TYPE_CHECKING:
     from igni_core.backend.session_orchestrator import SessionOrchestrator
     from igni_core.core.auth.credentials import CredentialSource
     from igni_core.core.db.scope import Tenant
+    from igni_core.core.decisions.endpoints import DecisionsEndpoint
     from igni_core.core.mcp.approval import McpApprovalPolicy
     from igni_core.extensions.host.model import HostModel
     from igni_core.notifications.center import NotificationCenter
@@ -231,6 +233,10 @@ class Layer:
     def starts_decisions_service(self) -> bool:
         """igni starts Laya's service beside itself when ``IGNI_DECISIONS_URL`` names none."""
         return True
+
+    def decisions_endpoint(self) -> DecisionsEndpoint | None:
+        """The layer's own way to the decisions service when ``IGNI_DECISIONS_URL`` names none."""
+        return None
 
     def waits_for_server_models(self) -> bool:
         """A turn that finds no model waits for igni server's list, which loads after start."""

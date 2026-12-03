@@ -83,12 +83,12 @@ class Laya:
         that is how the caller measured it.
         """
         call = PredictCall(state=state, questions=questions, model=model, priority=priority)
-        answer = await self._ask("/v1/predict", call, PredictAnswer)
+        answer = await self._ask("/predict", call, PredictAnswer)
         return self._decision(answer.result, questions, allow_truncated=True)
 
     async def decide(self, request: DecisionRequest) -> list[Decision]:
         """Every context's decision, from Laya's general checkpoints, behind the approvals."""
-        answer = await self._ask("/v1/decide", DecideCall(request=request), DecideAnswer)
+        answer = await self._ask("/decide", DecideCall(request=request), DecideAnswer)
         return [self._decision(result, request.questions) for result in answer.results]
 
     @staticmethod
@@ -123,7 +123,7 @@ class Laya:
                         },
                     ) as client,
                 ):
-                    response = await client.post(path, content=body)
+                    response = await client.post(f"{connection.root}{path}", content=body)
             except httpx.ConnectError as exc:
                 # A local service that idled out between our check and the call.
                 self._where().lost()

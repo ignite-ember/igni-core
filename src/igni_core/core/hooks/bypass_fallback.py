@@ -28,11 +28,16 @@ class RulesOnlyFallback:
     def notice(exc: Exception) -> str:
         """The warning: the safety model is not available, why, and how to turn it back on."""
         why = str(exc) if isinstance(exc, DecisionsUnavailable) and str(exc) else type(exc).__name__
-        fix = (
-            "Install igni-core[decisions] to turn it back on."
-            if layers.current().starts_decisions_service()
-            else f"Point {URL_ENV} at a shared decisions service to turn it back on."
-        )
+        layer = layers.current()
+        if layer.decisions_endpoint() is not None:
+            fix = (
+                "Run the decisions service beside igni server (its DECISIONS_URL), or point "
+                f"{URL_ENV} at a shared one, to turn it back on."
+            )
+        elif layer.starts_decisions_service():
+            fix = "Install igni-core[decisions] to turn it back on."
+        else:
+            fix = f"Point {URL_ENV} at a shared decisions service to turn it back on."
         return (
             f"Bypass safety check: the safety model is not available ({why}), so only its rules "
             f"decide what to ask about. {fix}"

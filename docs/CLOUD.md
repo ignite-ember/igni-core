@@ -204,7 +204,7 @@ Heavy, read-only things run **once per node**, not once per producer.
 
 | Service | Status |
 |---|---|
-| Decisions (Laya) | built in `4cdb3b1`: `src/igni_core/decisions_server` serves it; backends point at it with `IGNI_DECISIONS_URL` and `IGNI_DECISIONS_TOKEN`. A node-level deploy manifest is not written yet. |
+| Decisions (Laya) | built in `4cdb3b1`: `src/igni_core/decisions_server` serves it; backends point at it with `IGNI_DECISIONS_URL` and `IGNI_DECISIONS_TOKEN`; without one a VM asks igni server's relay (`/v1/decisions`, `igni_cloud.server_decisions`), which forwards to the service the server's operator runs beside it. |
 | Embedders, if any producer-side feature needs one | proposed, same pattern |
 | Inference | unchanged: igni server's proxy |
 

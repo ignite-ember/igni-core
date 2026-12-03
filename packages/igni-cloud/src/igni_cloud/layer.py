@@ -30,7 +30,9 @@ installs it when the image sets ``IGNI_PROFILE=cloud`` — for the backend,
   its people to, so the mode never closes its run gate;
 * **the decisions service** — never started in the VM, so its model is
   never downloaded there: ``IGNI_DECISIONS_URL`` names a shared one, or
-  Auto's last check is left to its rules;
+  igni server relays to the one its operator runs beside it
+  (:mod:`igni_cloud.server_decisions`); a server with none leaves Auto's
+  last check to its rules;
 * **the model list** — only igni server's, read once the VM is signed
   in, so a turn that arrives first waits for it (bounded);
 * **the backend's boot and serving** — the guest contract with the VM's
@@ -53,6 +55,8 @@ from igni_cloud.guest.contract import CloudGuest
 from igni_cloud.guest.paths import GuestPaths
 from igni_cloud.logs import StdoutLog
 from igni_cloud.mcp_approvals import CloudMcpApprovals
+from igni_cloud.server_decisions import ServerDecisions
+from igni_core.core.decisions.endpoints import DecisionsEndpoint
 from igni_core.core.layer import BackendHooks, Layer
 from igni_core.core.mcp.approval import McpApprovalPolicy
 
@@ -143,6 +147,10 @@ class CloudLayer(Layer):
     def starts_decisions_service(self) -> bool:
         # The image carries no Laya, and cloud mode downloads no model.
         return False
+
+    def decisions_endpoint(self) -> DecisionsEndpoint:
+        # igni server relays to the service beside it; the VM knows only the server.
+        return ServerDecisions()
 
     def waits_for_server_models(self) -> bool:
         # The models arrive with the VM's first sign-in, seconds after it serves.

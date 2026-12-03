@@ -1031,7 +1031,7 @@ provisioned interpreter (above).
 
 | Variable | Where | Meaning |
 |---|---|---|
-| `IGNI_DECISIONS_URL` | backend | The node's shared decisions service. Unset: a desktop backend starts its own on first use (needs `igni-core[decisions]`); a cloud VM (`IGNI_PROFILE=cloud`) starts none and downloads no model, so Bypass's last check is its rules alone, said once in the log. A service that would not start, could not be reached, or whose model will not load is not asked again for up to five minutes. |
+| `IGNI_DECISIONS_URL` | backend | The node's shared decisions service. Unset: a desktop backend starts its own on first use (needs `igni-core[decisions]`); a cloud VM (`IGNI_PROFILE=cloud`) starts none and downloads no model: it asks igni server's relay at `{api_url}/v1/decisions` with the VM's own token, and a server whose operator runs no decisions service (its `DECISIONS_URL` unset) answers 503 with `Retry-After`, so Bypass's last check is its rules alone, said once in the log. A service that would not start, could not be reached, or whose model will not load is not asked again for up to five minutes. |
 | `IGNI_DECISIONS_TOKEN` | backend | The secret sent to that service. |
 | `IGNI_DECISIONS_SECRET` | service | The secret the service requires; it will not start without one. |
 

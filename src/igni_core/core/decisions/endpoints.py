@@ -2,7 +2,9 @@
 
 * ``IGNI_DECISIONS_URL`` set (the cloud: one service per node) —
   :class:`RemoteDecisions`, sending ``IGNI_DECISIONS_TOKEN``;
-* otherwise, where the layer runs none of its own (the cloud) —
+* otherwise, the layer's own (the cloud: igni server's, which relays to
+  the service its operator runs beside it), if it has one;
+* otherwise, where the layer runs none of its own —
   :class:`~.no_decisions.NoDecisions`: no service, no download;
 * otherwise (a desktop) — :class:`LocalDecisions`, which starts the
   service on first use as its own process on a loopback port, with a
@@ -51,6 +53,8 @@ class Connection(BaseModel):
 
     base_url: str
     token: str
+    #: Where the service's routes are under ``base_url``.
+    root: str = "/v1"
     transport: httpx.AsyncBaseTransport | None = None
 
 
@@ -186,6 +190,9 @@ class DecisionsEndpoints:
         url = os.environ.get(URL_ENV, "").strip()
         if url:
             return RemoteDecisions(url, os.environ.get(TOKEN_ENV, ""))
+        own = layers.current().decisions_endpoint()
+        if own is not None:
+            return own
         if not layers.current().starts_decisions_service():
             return NoDecisions(NO_SERVICE)
         return LocalDecisions()
