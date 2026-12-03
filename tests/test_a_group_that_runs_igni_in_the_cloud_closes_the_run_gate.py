@@ -26,6 +26,7 @@ from unittest.mock import MagicMock
 import click
 import pytest
 
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.backend.run_controller import RunController, RunPhase
 from igni_core.backend.settings_loader import BackendSettingsLoader
 from igni_core.cli.options import CliOptions
@@ -267,6 +268,7 @@ def test_a_run_in_cloud_mode_is_refused_with_the_reason_before_anything_reaches_
     gate = RunGate()
     BackendSettingsLoader(tmp_path, gate).load()
     controller = RunController.__new__(RunController)
+    controller._models = ModelListWait(lambda: controller._session.settings)
     controller._phase = RunPhase.idle
     controller._session = MagicMock()
     controller._gate = gate

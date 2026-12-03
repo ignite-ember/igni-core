@@ -19,6 +19,7 @@ import pytest
 from agno.run.agent import RunInput
 from agno.run.base import RunStatus
 
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.backend.run_controller import RunController
 from igni_core.backend.schemas_lifecycle import InterruptedRunSummary, InterruptedTurn
 
@@ -48,6 +49,7 @@ def _run(
 def _controller(runs: list[Any]) -> RunController:
     """A run controller whose chat holds ``runs``."""
     controller = RunController.__new__(RunController)
+    controller._models = ModelListWait(lambda: controller._session.settings)
     controller._session = MagicMock()
     controller._session.main_team.aget_session = AsyncMock(return_value=SimpleNamespace(runs=runs))
     return controller

@@ -29,6 +29,7 @@ from types import SimpleNamespace
 
 from agno.media import Image
 
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.backend.prompt_builder import PromptBuilder
 from igni_core.backend.run_controller import RunController
 from igni_core.backend.schemas_run import (
@@ -121,6 +122,8 @@ def _controller(stream_messages: list[msg.Message] | None) -> RunController:
             yield message
 
     controller = RunController.__new__(RunController)
+
+    controller._models = ModelListWait(lambda: controller._session.settings)
     controller._phase = RunPhase.idle
     controller._interrupted_summary = None
     controller._recall = _NoRecall()  # type: ignore[assignment]

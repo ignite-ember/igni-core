@@ -19,6 +19,7 @@ from typing import Any
 
 from igni_core.backend.hitl_stream_mux import HITLStreamMultiplexer
 from igni_core.backend.hitl_tracer import HITLTracer
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.backend.pause_handler import PauseHandler
 from igni_core.backend.pending_requirements_store import PendingRequirementsStore
 from igni_core.backend.run_controller import RunController
@@ -80,6 +81,7 @@ def _controller() -> RunController:
     # one raised inside the consumer task, before the stream's first frame,
     # and the test waited on that frame for ever instead of failing.
     controller = RunController.__new__(RunController)
+    controller._models = ModelListWait(lambda: controller._session.settings)
     controller._phase = RunPhase.idle
     controller._pending_id_for_cancel = None
     controller._paused_pending_id = None
