@@ -378,6 +378,21 @@ async def test_a_change_of_workspace_trust_reloads_the_settings(backend):
     assert backend.workspace_trust is not None
 
 
+async def test_after_a_workspace_trust_change_the_status_names_the_model_switched_to(
+    backend, monkeypatch
+):
+    backend.settings.models.registry["served-first"] = ModelRegistryEntry(model_id="first")
+    backend.settings.models.registry["chosen"] = ModelRegistryEntry(model_id="chosen")
+    backend.switch_model("served-first")
+    reloaded = backend.settings.model_copy(deep=True)
+    monkeypatch.setattr("igni_core.backend.server.reload_settings", lambda _dir: reloaded)
+    await backend.apply_workspace_trust()
+
+    backend.switch_model("chosen")
+
+    assert backend.get_status().model == "chosen"
+
+
 # ── The one alternate constructor ─────────────────────────────────
 
 
