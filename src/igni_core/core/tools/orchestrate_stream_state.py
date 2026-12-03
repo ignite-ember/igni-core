@@ -67,6 +67,9 @@ class StreamState(BaseModel):
     completed_content: str = ""
     #: True once this stream has said the run was done.
     agent_completed_emitted: bool = False
+    #: Why the run ended without finishing (cancelled, or paused with
+    #: nobody to answer); empty while it has not.
+    unfinished: str = ""
     #: Whether this stream says the run was done on its own behalf. A
     #: single specialist does; a team does not — each member reports
     #: its own completion, and a blanket team completion would say

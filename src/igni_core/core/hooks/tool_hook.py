@@ -56,6 +56,7 @@ from igni_core.core.limits.current_turn import current
 from igni_core.core.limits.tool_gate import ToolLimitGate
 from igni_core.core.observability.runtime import OtelRuntime
 from igni_core.core.paths import MAIN_AGENT_NAME
+from igni_core.core.tools.spawn_outcome import SpawnOutcome
 from igni_core.core.utils.rules_index import RulesIndex
 from igni_core.core.utils.tool_audit import DecidedBy, ToolAudit
 
@@ -170,7 +171,8 @@ class ToolEventHook:
         OtelRuntime.note_permission("allow")
         started = time.perf_counter()
         try:
-            result = await self._invoker.run(ctx)
+            with SpawnOutcome.watching() as spawn:
+                result = await self._invoker.run(ctx)
         except BaseException as exc:
             self._ran(ctx, verdict.by, verdict.reason, started, type(exc).__name__)
             if isinstance(exc, Exception):
@@ -180,7 +182,8 @@ class ToolEventHook:
                 extension_hook_gate.tool_called(name, answered=answered, detail=str(exc))
             raise
         not_answered = self._unanswered(result)
-        self._ran(ctx, verdict.by, verdict.reason, started, UNANSWERED if not_answered else None)
+        error_type = UNANSWERED if not_answered else spawn.error_type
+        self._ran(ctx, verdict.by, verdict.reason, started, error_type)
         extension_hook_gate.tool_called(
             name, answered=not_answered is None, detail=not_answered or ""
         )

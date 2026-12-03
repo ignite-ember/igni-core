@@ -58,4 +58,8 @@ TASK_STATUS_ICONS: dict[str, str] = {
 VIS_SPEC_PREFIX: str = "VISUALIZE SPEC "
 
 
-__all__ = ["TASK_STATUS_ICONS", "VIS_SPEC_PREFIX", "LogSymbols"]
+#: Why a spawned run that paused with nobody to answer did not go on.
+NO_BRIDGE: str = "paused: no HITL bridge available"
+
+
+__all__ = ["NO_BRIDGE", "TASK_STATUS_ICONS", "VIS_SPEC_PREFIX", "LogSymbols"]

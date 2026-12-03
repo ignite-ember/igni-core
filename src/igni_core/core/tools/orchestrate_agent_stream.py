@@ -36,7 +36,7 @@ from igni_core.core.tools.orchestrate_stream_handler import (
     active_requirements,
     handler_name,
 )
-from igni_core.core.tools.orchestrate_symbols import VIS_SPEC_PREFIX, LogSymbols
+from igni_core.core.tools.orchestrate_symbols import NO_BRIDGE, VIS_SPEC_PREFIX, LogSymbols
 from igni_core.core.tools.spawn_context import SpawnCalls
 from igni_core.core.tools.subagent_stream import SubAgentStreamState
 from igni_core.core.tools.visualization_verdicts import VERDICTS
@@ -54,6 +54,7 @@ AGENT_EVENT_HANDLERS: dict[type, str] = {
     agent_events.ToolCallCompletedEvent: "_on_tool_completed",
     agent_events.ToolCallErrorEvent: "_on_tool_error",
     agent_events.RunErrorEvent: "_on_run_error",
+    agent_events.RunCancelledEvent: "_on_run_cancelled",
     agent_events.RunCompletedEvent: "_on_run_completed",
     agent_events.CustomEvent: "_on_custom_event",
     agent_events.RunContentEvent: "_on_run_content",
@@ -189,14 +190,13 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
             )
             coordinator = None
         if coordinator is None or not reqs:
-            self._log_line(
-                f"  {LogSymbols.T_TRUNK.value}  "
-                f"{LogSymbols.WARNING.value} paused: no HITL bridge available"
-            )
+            if reqs:
+                state.unfinished = NO_BRIDGE
+            self._log_line(f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.WARNING.value} {NO_BRIDGE}")
             self._emit(
                 RunErrorEvent(
                     agent_path=state.agent_path_id,
-                    error="paused: no HITL bridge available",
+                    error=NO_BRIDGE,
                 )
             )
             return None
@@ -387,6 +387,18 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
             "subagent_stream: RunErrorEvent path=%s err=%s", self.state.agent_path_id, err[:300]
         )
 
+    async def _on_run_cancelled(self, event: agent_events.RunCancelledEvent) -> None:
+        state = self.state
+        state.unfinished = (
+            event.reason or f"Run {event.run_id or state.current_run_id} was cancelled"
+        )
+        self._emit(RunErrorEvent(agent_path=state.agent_path_id, error=state.unfinished[:400]))
+        _stream_log.info(
+            "subagent_stream: RunCancelledEvent path=%s reason=%s",
+            state.agent_path_id,
+            state.unfinished[:300],
+        )
+
     async def _on_run_completed(self, event: agent_events.RunCompletedEvent) -> None:
         # Last RunCompletedEvent of the run carries the full final
         # answer — keep the latest non-empty value as a fallback in
@@ -401,7 +413,7 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
         self._emit(
             AgentCompletedEvent(
                 agent_path=state.agent_path_id,
-                is_error=False,
+                is_error=bool(state.unfinished),
                 input_tokens=int(getattr(mt, "input_tokens", 0) or 0) if mt else 0,
                 output_tokens=int(getattr(mt, "output_tokens", 0) or 0) if mt else 0,
                 reasoning_tokens=int(getattr(mt, "reasoning_tokens", 0) or 0) if mt else 0,
