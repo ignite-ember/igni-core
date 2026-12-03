@@ -333,7 +333,6 @@ async def test_a_trust_change_reloads_the_settings_for_the_folder_and_rebuilds_t
     ("call", "expected"),
     [
         (lambda s: s.get_status(), ("context.get_status",)),
-        (lambda s: s.switch_model("m"), ("model_switcher.switch", "m")),
         (lambda s: s.get_mcp_status(), ("mcp.status",)),
         (lambda s: s.get_mcp_servers(), ("mcp.servers",)),
         (lambda s: s.read_file("a.txt"), ("files.read_file", "a.txt")),
@@ -381,6 +380,7 @@ def test_a_one_line_method_reaches_the_controller_it_is_meant_to(
         (lambda s: s.mcp_connect("n"), ("mcp.connect", "n")),
         (lambda s: s.loop_pause(), ("loop.pause",)),
         (lambda s: s.loop_status(), ("loop.status",)),
+        (lambda s: s.switch_model("m"), ("model_switcher.switch_once_listed", "m")),
     ],
 )
 async def test_an_async_one_line_method_reaches_the_controller_it_is_meant_to(

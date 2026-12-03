@@ -23,6 +23,7 @@ class _Session:
             models=SimpleNamespace(registry={n: object() for n in names}, default=names[0])
         )
         self.rebuilds = 0
+        self.cloud_catalog = SimpleNamespace(forget_pick=lambda: None)
 
     def rebuild_main_team(self) -> None:
         self.rebuilds += 1

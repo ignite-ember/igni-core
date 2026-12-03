@@ -63,7 +63,7 @@ class EntryMaterializer:
                 )
                 skipped.append(entry.entry_name)
                 continue
-            kind = self._registry.get(entry.kind)
+            kind = self._registry.for_entry(entry)
             if kind is not None:
                 kind.write(entry, ctx)
 

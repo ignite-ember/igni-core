@@ -69,16 +69,17 @@ class ModelsRpcHandler(RpcHandler):
         args=SwitchModelArgs,
         scope=RpcScope.SESSION,
     )
-    def switch_model(self, args: SwitchModelArgs) -> ModelSwitched:
+    async def switch_model(self, args: SwitchModelArgs) -> ModelSwitched:
         """Make another model the one this session's agent runs on.
 
         ``model_name`` is a name from the model registry
         (``get_model_registry``). The choice is also saved as the default
         for new sessions. Returns ``text``, saying the model switched, with a
         note for any part of the choice that could not be saved. Fails when
-        the model is not in the registry.
+        the model is not in the registry. In the cloud, a call that arrives
+        before igni server's model list has loaded waits for it, bounded.
         """
-        reply = self._ctx.backend.switch_model(args.model_name)
+        reply = await self._ctx.backend.switch_model(args.model_name)
         if isinstance(reply, msg.Error):
             # A refused switch fails the call, so write listeners
             # never announce a model that never became current.

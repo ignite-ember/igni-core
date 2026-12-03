@@ -91,7 +91,7 @@ class TestBackendServerCommands:
             user_config_store=user_config_store,
         )
 
-        result = server.switch_model("new-model")
+        result = await server.switch_model("new-model")
 
         assert result == msg.Info(text="Switched to new-model")
         session.set_default_model.assert_called_once_with("new-model")
@@ -115,7 +115,7 @@ class TestBackendServerCommands:
             user_config_store=user_config_store,
         )
 
-        result = server.switch_model("new-model")
+        result = await server.switch_model("new-model")
 
         assert isinstance(result, msg.Info)
         assert "default for new sessions" in result.text

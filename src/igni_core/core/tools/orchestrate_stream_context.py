@@ -24,6 +24,7 @@ from igni_core.core.tools.orchestrate_contracts import (
     HitlCoordinatorProtocol,
     OnProgress,
 )
+from igni_core.core.tools.orchestrate_modes import TeamMode
 from igni_core.core.tools.orchestrate_registry import SubAgentRegistry
 
 
@@ -67,6 +68,8 @@ class StreamContext(BaseModel):
     card_id: str = ""
     #: The four sinks the run reports through.
     sinks: StreamSinks = Field(default_factory=StreamSinks)
+    #: The mode a team runs in; ``None`` for a single agent.
+    team_mode: TeamMode | None = None
 
 
 class ResumeSpec(BaseModel):

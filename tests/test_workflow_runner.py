@@ -16,9 +16,8 @@ live neo4j / live LLM:
    with ``session.main_team.arun``, and :class:`WorkflowRun` writes
    the matching ``agent_response`` back to the subprocess stdin.
 
-The e2e path (real subprocess, real session, real push) lives in
-``tests/test_workflow_e2e.py`` and is gated behind
-``@pytest.mark.integration``.
+The e2e path (real subprocess, real push) lives in
+``tests/test_workflow_e2e.py``.
 """
 
 from __future__ import annotations

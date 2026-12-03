@@ -20,6 +20,8 @@ from igni_core.core.config.cloud_models import (
     FetchReason,
     MergeResult,
 )
+from igni_core.core.config.group_policy.layout import GroupPolicyLayout
+from igni_core.core.config.group_policy.main_agent import MainAgentEntry
 from igni_core.core.config.settings import Settings
 from igni_core.core.session.remembered_model import RememberedModel
 
@@ -46,6 +48,8 @@ class CloudModelCatalog:
     def __init__(self, settings: Settings, remembered: RememberedModel | None = None) -> None:
         self._settings = settings
         self._remembered = remembered if remembered is not None else RememberedModel(settings)
+        self._picked = ""
+        """The default this catalog chose itself, so a later pick may replace it."""
 
     def use_settings(self, settings: Settings) -> None:
         """Merge into ``settings`` from now on — the session reloaded its own."""
@@ -99,18 +103,33 @@ class CloudModelCatalog:
                 "cloud_models: %d cloud entries already present, none added",
                 merge_result.skipped_existing,
             )
-        # Nothing set a default: the person's last choice while it is
-        # served, else the first entry, so a brand-new install reaches a
-        # usable state right after login without a hardcoded name.
-        if not settings.models.default and settings.models.registry:
-            chosen = self._remembered.recall()
-            if chosen in settings.models.registry:
-                settings.models.default = chosen
-                logger.info("Default model is the person's last choice: %s", chosen)
-            else:
-                settings.models.default = next(iter(settings.models.registry))
-                logger.info(
-                    "Auto-selected default model from cloud discovery: %s",
-                    settings.models.default,
-                )
+        self.choose_default()
         return added
+
+    def choose_default(self) -> None:
+        """Pick the default when nobody chose one: theirs, the group's main agent's, the first.
+
+        A default this catalog picked earlier is picked again, so a group's
+        new main-agent model reaches a session nobody switched.
+        """
+        settings = self._settings
+        registry = settings.models.registry
+        if settings.models.default not in ("", self._picked) or not registry:
+            return
+        chosen = self._remembered.recall()
+        main = MainAgentEntry.read(GroupPolicyLayout.for_data_dir(settings.storage.data_dir))
+        if chosen in registry:
+            settings.models.default = chosen
+            logger.info("Default model is the person's last choice: %s", chosen)
+            return
+        group_model = main.model if main is not None else None
+        if group_model and group_model in registry:
+            settings.models.default = self._picked = group_model
+            logger.info("Default model is the group's main agent's: %s", group_model)
+            return
+        settings.models.default = self._picked = next(iter(registry))
+        logger.info("Auto-selected default model from cloud discovery: %s", self._picked)
+
+    def forget_pick(self) -> None:
+        """The person chose the default: no later pick replaces it."""
+        self._picked = ""

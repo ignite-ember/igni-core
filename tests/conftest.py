@@ -1,6 +1,7 @@
 """Shared test fixtures."""
 
 import os
+import shutil
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -112,6 +113,21 @@ def _extension_processes_unsandboxed(request: pytest.FixtureRequest, monkeypatch
     )
 
 
+#: The marker a test carries when it starts a real ``node`` (the workflow
+#: runtime). Registered in ``pyproject.toml``; the fixture below enforces it.
+NEEDS_NODE = "needs_node"
+
+
+@pytest.fixture(autouse=True)
+def _node_on_path(request: pytest.FixtureRequest) -> None:
+    """Skip a ``needs_node`` test without Node, or fail it under ``IGNI_REQUIRE_NODE=1``."""
+    if not request.node.get_closest_marker(NEEDS_NODE) or shutil.which("node"):
+        return
+    if os.environ.get("IGNI_REQUIRE_NODE") == "1":
+        pytest.fail("Node is not on PATH, and IGNI_REQUIRE_NODE=1 says it must be")
+    pytest.skip("Node not on PATH; the workflow runtime needs it")
+
+
 #: The marker a test carries when workspace trust is its subject.
 #: Registered in ``pyproject.toml``; the fixture below stands down for it.
 WORKSPACE_TRUST = "workspace_trust"
@@ -169,6 +185,15 @@ def _isolate_user_settings(tmp_path_factory, monkeypatch):
 
 #: The one Hugging Face cache every test shares, across tests and runs.
 SHARED_HF_CACHE = Path(tempfile.gettempdir()) / "igni-test-hf-cache"
+
+
+@pytest.fixture(autouse=True)
+def _workflow_node_as_before(monkeypatch):
+    """Workflow runs spawn plain ``node``, as before ``IGNI_NODE``, unless a test says otherwise."""
+    from igni_core.backend import workflow_node
+
+    monkeypatch.delenv(workflow_node.IGNI_NODE_ENV, raising=False)
+    monkeypatch.setattr(workflow_node.WorkflowNode, "command", lambda self: "node")
 
 
 @pytest.fixture(autouse=True)

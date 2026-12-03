@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from igni_core.core.agents import AgentPool
+from igni_core.core.config.group_policy.layout import GroupPolicyLayout
 from igni_core.core.config.settings import Settings
 from igni_core.core.paths import MAIN_AGENT_NAME
 from igni_core.core.prompts.contributions import PromptContributions
@@ -83,6 +84,7 @@ class _Session:
         self.hook_calls = 0
         self.hook = object()
         self.sync_hooks: list[Any] = []
+        self.group_policy = GroupPolicyLayout(root=project_dir / "group-policy")
 
     def tool_event_hook(self) -> object:
         self.hook_calls += 1

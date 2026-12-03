@@ -31,7 +31,7 @@ from igni_core.core.tools.orchestrate_spawn_types import (
     SpawnResult,
 )
 from igni_core.core.tools.orchestrate_stream_context import StreamContext
-from igni_core.core.tools.orchestrate_symbols import VIS_SPEC_PREFIX
+from igni_core.core.tools.orchestrate_symbols import SUB_AGENT_ERROR, VIS_SPEC_PREFIX
 from igni_core.core.tools.spawn_context import SpawnCalls
 
 
@@ -274,7 +274,7 @@ class AgentSpawn(SpawnRunner):
         )
 
     def _exception_message(self, exc: Exception) -> str:
-        return f"Error running sub-agent '{self._state.agent_name}': {exc}"
+        return SUB_AGENT_ERROR.format(name=self._state.agent_name, error=exc)
 
     def _render_error(self, envelope: SpawnResult) -> str:
         # Sandbox finalize on error paths — matches the pre-refactor

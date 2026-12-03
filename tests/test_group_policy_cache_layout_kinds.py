@@ -376,6 +376,7 @@ class TestKindRegistry:
             "agents",
             "commands",
             "hooks",
+            "main-agent",
             "mcps",
             "output-styles",
             "plugins",

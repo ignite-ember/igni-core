@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from igni_core.core.config.group_policy.entry import GroupPolicyEntry
 from igni_core.core.config.group_policy.hooks import HookSet
 from igni_core.core.config.group_policy.layout import GroupPolicyLayout
+from igni_core.core.config.group_policy.main_agent import MainAgentEntry
 from igni_core.core.config.group_policy.plugins import PluginInstallCoordinator
 
 logger = logging.getLogger(__name__)
@@ -172,6 +173,21 @@ class ExtensionKind(EntryKind):
         )
 
 
+class MainAgentKind(EntryKind):
+    """The main entry, as the one file :meth:`MainAgentEntry.read` reads."""
+
+    def __init__(self) -> None:
+        super().__init__(MainAgentEntry.DIRECTORY)
+
+    def write(self, entry: GroupPolicyEntry, ctx: MaterializeContext) -> None:
+        path = ctx.layout.ensure_dir(self.directory) / MainAgentEntry.FILE
+        path.write_text(MainAgentEntry.from_entry(entry).model_dump_json(), encoding="utf-8")
+        ctx.active.add(self.name, MainAgentEntry.FILE)
+
+    def is_stale(self, path: Path, active: set[str]) -> bool:
+        return path.name not in active
+
+
 class KindRegistry:
     """The kinds a pack can carry, by name. ``settings`` is not one: it is merged, not written."""
 
@@ -194,11 +210,16 @@ class KindRegistry:
                 PluginKind(plugins),
                 HooksKind("hooks"),
                 ExtensionKind("extensions"),
+                MainAgentKind(),
             ]
         )
 
     def get(self, name: str) -> EntryKind | None:
         return self._kinds.get(name)
+
+    def for_entry(self, entry: GroupPolicyEntry) -> EntryKind | None:
+        """The kind that writes ``entry``: the main entry is never a specialist's file."""
+        return self.get(MainAgentEntry.DIRECTORY if entry.is_main else entry.kind)
 
     def pruned(self) -> list[EntryKind]:
         return [kind for kind in self._kinds.values() if kind.prunes]

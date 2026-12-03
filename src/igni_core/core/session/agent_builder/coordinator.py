@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from agno.tools import Toolkit
 
 from igni_core.core.agents.catalog import agent_catalog
+from igni_core.core.config.group_policy.main_agent import MainAgentEntry
 from igni_core.core.config.settings import Settings
 from igni_core.core.paths import MAIN_AGENT_NAME
 from igni_core.core.prompts.loader import PromptLoader
@@ -130,6 +131,7 @@ class MainAgentBuilder:
     def build_prompt(self) -> str:
         """Render the base system prompt via :class:`PromptBuilder`."""
         s = self._session
+        main = MainAgentEntry.read(s.group_policy)
         return PromptBuilder(
             project_dir=s.project_dir,
             settings=s.settings,
@@ -146,6 +148,7 @@ class MainAgentBuilder:
             skill_descriptions=s.skill_pool.describe(),
             prompt_loader=self._prompt_loader,
             contributions=s.prompt_contributions,
+            main_prompt=main.prompt if main is not None else None,
         ).render()
 
     def build_instructions(self, prompt: str) -> list[str]:

@@ -131,6 +131,9 @@ class SpawnRunner:
             async with SpawnDeadline.running(self._spawn_timeout):
                 result, activity = await self._execute()
             elapsed = time.monotonic() - start
+            failure = self._failure_type(activity)
+            if failure is not None and outcome is not None:
+                outcome.fail(failure)
 
             await self._hooks.fire_stop_once(
                 SubagentStopPayload(
@@ -216,6 +219,11 @@ class SpawnRunner:
     def _agent_label(self) -> str:
         """The ``agent_name`` field on the SubagentStart/Stop payloads."""
         raise NotImplementedError
+
+    def _failure_type(self, activity: list[str]) -> str | None:
+        """The audit's error type when a run that answered still failed in part."""
+        del activity
+        return None
 
     def _task_preview(self) -> str:
         """Task string clipped to 500 chars for hook payloads."""

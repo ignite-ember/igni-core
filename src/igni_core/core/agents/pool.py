@@ -131,6 +131,12 @@ class AgentPool:
         self._entries.pop(name, None)
         self._agents.pop(name, None)
 
+    def retain(self, names: Iterable[str]) -> None:
+        """Keep only the agents called one of ``names``; drop every other."""
+        kept = set(names)
+        for name in [name for name in self._entries if name not in kept]:
+            self.remove(name)
+
     # ── Phase 1: load ────────────────────────────────────────────
 
     def load_definitions(

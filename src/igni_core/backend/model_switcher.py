@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.protocol import messages as msg
 
 if TYPE_CHECKING:
@@ -31,6 +32,12 @@ class ModelSwitcher:
         self._session = session
         self._session_prefs = session_prefs
         self._remembered = remembered
+        self._models = ModelListWait(lambda: session.settings)
+
+    async def switch_once_listed(self, model_name: str) -> msg.Info | msg.Error:
+        """:meth:`switch`, once igni server's model list has loaded (bounded)."""
+        await self._models.until_loaded()
+        return self.switch(model_name)
 
     def switch(self, model_name: str) -> msg.Info | msg.Error:
         """Switch the active model and persist the choice.

@@ -188,7 +188,7 @@ def test_untrusted_project_workflows_are_neither_discovered_nor_run(repo, tmp_pa
     assert not marker.exists()
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+@pytest.mark.needs_node
 def test_trusted_project_workflows_are_discovered(repo, tmp_path):
     marker = tmp_path / "workflow-ran"
     _workflow_that_writes(repo, marker)
