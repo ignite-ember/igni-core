@@ -14362,7 +14362,7 @@
         "$ref": "#/defs/SwitchModelArgs"
       },
       "correlate": null,
-      "doc": "Make another model the one this session's agent runs on.\n\n`model_name` is a name from the model registry\n(`get_model_registry`). The choice is also saved as the default\nfor new sessions. Returns `text`, saying the model switched, with a\nnote for any part of the choice that could not be saved. Fails when\nthe model is not in the registry.",
+      "doc": "Make another model the one this session's agent runs on.\n\n`model_name` is a name from the model registry\n(`get_model_registry`). The choice is also saved as the default\nfor new sessions. Returns `text`, saying the model switched, with a\nnote for any part of the choice that could not be saved. Fails when\nthe model is not in the registry. In the cloud, a call that arrives\nbefore igni server's model list has loaded waits for it, bounded.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",
