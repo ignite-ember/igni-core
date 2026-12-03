@@ -23,14 +23,17 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from agno.run.base import RunStatus
 from pydantic import BaseModel, ConfigDict
 
 from igni_core.core.tools.orchestrate_stream_state import StreamState
 
 _stream_log = logging.getLogger("igni_core.llm_calls")
 
-#: The stored statuses of a run that ended without finishing.
-UNFINISHED_STATUSES = frozenset({"CANCELLED", "PAUSED"})
+#: How the store's status reads for a run left paused, as text.
+PAUSED_STATUSES = frozenset({RunStatus.paused.value, str(RunStatus.paused)})
+#: How the store's status reads for a run that ended without finishing, as text.
+UNFINISHED_STATUSES = PAUSED_STATUSES | {RunStatus.cancelled.value, str(RunStatus.cancelled)}
 
 
 class FinalizeResult(BaseModel):
@@ -135,9 +138,9 @@ class RunFinalizer:
         return FinalizeResult(
             content=str(content) if content else None,
             # Agno reports a run's status as ``RunStatus``, a string
-            # enum. Its value keeps the field a plain string whatever
-            # the store hands back.
-            status=str(getattr(status, "value", status)) if status is not None else None,
+            # enum. Coercing it here keeps the field a plain string
+            # whatever the store hands back.
+            status=str(status) if status is not None else None,
             found=run_output is not None,
         )
 
@@ -154,4 +157,4 @@ class RunFinalizer:
         return content.replace("<think>", "").replace("</think>", "").strip()
 
 
-__all__ = ["UNFINISHED_STATUSES", "FinalizeResult", "RunFinalizer"]
+__all__ = ["PAUSED_STATUSES", "UNFINISHED_STATUSES", "FinalizeResult", "RunFinalizer"]
