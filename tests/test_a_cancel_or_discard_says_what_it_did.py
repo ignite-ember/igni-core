@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 import pytest
 
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.backend.run_controller import RunController
 from igni_core.backend.server_scheduler import SchedulerController
 from igni_core.core.config.group_policy.gate import RunGate
@@ -70,6 +71,7 @@ async def test_cancelling_a_pending_task_cancels_it(tasks) -> None:
 
 def test_cancelling_a_run_that_is_not_running_is_not_ok() -> None:
     controller = RunController.__new__(RunController)
+    controller._models = ModelListWait(lambda: controller._session.settings)
 
     result = controller.cancel_agent_run("run-never-started-by-the-controller-test")
 

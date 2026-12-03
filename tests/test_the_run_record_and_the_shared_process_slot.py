@@ -29,6 +29,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.backend.prompt_builder import PromptBuilder
 from igni_core.backend.push_bridge import PushNotificationBridge
 from igni_core.backend.run_controller import RunController
@@ -107,6 +108,7 @@ def _controller(stream_messages: list[msg.Message]) -> tuple[RunController, _Jou
 
     journal = _Journal()
     controller = RunController.__new__(RunController)
+    controller._models = ModelListWait(lambda: controller._session.settings)
     controller._phase = RunPhase.idle
     controller._interrupted_summary = None
     controller._recall = _NoRecall()  # type: ignore[assignment]
@@ -221,6 +223,7 @@ def fake_supervisor() -> _FakeSupervisor:
 
 def _cancellable(phase: RunPhase, supervisor: _FakeSupervisor) -> RunController:
     controller = RunController.__new__(RunController)
+    controller._models = ModelListWait(lambda: controller._session.settings)
     controller._phase = phase
     controller._pending_id_for_cancel = None
     controller._run_tasks = set()

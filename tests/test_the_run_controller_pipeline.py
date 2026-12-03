@@ -19,6 +19,7 @@ import pytest
 from agno.agent import Agent
 from agno.media import Image
 
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.backend.run_controller import RunCancelledError, RunController
 from igni_core.backend.schemas_lifecycle import InterruptedRunSummary
 from igni_core.backend.schemas_run import HookGateResult, PromptBuildResult, RunPhase
@@ -156,6 +157,7 @@ class _Rig:
 
         self.team = SimpleNamespace(arun=_arun)
         c = RunController.__new__(RunController)
+        c._models = ModelListWait(lambda: c._session.settings)
         c._phase = RunPhase.idle
         c._interrupted_summary = None
         c._recall = _NoRecall()  # type: ignore[assignment]

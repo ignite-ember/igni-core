@@ -37,6 +37,7 @@ import httpx
 import pytest
 
 from igni_core.backend.group_policy_sync import GroupPolicySync
+from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.backend.settings_loader import BackendSettingsLoader
 from igni_core.core.auth.schemas import SignedInSession
 from igni_core.core.config.group_policy.cache import GroupPolicyCache
@@ -341,6 +342,7 @@ class TestRequiredFailsClosed:
 
         assert gate.reason and "sign in" in gate.reason
         controller = RunController.__new__(RunController)
+        controller._models = ModelListWait(lambda: controller._session.settings)
         controller._phase = __import__(
             "igni_core.backend.run_controller", fromlist=["RunPhase"]
         ).RunPhase.idle
