@@ -14,6 +14,7 @@ verifies what is on disk.
 Layout, one responsibility per module:
 
 * :mod:`.entry`            — one entry of a pack, and its name rules.
+* :mod:`.main_agent`       — the pack's main entry: the main agent's prompt, model, specialists.
 * :mod:`.pack`             — the pack, and the signed ``policy`` claim it is built from.
 * :mod:`.answers`          — what a pack request can answer, and the fetcher protocol.
 * :mod:`.jwks`             — igni server's signing keys.

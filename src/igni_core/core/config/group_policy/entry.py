@@ -55,6 +55,11 @@ class GroupPolicyEntry(BaseModel):
     # the loader already reads it. Null inherits the session default.
     model: str | None = None
 
+    is_main: bool = False
+    """The group's main agent (igni), not a specialist: read as ``MainAgentEntry``."""
+    agents: list[str] | None = None
+    """Main entry only: the specialists it may call; ``None`` is all of them."""
+
     # Plugin install source — same shape as marketplace. All three are
     # optional; if any is set, ``source_url`` must be too (half-filled
     # installs would fail in ``PluginInstaller.install`` anyway).

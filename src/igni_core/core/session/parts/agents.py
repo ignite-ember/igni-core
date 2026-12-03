@@ -14,6 +14,7 @@ from agno.agent import Agent
 
 from igni_core.core.agents import AgentContributionApplier, AgentPool
 from igni_core.core.agents.tool_check import UnresolvedAgentTools
+from igni_core.core.config.group_policy.main_agent import MainAgentEntry
 from igni_core.core.config.models import ModelRegistry
 from igni_core.core.config.tool_permissions import ToolPermissions
 from igni_core.core.hooks.executor import HookExecutor
@@ -62,6 +63,10 @@ class AgentsBuilder:
         AgentContributionApplier(
             session.prompt_contributions, prompt_loader=session.prompt_loader
         ).apply_to(session.pool)
+        # The group's main agent may be limited to the specialists it names.
+        main = MainAgentEntry.read(session.group_policy)
+        if main is not None and main.agents is not None:
+            session.pool.retain(main.agents)
         # One sub-agent cap for the session, drawn on by every
         # OrchestrateTools at every depth.
         session.spawn_budget = SpawnBudget(settings.orchestration.max_total_agents)
