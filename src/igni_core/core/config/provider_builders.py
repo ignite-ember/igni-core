@@ -138,8 +138,9 @@ class OpenAILikeBuilder(ProviderClientBuilder):
 
         if entry.temperature is not None:
             kwargs["temperature"] = entry.temperature
-        if entry.max_tokens is not None:
-            kwargs["max_tokens"] = entry.max_tokens
+        output_limit = entry.output_limit()
+        if output_limit is not None:
+            kwargs["max_tokens"] = output_limit
 
         # Request timeout — prevents indefinite hangs when the
         # server or upstream provider stops responding. Applied on
@@ -241,10 +242,11 @@ class GeminiBuilder(ProviderClientBuilder):
             logger.debug("%s", entry.why_no_api_key())
         if entry.temperature is not None:
             kwargs["temperature"] = entry.temperature
-        if entry.max_tokens is not None:
+        output_limit = entry.output_limit()
+        if output_limit is not None:
             # Gemini's name for it; ``max_tokens`` is no field of Agno's
             # ``Gemini`` and failed the build with a TypeError.
-            kwargs["max_output_tokens"] = entry.max_tokens
+            kwargs["max_output_tokens"] = output_limit
         return kwargs
 
 
@@ -386,8 +388,9 @@ class AnthropicBuilder(ProviderClientBuilder):
                 "send: the Messages API no longer takes sampling parameters.",
                 entry.model_id,
             )
-        if entry.max_tokens is not None:
-            kwargs["max_tokens"] = entry.max_tokens
+        output_limit = entry.output_limit()
+        if output_limit is not None:
+            kwargs["max_tokens"] = output_limit
         if entry.thinking is not None:
             kwargs["thinking"] = dict(entry.thinking)
         if entry.effort is not None:

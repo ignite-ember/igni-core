@@ -34,7 +34,7 @@ import enum
 import logging
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from igni_core.core.activity.http import busy_call
 from igni_core.core.auth.server_reachability import record_answered, record_unreachable
@@ -68,6 +68,16 @@ class CloudModelEntry(BaseModel):
     api: str | None = None
     multimodal: bool = False
     """igni server's flag that the model accepts image input; an older server leaves it out, which is no vision."""
+    max_output_tokens: int | None = None
+    """The longest reply igni server lets the model write; an older server leaves it out."""
+
+    @field_validator("max_output_tokens", mode="before")
+    @classmethod
+    def _positive_or_none(cls, value: object) -> int | None:
+        """A missing, null or unusable value is no limit, not a refused catalogue."""
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            return None
+        return value
 
 
 class CloudCatalogResponse(BaseModel):
@@ -232,6 +242,7 @@ class CloudModelCatalogClient:
                 api=cloud_entry.api,
                 server_url=self._api_url.rstrip("/"),
                 vision=cloud_entry.multimodal,
+                max_tokens=cloud_entry.max_output_tokens,
             )
             for cloud_entry in catalog.models
             if cloud_entry.model_id
