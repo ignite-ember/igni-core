@@ -172,6 +172,15 @@ SHARED_HF_CACHE = Path(tempfile.gettempdir()) / "igni-test-hf-cache"
 
 
 @pytest.fixture(autouse=True)
+def _workflow_node_as_before(monkeypatch):
+    """Workflow runs spawn plain ``node``, as before ``IGNI_NODE``, unless a test says otherwise."""
+    from igni_core.backend import workflow_node
+
+    monkeypatch.delenv(workflow_node.IGNI_NODE_ENV, raising=False)
+    monkeypatch.setattr(workflow_node.WorkflowNode, "command", lambda self: "node")
+
+
+@pytest.fixture(autouse=True)
 def _one_model_cache(monkeypatch):
     """A decisions service a test starts downloads Laya (~800 MB) once, not into each test's home."""
     monkeypatch.setenv("HF_HOME", str(SHARED_HF_CACHE))

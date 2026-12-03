@@ -84,12 +84,14 @@ class WorkflowRunner:
         The FE creates a ``ChatItem`` keyed by the id and folds the
         ``workflow_event`` pushes into it.
         """
-        envelope = await self._discovery.resolve(request.name)
-        if envelope is None:
-            return self._discovery.refuse_missing(request.name)
+        # Before the lookup: without node every probe fails, and the person
+        # would be told the workflow does not exist.
         refusal = self._runtime.preflight()
         if refusal is not None:
             return refusal
+        envelope = await self._discovery.resolve(request.name)
+        if envelope is None:
+            return self._discovery.refuse_missing(request.name)
 
         identity = WorkflowRunIdentity.new(request.name)
         process = await self._runtime.start(
