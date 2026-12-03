@@ -48,7 +48,7 @@ from igni_core.core.tools.orchestrate_stream_handler import (
     active_requirements,
     handler_name,
 )
-from igni_core.core.tools.orchestrate_symbols import TASK_STATUS_ICONS, LogSymbols
+from igni_core.core.tools.orchestrate_symbols import NO_BRIDGE, TASK_STATUS_ICONS, LogSymbols
 from igni_core.core.tools.subagent_stream import TeamStreamState
 from igni_core.protocol.agno_compat import RunProducer
 
@@ -62,6 +62,7 @@ _stream_log = logging.getLogger("igni_core.llm_calls")
 TEAM_EVENT_HANDLERS: dict[type, str] = {
     agent_events.RunStartedEvent: "_on_agent_run_started",
     team_events.RunPausedEvent: "_on_run_paused",
+    team_events.RunCancelledEvent: "_on_team_run_cancelled",
     team_events.TaskCreatedEvent: "_on_task_created",
     team_events.TaskUpdatedEvent: "_on_task_updated",
     team_events.TaskIterationStartedEvent: "_on_task_iteration_started",
@@ -191,10 +192,9 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             )
             coordinator = None
         if coordinator is None or not reqs:
-            self._log_line(
-                f"  {LogSymbols.T_TRUNK.value}  "
-                f"{LogSymbols.WARNING.value} paused: no HITL bridge available"
-            )
+            if reqs:
+                state.unfinished = NO_BRIDGE
+            self._log_line(f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.WARNING.value} {NO_BRIDGE}")
             return None
         req_ids: list[str] = []
         # Every question pushed is dropped however the wait ends — a
@@ -346,6 +346,13 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
                 error=err[:400],
             )
         )
+
+    async def _on_team_run_cancelled(self, event: team_events.RunCancelledEvent) -> None:
+        state = self.state
+        state.unfinished = (
+            event.reason or f"Run {event.run_id or state.current_run_id} was cancelled"
+        )
+        self._emit(RunErrorEvent(agent_path=state.team_path_id, error=state.unfinished[:400]))
 
     async def _on_agent_run_completed(self, event: agent_events.RunCompletedEvent) -> None:
         state = self.state

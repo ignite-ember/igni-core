@@ -165,8 +165,10 @@ class SubAgentHITLCoordinator:
                 continue
             if outcome.decision is PermissionDecision.ALLOW:
                 requirement.confirm()
+                _LLM_LOGGER.info("Auto-confirmed %s by permission policy (sub-agent)", name)
             elif outcome.decision is PermissionDecision.DENY:
                 requirement.reject(note=f"Blocked: {outcome.reason}")
+                _LLM_LOGGER.info("Auto-rejected %s (%s) (sub-agent)", name, outcome.reason)
             else:
                 undecided.append(requirement)
         return undecided
