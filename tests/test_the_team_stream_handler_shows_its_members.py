@@ -115,6 +115,7 @@ def test_the_table_answers_members_and_team_tasks_but_not_the_coordinator():
         agent_events.RunCompletedEvent,
         agent_events.RunContentEvent,
         team_events.RunPausedEvent,
+        team_events.RunCancelledEvent,
         team_events.TaskCreatedEvent,
         team_events.TaskUpdatedEvent,
         team_events.TaskIterationStartedEvent,

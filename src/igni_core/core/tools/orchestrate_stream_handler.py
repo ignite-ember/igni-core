@@ -28,7 +28,7 @@ from typing import Any, Generic, TypeVar
 
 from igni_core.core.tools.orchestrate_events import AgentCompletedEvent, OrchestrateEvent
 from igni_core.core.tools.orchestrate_stream_context import StreamContext
-from igni_core.core.tools.orchestrate_stream_finalize import RunFinalizer
+from igni_core.core.tools.orchestrate_stream_finalize import PAUSED_STATUSES, RunFinalizer
 from igni_core.core.tools.orchestrate_stream_state import StreamState
 from igni_core.core.tools.orchestrate_symbols import NO_BRIDGE
 
@@ -163,7 +163,7 @@ class BaseStreamHandler(Generic[_TState]):
 
     def _unfinished_reason(self, status: str | None) -> str:
         """Why a run the store holds as cancelled or paused did not finish."""
-        if status == "PAUSED":
+        if status in PAUSED_STATUSES:
             return NO_BRIDGE
         # Agno's own words for a cancelled run (``_normalize_cancellation_reason``).
         return f"Run {self.state.current_run_id} was cancelled"
