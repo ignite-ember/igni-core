@@ -8,7 +8,8 @@ guard sees it as the internal call it is.
 
 It answers ``POST /v1/messages`` from a script — one :class:`Reply` per
 request, the last repeated — in JSON, or as server-sent events when the
-request asks to stream, the way Anthropic's API does. Every request is
+request asks to stream, the way Anthropic's API does, signed thinking
+included. Every request is
 kept, headers and body, for the tests to read back.
 """
 
@@ -31,28 +32,39 @@ class ToolUse(BaseModel):
 
 
 class Reply(BaseModel):
-    """One assistant turn: text, and optionally one tool call after it."""
+    """One assistant turn: thinking, text, and the tool calls after them."""
 
     text: str = ""
     tool_use: ToolUse | None = None
+    #: Calls made in the same turn, after :attr:`tool_use`.
+    tool_uses: list[ToolUse] = Field(default_factory=list)
+    #: Signed thinking ahead of the text, as an extended-thinking model writes it.
+    thinking: str = ""
+    #: The stream ends with no ``stop_reason``, as a dropped connection leaves it.
+    dropped: bool = False
+    #: Refuse the request with a 400 carrying this message instead of answering.
+    refusal: str = ""
+
+    @property
+    def calls(self) -> list[ToolUse]:
+        return ([self.tool_use] if self.tool_use else []) + list(self.tool_uses)
 
     @property
     def stop_reason(self) -> str:
-        return "tool_use" if self.tool_use else "end_turn"
+        return "tool_use" if self.calls else "end_turn"
+
+    @property
+    def signature(self) -> str:
+        return f"sig:{self.thinking}"
 
     def blocks(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
+        if self.thinking:
+            out.append({"type": "thinking", "thinking": self.thinking, "signature": self.signature})
         if self.text:
             out.append({"type": "text", "text": self.text})
-        if self.tool_use:
-            out.append(
-                {
-                    "type": "tool_use",
-                    "id": self.tool_use.id,
-                    "name": self.tool_use.name,
-                    "input": self.tool_use.input,
-                }
-            )
+        for tool in self.calls:
+            out.append({"type": "tool_use", "id": tool.id, "name": tool.name, "input": tool.input})
         return out
 
 
@@ -124,6 +136,18 @@ class StubMessagesApi:
             ("message_start", {"type": "message_start", "message": start})
         ]
         index = 0
+        if reply.thinking:
+            events.append(
+                _block_start(index, {"type": "thinking", "thinking": "", "signature": ""})
+            )
+            events.append(
+                _block_delta(index, {"type": "thinking_delta", "thinking": reply.thinking})
+            )
+            events.append(
+                _block_delta(index, {"type": "signature_delta", "signature": reply.signature})
+            )
+            events.append(_block_stop(index))
+            index += 1
         if reply.text:
             half = len(reply.text) // 2
             events.append(_block_start(index, {"type": "text", "text": ""}))
@@ -131,8 +155,7 @@ class StubMessagesApi:
                 events.append(_block_delta(index, {"type": "text_delta", "text": piece}))
             events.append(_block_stop(index))
             index += 1
-        if reply.tool_use:
-            tool = reply.tool_use
+        for tool in reply.calls:
             events.append(
                 _block_start(
                     index, {"type": "tool_use", "id": tool.id, "name": tool.name, "input": {}}
@@ -145,12 +168,14 @@ class StubMessagesApi:
                     _block_delta(index, {"type": "input_json_delta", "partial_json": piece})
                 )
             events.append(_block_stop(index))
+            index += 1
+        stop_reason = None if reply.dropped else reply.stop_reason
         events.append(
             (
                 "message_delta",
                 {
                     "type": "message_delta",
-                    "delta": {"stop_reason": reply.stop_reason, "stop_sequence": None},
+                    "delta": {"stop_reason": stop_reason, "stop_sequence": None},
                     "usage": {"output_tokens": 5},
                 },
             )
@@ -198,15 +223,24 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         reply = stub.next_reply()
+        if reply.refusal:
+            self._send_json(
+                {
+                    "type": "error",
+                    "error": {"type": "invalid_request_error", "message": reply.refusal},
+                },
+                status=400,
+            )
+            return
         model = str(body.get("model", ""))
         if body.get("stream"):
             self._send_stream(stub.events(reply, model, n))
         else:
             self._send_json(stub.message(reply, model, n))
 
-    def _send_json(self, payload: dict[str, Any]) -> None:
+    def _send_json(self, payload: dict[str, Any], status: int = 200) -> None:
         data = json.dumps(payload).encode()
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()

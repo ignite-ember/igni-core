@@ -304,13 +304,17 @@ async def test_a_tool_error_for_another_tool_keeps_the_current_one():
     assert handler.state.current_tool == "ls"
 
 
-async def test_a_run_error_is_clipped_to_four_hundred():
+async def test_a_run_error_is_clipped_to_four_hundred_and_ends_the_member_as_failed():
     handler, emitted, _ = _handler()
 
     await handler._handle(agent_events.RunErrorEvent(agent_name="a", content="e" * 900))
 
-    assert emitted == [RunErrorEvent(agent_path="a", error="e" * 400, card_id="card-1")]
-    assert handler.state.log[-1] == "  │  └─ ERROR: " + "e" * 900
+    assert emitted == [
+        RunErrorEvent(agent_path="a", error="e" * 400, card_id="card-1"),
+        AgentCompletedEvent(agent_path="a", is_error=True, card_id="card-1"),
+    ]
+    assert handler.state.log[-1] == "  │  └─ RUN ERROR: " + "e" * 900
+    assert [(m.name, m.error) for m in handler.state.failed_members()] == [("a", "e" * 900)]
 
 
 async def test_a_member_completing_reports_its_token_totals():

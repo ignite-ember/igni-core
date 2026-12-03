@@ -32,6 +32,7 @@ from pydantic import ConfigDict, Field
 
 from igni_core.core.tools.orchestrate_preview import PREVIEWS
 from igni_core.core.tools.orchestrate_stream_state import StreamState
+from igni_core.core.tools.team_member_outcome import TeamMemberOutcome
 
 
 class SubAgentStreamState(StreamState):
@@ -211,6 +212,8 @@ class TeamStreamState(StreamState):
     # ── Completion tracking ─────────────────────────────────────────
     #: A team's members report their own completion.
     emits_agent_completed: bool = False
+    #: How each member ended, in the order the members started.
+    members: list[TeamMemberOutcome] = Field(default_factory=list)
 
     # ── Behaviour ──────────────────────────────────────────────────
     def append_content_delta(self, agent_path: str, chunk: str) -> str | None:
@@ -231,6 +234,31 @@ class TeamStreamState(StreamState):
             return None
         self.last_preview_by_agent[agent_path] = preview
         return preview
+
+    def member(self, name: str) -> TeamMemberOutcome:
+        """The outcome kept for the member ``name``, added when it is new."""
+        for outcome in self.members:
+            if outcome.name == name:
+                return outcome
+        outcome = TeamMemberOutcome(name=name)
+        self.members.append(outcome)
+        return outcome
+
+    def record_member_answer(self, name: str, content: str | None) -> None:
+        """Keep the final answer the member ``name`` completed with."""
+        if name:
+            self.member(name).content = str(content or "")
+
+    def record_member_error(self, name: str, error: str, error_type: str = "") -> None:
+        """Keep why the member ``name``'s run failed."""
+        if name:
+            outcome = self.member(name)
+            outcome.error = error
+            outcome.error_type = error_type
+
+    def failed_members(self) -> list[TeamMemberOutcome]:
+        """The members whose run failed."""
+        return [outcome for outcome in self.members if outcome.failed]
 
 
 __all__ = ["SubAgentStreamState", "TeamStreamState"]

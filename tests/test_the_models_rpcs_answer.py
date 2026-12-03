@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -56,22 +56,22 @@ def _own_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("USERPROFILE", str(home))
 
 
-def test_a_model_switch_answers_the_info_the_switcher_gave() -> None:
-    switched = MagicMock(return_value=msg.Info(text="Switched to fast"))
+async def test_a_model_switch_answers_the_info_the_switcher_gave() -> None:
+    switched = AsyncMock(return_value=msg.Info(text="Switched to fast"))
     handler = _handler(switch_model=switched)
 
-    info = handler.methods()[RpcMethod.SWITCH_MODEL]({"model_name": "fast"})
+    info = await handler.methods()[RpcMethod.SWITCH_MODEL]({"model_name": "fast"})
 
     assert info.text == "Switched to fast"
     switched.assert_called_once_with("fast")
 
 
-def test_a_refused_model_switch_fails_the_call_with_the_reason() -> None:
-    refused = MagicMock(return_value=msg.Error(text="Model 'nope' is not in the registry"))
+async def test_a_refused_model_switch_fails_the_call_with_the_reason() -> None:
+    refused = AsyncMock(return_value=msg.Error(text="Model 'nope' is not in the registry"))
     handler = _handler(switch_model=refused)
 
     with pytest.raises(ValueError, match="'nope' is not in the registry"):
-        handler.methods()[RpcMethod.SWITCH_MODEL]({"model_name": "nope"})
+        await handler.methods()[RpcMethod.SWITCH_MODEL]({"model_name": "nope"})
 
     refused.assert_called_once_with("nope")
 

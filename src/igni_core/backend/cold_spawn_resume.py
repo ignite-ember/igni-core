@@ -195,6 +195,7 @@ class ColdSpawnResume:
                     ),
                     card_id="",
                     sinks=self._sinks(tools),
+                    team_mode=built.mode,
                 ),
                 ResumeSpec(
                     run_id=ready.run_id,

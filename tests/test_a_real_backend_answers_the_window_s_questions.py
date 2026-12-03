@@ -213,19 +213,19 @@ def test_toggling_verbose_flips_it_and_back(backend):
     assert backend.toggle_verbose() is not first
 
 
-def test_switching_the_model_rebuilds_the_team_on_the_new_one(backend):
+async def test_switching_the_model_rebuilds_the_team_on_the_new_one(backend):
     backend.settings.models.registry["another-model"] = ModelRegistryEntry(model_id="another")
 
-    reply = backend.switch_model("another-model")
+    reply = await backend.switch_model("another-model")
 
     assert isinstance(reply, msg.Info)
     assert backend.settings.models.default == "another-model"
 
 
-def test_a_model_the_registry_does_not_know_is_refused(backend):
+async def test_a_model_the_registry_does_not_know_is_refused(backend):
     before = backend.settings.models.default
 
-    reply = backend.switch_model("no-such-model")
+    reply = await backend.switch_model("no-such-model")
 
     assert isinstance(reply, msg.Error)
     assert "no-such-model" in reply.text
@@ -383,12 +383,12 @@ async def test_after_a_workspace_trust_change_the_status_names_the_model_switche
 ):
     backend.settings.models.registry["served-first"] = ModelRegistryEntry(model_id="first")
     backend.settings.models.registry["chosen"] = ModelRegistryEntry(model_id="chosen")
-    backend.switch_model("served-first")
+    await backend.switch_model("served-first")
     reloaded = backend.settings.model_copy(deep=True)
     monkeypatch.setattr("igni_core.backend.server.reload_settings", lambda _dir: reloaded)
     await backend.apply_workspace_trust()
 
-    backend.switch_model("chosen")
+    await backend.switch_model("chosen")
 
     assert backend.get_status().model == "chosen"
 

@@ -38,12 +38,14 @@ silent success back for everyone to spare a server nobody has named.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from contextvars import ContextVar
 from typing import Any, ClassVar
 
 from agno.exceptions import ModelProviderError
 from pydantic import BaseModel, ConfigDict
+
+from igni_core.core.config.stream_attempt import StreamAttempt
 
 #: The ``finish_reason`` of a reply that ran into its output cap.
 LENGTH = "length"
@@ -173,6 +175,33 @@ class ReplyCutRetries:
                 return False
             cause = cause.__cause__
         return super()._is_retryable_error(error)  # type: ignore[misc]
+
+    def process_response_stream(self, *args: Any, **kwargs: Any) -> Iterator[Any]:
+        """Agno's, with each retried attempt starting from an empty reply."""
+        with StreamAttempt.watching(_stream_data(args, kwargs)):
+            yield from super().process_response_stream(*args, **kwargs)  # type: ignore[misc]
+
+    async def aprocess_response_stream(self, *args: Any, **kwargs: Any) -> AsyncIterator[Any]:
+        """Agno's, with each retried attempt starting from an empty reply."""
+        with StreamAttempt.watching(_stream_data(args, kwargs)):
+            async for chunk in super().aprocess_response_stream(*args, **kwargs):  # type: ignore[misc]
+                yield chunk
+
+    def invoke_stream(self, *args: Any, **kwargs: Any) -> Iterator[Any]:
+        StreamAttempt.begin()
+        yield from super().invoke_stream(*args, **kwargs)  # type: ignore[misc]
+
+    async def ainvoke_stream(self, *args: Any, **kwargs: Any) -> AsyncIterator[Any]:
+        StreamAttempt.begin()
+        async for chunk in super().ainvoke_stream(*args, **kwargs):  # type: ignore[misc]
+            yield chunk
+
+
+def _stream_data(args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
+    """The ``stream_data`` Agno's ``process_response_stream`` was handed."""
+    if "stream_data" in kwargs:
+        return kwargs["stream_data"]
+    return args[2] if len(args) > 2 else None
 
 
 class ReplyEnding:
