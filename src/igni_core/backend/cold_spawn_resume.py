@@ -43,7 +43,7 @@ from igni_core.core.tools.orchestrate import OrchestrateTools
 from igni_core.core.tools.orchestrate_resumed_agent_stream import ResumedSubAgentStreamHandler
 from igni_core.core.tools.orchestrate_resumed_team_stream import ResumedTeamStreamHandler
 from igni_core.core.tools.orchestrate_spawn_team import TeamSpawn
-from igni_core.core.tools.orchestrate_spawn_types import TeamBuildRequest
+from igni_core.core.tools.orchestrate_spawn_types import SubTeamBuildResult, TeamBuildRequest
 from igni_core.core.tools.orchestrate_stream_context import (
     ResumeSpec,
     StreamContext,
@@ -113,8 +113,29 @@ class ColdSpawnResume:
         await self._session.sub_agent_hitl.forget_spawn(link.run_id)
         if not link.parents:
             return
-        async for proto in self._answer_parents(link, self.INTERRUPTED_SPAWN):
+        # What it had written stays in its stored run; the answer carries it.
+        written = await self._written(link)
+        result = "\n\n".join(part for part in (written, self.INTERRUPTED_SPAWN) if part)
+        async for proto in self._answer_parents(link, result):
             yield proto
+
+    async def _written(self, link: SpawnLink) -> str:
+        """What the agent or team ``link`` names wrote, as its stored run holds it."""
+        if link.parents[0].is_team_spawn:
+            built = self._rebuilt_team(link)
+            if built.team is None:
+                return ""
+            return await self._team_handler(link, built, link.run_id, []).written()
+        agent = self._pool_agent(link.agent_name)
+        if agent is None:
+            return ""
+        handler = self._agent_handler(
+            agent,
+            link.agent_name,
+            chain=link.parents,
+            resume=ResumeSpec(run_id=link.run_id, session_id=link.agent_session_id),
+        )
+        return await handler.written()
 
     async def _answer_parents(self, link: SpawnLink, result: str) -> AsyncIterator[msg.Message]:
         """Hand ``result`` to the call waiting on ``link``'s run, continue
@@ -166,11 +187,23 @@ class ColdSpawnResume:
         paused members are continued with the decisions before the team
         leader goes on.
         """
+        if self._orchestrate_tools() is None:
+            return "The team could not be rebuilt: no spawn tools in this session."
+        built = self._rebuilt_team(link)
+        if built.team is None:
+            return f"The team could not be rebuilt: {built.error}"
+        with SpawnCalls.restored(link.parents):
+            handler = self._team_handler(link, built, ready.run_id, ready.requirements)
+            result, _activity = await handler.run()
+        return str(result)
+
+    def _rebuilt_team(self, link: SpawnLink) -> SubTeamBuildResult:
+        """The team the ``spawn_team`` call ``link`` waits on ran, built again."""
         args = link.parents[0].spawn_args
         tools = self._orchestrate_tools()
         if tools is None:
-            return "The team could not be rebuilt: no spawn tools in this session."
-        built = TeamSpawn.build_team(
+            return SubTeamBuildResult(error="no spawn tools in this session")
+        return TeamSpawn.build_team(
             TeamBuildRequest(
                 pool=self._session.pool,
                 settings=tools.settings,
@@ -183,28 +216,27 @@ class ColdSpawnResume:
             ),
             tools.spawn_deps(),
         )
-        if built.team is None:
-            return f"The team could not be rebuilt: {built.error}"
-        with SpawnCalls.restored(link.parents):
-            handler = ResumedTeamStreamHandler(
-                StreamContext(
-                    runnable=built.team,
-                    task=args.task,
-                    agent_path=SpawnCalls.path_to(
-                        f"team({','.join(args.team_names)})", link.parents
-                    ),
-                    card_id=link.parents[0].card_id,
-                    sinks=self._sinks(tools),
-                    team_mode=built.mode,
-                ),
-                ResumeSpec(
-                    run_id=ready.run_id,
-                    session_id=link.agent_session_id,
-                    requirements=ready.requirements,
-                ),
-            )
-            result, _activity = await handler.run()
-        return str(result)
+
+    def _team_handler(
+        self,
+        link: SpawnLink,
+        built: SubTeamBuildResult,
+        run_id: str,
+        requirements: list[RunRequirement],
+    ) -> ResumedTeamStreamHandler:
+        """The handler that continues the rebuilt team's run ``run_id``."""
+        args = link.parents[0].spawn_args
+        return ResumedTeamStreamHandler(
+            StreamContext(
+                runnable=built.team,
+                task=args.task,
+                agent_path=SpawnCalls.path_to(f"team({','.join(args.team_names)})", link.parents),
+                card_id=link.parents[0].card_id,
+                sinks=self._sinks(self._orchestrate_tools()),
+                team_mode=built.mode,
+            ),
+            ResumeSpec(run_id=run_id, session_id=link.agent_session_id, requirements=requirements),
+        )
 
     async def _continue_agent(
         self,
@@ -221,16 +253,11 @@ class ColdSpawnResume:
         calls still waiting above it: by ``run_id`` from Agno's stored
         run, or from ``run_response`` when given."""
         with SpawnCalls.restored(chain):
-            handler = ResumedSubAgentStreamHandler(
-                StreamContext(
-                    runnable=agent,
-                    task="",
-                    agent_path=SpawnCalls.path_to(name, chain),
-                    # The card of the call that spawned it, as before the restart.
-                    card_id=chain[0].card_id if chain else "",
-                    sinks=self._sinks(self._orchestrate_tools()),
-                ),
-                ResumeSpec(
+            handler = self._agent_handler(
+                agent,
+                name,
+                chain=chain,
+                resume=ResumeSpec(
                     run_id=run_id,
                     session_id=session_id,
                     requirements=requirements,
@@ -239,6 +266,22 @@ class ColdSpawnResume:
             )
             result, _activity = await handler.run()
         return str(result)
+
+    def _agent_handler(
+        self, agent: Agent, name: str, *, chain: list[ParentCall], resume: ResumeSpec
+    ) -> ResumedSubAgentStreamHandler:
+        """The handler that continues ``agent``'s paused run under the calls in ``chain``."""
+        return ResumedSubAgentStreamHandler(
+            StreamContext(
+                runnable=agent,
+                task="",
+                agent_path=SpawnCalls.path_to(name, chain),
+                # The card of the call that spawned it, as before the restart.
+                card_id=chain[0].card_id if chain else "",
+                sinks=self._sinks(self._orchestrate_tools()),
+            ),
+            resume,
+        )
 
     def _sinks(self, tools: OrchestrateTools | None) -> StreamSinks:
         """The sinks a continued run reports through.

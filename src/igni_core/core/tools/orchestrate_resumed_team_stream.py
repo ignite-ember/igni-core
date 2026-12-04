@@ -27,12 +27,20 @@ class ResumedTeamStreamHandler(TeamStreamHandler):
 
     async def run(self) -> tuple[str, list[str]]:
         """Continue the run; the team's and members' answers open with their pre-pause text."""
+        await self._recall_written()
+        return await super().run()
+
+    async def written(self) -> str:
+        """What the team and its members wrote before the pause, shaped as the team's answer."""
+        await self._recall_written()
+        return await self._shape_final(RunFinalizer.clean_final(self.state.streamed_answer))
+
+    async def _recall_written(self) -> None:
         finalizer = self._finalizer()
         team_run = await finalizer.stored_run(self._resume.run_id)
         self.state.record_text(RunFinalizer.written(team_run))
         for member in await finalizer.members_written(self._resume.run_id):
             self.state.record_member_text(member.name, member.streamed)
-        return await super().run()
 
     def _first_stream(self) -> Any:
         return self._context.runnable.acontinue_run(

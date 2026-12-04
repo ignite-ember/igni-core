@@ -32,6 +32,7 @@ from agno.run import agent as agent_events
 from agno.run.agent import RunOutput
 from agno.tools import tool
 
+from igni_core.backend.cold_spawn_resume import ColdSpawnResume
 from igni_core.backend.hitl_controller import HitlController
 from igni_core.backend.pending_requirements_store import PendingRequirementsStore
 from igni_core.backend.team_wiring import TeamWiring
@@ -78,7 +79,7 @@ class Side:
         self.calls: list[str] = []
 
 
-def _scribe_tools(side: Side) -> list[Any]:
+def _scribe_tools(side: Side, stuck: bool = False) -> list[Any]:
     def take_note(text: str) -> str:
         """Write a note."""
         side.calls.append(f"note {text}")
@@ -90,7 +91,14 @@ def _scribe_tools(side: Side) -> list[Any]:
         side.calls.append("remove build")
         return "build removed"
 
-    return [take_note, remove_build]
+    @tool(requires_confirmation=True, name="remove_build")
+    async def remove_build_stuck() -> str:
+        """Remove the build directory."""
+        side.calls.append("remove build started")
+        await asyncio.Event().wait()
+        return "never"
+
+    return [take_note, remove_build_stuck if stuck else remove_build]
 
 
 def _scribe(messages: list[Message]) -> ModelResponse:
@@ -182,9 +190,10 @@ def _leader_registry(mode: str) -> type:
 class Pool:
     """The agent pool: ``scribe`` asks before removing the build, ``writer`` never asks."""
 
-    def __init__(self, db: Any, side: Side) -> None:
+    def __init__(self, db: Any, side: Side, stuck: bool = False) -> None:
         self._db = db
         self._side = side
+        self._stuck = stuck
         self.budget = SpawnBudget(max_agents=10)
 
     @property
@@ -196,7 +205,7 @@ class Pool:
             return Agent(
                 name="scribe",
                 model=ScriptedModel(_scribe),
-                tools=_scribe_tools(self._side),
+                tools=_scribe_tools(self._side, self._stuck),
                 db=self._db,
             )
         if name == "writer":
@@ -213,7 +222,7 @@ class Pool:
 class Backend:
     """One backend's objects on the shared databases, wired as a session wires them."""
 
-    def __init__(self, store: Store, side: Side, script: Script) -> None:
+    def __init__(self, store: Store, side: Side, script: Script, stuck: bool = False) -> None:
         self.agno_db = store.agno()
         journal = ApprovalJournal(store.state())
         self.store = PendingRequirementsStore(journal, session_id=lambda: SESSION)
@@ -221,7 +230,7 @@ class Backend:
         self.coordinator = SubAgentHITLCoordinator()
         self.coordinator.attach_journal(journal, lambda: SESSION)
         self.coordinator.restore(SESSION)
-        self.pool = Pool(self.agno_db, side)
+        self.pool = Pool(self.agno_db, side, stuck)
         tools = OrchestrateTools(
             pool=self.pool,
             settings=Settings(),
@@ -271,9 +280,11 @@ class Backend:
         return replies
 
 
-async def _paused(store: Store, side: Side, script: Script) -> tuple[Backend, Any, asyncio.Task]:
+async def _paused(
+    store: Store, side: Side, script: Script, stuck: bool = False
+) -> tuple[Backend, Any, asyncio.Task]:
     """A backend whose main agent's spawn waits on the scribe's approval."""
-    before = Backend(store, side, script)
+    before = Backend(store, side, script, stuck)
 
     async def run_main() -> None:
         async for _ in before.main.arun("tidy up", stream=True, stream_events=True):
@@ -360,6 +371,67 @@ async def test_a_team_continued_after_a_restart_keeps_what_it_did_before_the_pau
     await after.open_chat()
     replay = after.cards()
     assert replay[: len(kept)] == kept and len(replay) > len(kept)
+
+    running.cancel()
+    del dead
+
+
+async def _continuing(store: Store, side: Side, script: Script) -> tuple[Backend, asyncio.Task]:
+    """A backend that dies while the scribe's approved tool still runs."""
+    before, request, running = await _paused(store, side, script, stuck=True)
+    await before.coordinator.resolve(request.requirement_id, "confirm")
+    for _ in range(200):
+        if "remove build started" in side.calls:
+            break
+        await asyncio.sleep(0.01)
+    assert "remove build started" in side.calls
+    return before, running
+
+
+async def test_a_spawn_cut_while_continuing_answers_with_what_it_wrote(
+    database_url: DatabaseUrl, tmp_path: Path
+):
+    side = Side()
+    store = Store(database_url, tmp_path)
+    dead, running = await _continuing(store, side, _main_spawns)
+
+    after = Backend(store, side, _main_spawns, stuck=True)
+    replies = [m async for m in after.hitl.resume_interrupted()]
+    assert not [r for r in replies if isinstance(r, msg.Error)], replies
+
+    final = _bare(after.collect.completed_content())
+    assert final.startswith("Main finished after: [Agent: scribe]")
+    answer = final.split("Response:\n", 1)[1]
+    assert answer.startswith(BEFORE_NOTE + BEFORE_ASK + "\n\n" + ColdSpawnResume.INTERRUPTED_SPAWN)
+    assert answer.count(BEFORE_NOTE) == 1
+    assert side.calls == ["note layout", "remove build started"], "nothing is run again"
+
+    running.cancel()
+    del dead
+
+
+@pytest.mark.parametrize("mode", ["coordinate", "broadcast"])
+async def test_a_team_cut_while_continuing_answers_with_what_it_wrote(
+    database_url: DatabaseUrl, tmp_path: Path, monkeypatch, mode: str
+):
+    monkeypatch.setattr("igni_core.core.tools.orchestrate.ModelRegistry", _leader_registry(mode))
+    side = Side()
+    store = Store(database_url, tmp_path)
+    dead, running = await _continuing(store, side, _main_spawns_team(mode))
+
+    after = Backend(store, side, _main_spawns_team(mode), stuck=True)
+    replies = [m async for m in after.hitl.resume_interrupted()]
+    assert not [r for r in replies if isinstance(r, msg.Error)], replies
+
+    final = _bare(after.collect.completed_content())
+    answer = final.split("Response:\n", 1)[1]
+    assert answer.startswith(LEADER_BEFORE), "the team's own text first"
+    assert answer.count(LEADER_BEFORE) == 1
+    assert answer.endswith("\n\n" + ColdSpawnResume.INTERRUPTED_SPAWN)
+    if mode == "broadcast":
+        assert f"[Agent: scribe]\nResponse:\n{BEFORE_NOTE}{BEFORE_ASK}" in answer
+        assert "[Agent: writer]\nResponse:\nwriter wrote the notes" in answer
+    assert side.calls == ["note layout", "remove build started"]
 
     running.cancel()
     del dead
