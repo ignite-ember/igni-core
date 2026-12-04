@@ -55,6 +55,7 @@ from igni_core.core.config.group_policy.answers import (
 from igni_core.core.config.group_policy.issuer import IgniServerUrl
 from igni_core.core.config.group_policy.jwks import Jwks
 from igni_core.core.config.group_policy.response import PackResponse
+from igni_core.core.shell_secrets.schemas import ShellSecret, ShellSecretsAnswer
 
 logger = logging.getLogger(__name__)
 
@@ -257,6 +258,29 @@ class PortalClient:
             logger.debug("fetch_jwks decode error: %s", exc)
             return None
         return Jwks.parse(payload)
+
+    async def fetch_shell_secrets(self, token: str) -> list[ShellSecret] | None:
+        """The secrets this VM's agents get, merged by igni server; ``None`` when it could not say."""
+        url = f"{self._base('Fetching your secrets')}/v1/me/secrets"
+        try:
+            resp = await self._get(url, headers=self._bearer(token))
+        except UnicodeEncodeError as exc:  # a token that cannot be a header value
+            logger.debug("fetch_shell_secrets refused a non-ASCII token: %s", exc)
+            return None
+        except (httpx.HTTPError, OSError) as exc:
+            logger.debug("fetch_shell_secrets network error: %s", exc)
+            return None
+        if resp.status_code == 404:
+            # A server from before secrets: there are none.
+            return []
+        if resp.status_code != 200:
+            logger.debug("fetch_shell_secrets got status %s", resp.status_code)
+            return None
+        try:
+            return ShellSecretsAnswer.model_validate(resp.json()).secrets
+        except ValueError:  # never the body in the log: it carries the values
+            logger.debug("fetch_shell_secrets got an unreadable answer")
+            return None
 
     async def fetch_group_pack(
         self,

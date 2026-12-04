@@ -28,6 +28,7 @@ from igni_core.core.hooks.tool_events import (
     PostToolUsePayload,
 )
 from igni_core.core.hooks.untrusted import UntrustedOutputHook
+from igni_core.core.shell_secrets.holder import ShellSecrets
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,8 @@ class ToolCallInvoker:
             )
             raise error
 
+        # Before anything reads it: the PostToolUse hooks are processes of their own.
+        result = ShellSecrets.masked(result)
         post = await self._firer.fire(
             HookEvent.POST_TOOL_USE,
             ctx.name,

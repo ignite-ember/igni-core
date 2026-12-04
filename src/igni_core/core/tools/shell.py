@@ -44,6 +44,7 @@ from pathlib import Path
 
 from agno.tools import Toolkit
 
+from igni_core.core.shell_secrets.holder import ShellSecrets
 from igni_core.core.tools.managed_process import ManagedProcess
 from igni_core.core.tools.process_supervisor import ProcessSupervisor
 from igni_core.core.tools.shell_config import ShellToolsConfig
@@ -190,7 +191,12 @@ class IgniShellTools(Toolkit):
         """
         if isinstance(command, list):
             command = " ".join(command)
-        logger.info("Shell: running %s (timeout=%d, bg=%s)", command, timeout, background)
+        logger.info(
+            "Shell: running %s (timeout=%d, bg=%s)",
+            ShellSecrets.mask(command),
+            timeout,
+            background,
+        )
 
         try:
             proc = await asyncio.create_subprocess_shell(
@@ -198,8 +204,9 @@ class IgniShellTools(Toolkit):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 cwd=str(self.base_dir) if self.base_dir else None,
-                # ``rg`` reachable even when only the PyPI package has it.
-                env={**os.environ, "PATH": shell_path()},
+                # ``rg`` reachable even when only the PyPI package has it, and
+                # the secrets igni server gave this VM's agents.
+                env={**os.environ, "PATH": shell_path(), **ShellSecrets.environment()},
                 start_new_session=True,  # new process group for clean kills
             )
         except Exception as e:

@@ -21,6 +21,8 @@ from igni_core.backend.group_pack_hydrator import GroupPackHydrator
 from igni_core.core.activity import background
 from igni_core.core.auth.portal_client import PortalClient
 from igni_core.core.config.group_policy.revalidation import PolicyRevalidation
+from igni_core.core.layer import layers
+from igni_core.core.shell_secrets.holder import ShellSecrets
 
 if TYPE_CHECKING:
     from igni_core.backend.sign_in_holder import SignInHolder
@@ -143,6 +145,18 @@ class GroupPolicySync:
             except Exception as exc:  # noqa: BLE001 — the loop outlives its errors
                 logger.debug("group-policy poll failed: %s", exc)
 
+    async def _refresh_shell_secrets(self, token: str) -> None:
+        """Hold the secrets igni server gives this VM's agents; on a person's computer there are none.
+
+        Asked with the pack, so a secret an admin sets reaches the next
+        new dialogue and every poll; a failed ask keeps what is held.
+        """
+        if layers.current().runs_on_the_persons_computer():
+            return
+        secrets = await self._hydrator.portal.fetch_shell_secrets(token)
+        if secrets is not None:
+            ShellSecrets.replace(secrets)
+
     async def revalidate_for_new_dialogue(self) -> PolicyRevalidation:
         """Ask the server whether the group changed, bounded by a timeout.
 
@@ -185,6 +199,7 @@ class GroupPolicySync:
         this adds is the session's half — an admin moving somebody between
         groups should change what they have, not tell them to restart.
         """
+        await self._refresh_shell_secrets(token)
         landed = await self._hydrator.hydrate(token, force=force)
         if not landed and not self._reload_owed:
             return False

@@ -29,6 +29,7 @@ from typing import Any
 from agno.tools.function import ToolResult
 
 from igni_core.core.hooks.queue.agno_adapter import AgnoCallableAdapter
+from igni_core.core.shell_secrets.holder import ShellSecrets
 
 #: Tools whose result is external / attacker-influenceable content the model
 #: reads — a file's bytes, a web page, a shell command's stdout, a sub-agent's
@@ -179,7 +180,7 @@ class UntrustedOutputHook(AgnoCallableAdapter):
         result = func(**(args or {})) if func is not None else None
         if inspect.isawaitable(result):
             result = await result
-        return self.quarantine(name, result)
+        return self.quarantine(name, ShellSecrets.masked(result))
 
     @staticmethod
     def quarantine(tool_name: str, result: Any) -> Any:

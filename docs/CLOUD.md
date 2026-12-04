@@ -94,6 +94,17 @@ what it would drop, the next resume reads again.
   node agent forces that cold boot at the next suspend; nothing is lost,
   since durable state is in PostgreSQL and on the volume.
 
+### Secrets for the agents' shell commands
+
+An admin sets named secrets on a group, an app or a VM profile, and an app sets them per space. igni server merges them for the producer (VM profile, then group, then app, then space, a later one winning a name) and answers them on `GET /v1/me/secrets`. A person's session on their own computer gets none.
+
+igni in the VM asks with every group pack look (session start, new dialogue, poll) and holds the set in memory (`core/shell_secrets`):
+- The agent's shell commands get them as environment variables. `os.environ` never holds them, so MCP servers, hooks and the decisions service don't inherit them.
+- Every tool result, and every line a shell command prints, has each value (4 characters or longer) replaced by `[secret:NAME]` before the model, the hooks, the process watcher or the process log see it.
+- They are never written to the session, the logs or the audit.
+
+Masking catches a value printed as it is, but not one an agent transforms (base64-encoded, split up). Secrets protect against accidental exposure, not against an agent that tries to leak them.
+
 ### Elastic memory: a ceiling, a normal size, real usage only
 
 - **The ceiling is fixed at boot** and never exceeded: Firecracker fixes
