@@ -52,6 +52,8 @@ class GroupPolicySync:
         self._hydrator = GroupPackHydrator(settings, portal)
         #: The periodic re-check, if one is running.
         self._poll_task: asyncio.Task | None = None
+        #: A pack landed that the session could not load; tried again on every look until it loads.
+        self._reload_owed = False
 
     def use_portal(self, portal: PortalClient) -> None:
         """Ask ``portal`` from now on — the user chose another server."""
@@ -183,8 +185,14 @@ class GroupPolicySync:
         this adds is the session's half — an admin moving somebody between
         groups should change what they have, not tell them to restart.
         """
-        if not await self._hydrator.hydrate(token, force=force):
+        landed = await self._hydrator.hydrate(token, force=force)
+        if not landed and not self._reload_owed:
             return False
+        # A pack that failed to load is not current: an unchanged answer (304) for it
+        # must not leave the session on the broken one until igni restarts.
         if self._session.reload_group_agents():
+            self._reload_owed = False
             logger.info("group-policy: group agents reloaded")
-        return True
+            return True
+        self._reload_owed = True
+        return landed
