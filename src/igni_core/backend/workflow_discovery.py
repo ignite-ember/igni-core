@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -48,8 +49,11 @@ class WorkflowDiscovery:
         runtime: WorkflowRuntime,
         trust: WorkspaceTrust,
         notice: FallbackLayerNotice,
+        group_dir: Callable[[], Path | None] | None = None,
     ) -> None:
         self._layers = layers
+        # Read on every look: the session, and the group it belongs to, may come after this.
+        self._group_dir = group_dir
         self._runtime = runtime
         self._trust = trust
         self._notice = notice
@@ -60,33 +64,38 @@ class WorkflowDiscovery:
         cls,
         project_dir: Path,
         *,
-        group_dir: Path | None = None,
+        group_dir: Path | Callable[[], Path | None] | None = None,
         home_dir: Path | None = None,
         trust: WorkspaceTrust | None = None,
         notice: FallbackLayerNotice | None = None,
         runtime: WorkflowRuntime | None = None,
     ) -> WorkflowDiscovery:
-        layers = WorkflowLayers.for_project(project_dir, group_dir=group_dir, home_dir=home_dir)
+        fixed = group_dir if isinstance(group_dir, Path) else None
+        layers = WorkflowLayers.for_project(project_dir, group_dir=fixed, home_dir=home_dir)
         return cls(
             layers=layers,
             runtime=runtime or WorkflowRuntime(runtime_path=RUNTIME_PATH, cwd=layers.project_dir),
             trust=trust if trust is not None else process_trust(),
             notice=notice or FallbackLayerNotice(),
+            group_dir=group_dir if callable(group_dir) else None,
         )
 
     @property
     def layers(self) -> WorkflowLayers:
-        return self._layers
+        """The layers as they are now, the group's folder included when it has one."""
+        if self._group_dir is None:
+            return self._layers
+        return self._layers.model_copy(update={"group": self._group_dir()})
 
     def _trusted(self) -> bool:
-        return self._trust.is_trusted(self._layers.project_dir, what="workflows")
+        return self._trust.is_trusted(self.layers.project_dir, what="workflows")
 
     def paths(self) -> list[Path]:
         """Every workflow file this session may read, in shadowing order."""
-        return self._layers.paths(trusted=self._trusted(), notice=self._notice)
+        return self.layers.paths(trusted=self._trusted(), notice=self._notice)
 
     def not_found_message(self, name: str) -> str:
-        return self._layers.not_found_message(name, trusted=self._trusted())
+        return self.layers.not_found_message(name, trusted=self._trusted())
 
     def refuse_missing(self, name: str) -> WorkflowStartResult:
         """The refusal to start ``name`` when no layer has it."""
@@ -123,6 +132,6 @@ class WorkflowDiscovery:
         if result.meta is None:
             logger.debug("discovery failed for %s: %s", path, result.reason)
             return None
-        envelope = WorkflowMetaEnvelope(meta=result.meta, path=self._layers.display_path(path))
+        envelope = WorkflowMetaEnvelope(meta=result.meta, path=self.layers.display_path(path))
         self._cache.put(path, mtime, envelope)
         return envelope
