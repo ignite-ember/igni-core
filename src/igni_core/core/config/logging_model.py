@@ -33,13 +33,14 @@ from igni_core.core.config.model_stream import (
     _aemit_tool_arg_deltas,
     _emit_tool_arg_deltas,
 )
+from igni_core.core.config.provider_wait import ProviderWaitRetries
 from igni_core.core.config.reply_ending import ReplyCutRetries, ReplyEnding
 from igni_core.core.config.tool_names import ToolNameBoundary
 from igni_core.core.config.tool_result_images import ToolResultImages
 from igni_core.core.config.vision_tool_text import VisionToolText
 
 
-class LoggingModel(ToolNameBoundary, ReplyCutRetries, OpenAILike):
+class LoggingModel(ToolNameBoundary, ProviderWaitRetries, ReplyCutRetries, OpenAILike):
     """Thin OpenAI-compatible model wrapper that logs, sanitizes,
     and interleaves progressive tool-arg deltas.
 
