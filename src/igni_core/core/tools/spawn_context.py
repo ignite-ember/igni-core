@@ -180,7 +180,8 @@ class SpawnDeadline:
     :meth:`running` bounds a spawn by ``orchestration.sub_team_timeout``
     of its own work; :meth:`waiting_on_person` takes the time a person
     spends deciding out of every enclosing spawn's budget — a nested
-    spawn's wait pauses its parents' clocks too.
+    spawn's wait pauses its parents' clocks too. Overlapping waits stop
+    the clock once, until the last of them ends.
     """
 
     _active: ClassVar[ContextVar[tuple[SpawnDeadline, ...]]] = ContextVar(
@@ -191,6 +192,7 @@ class SpawnDeadline:
         self._timeout = timeout
         self._remaining: float | None = None
         self._unanswered = 0
+        self._waits = 0
 
     @classmethod
     @contextlib.asynccontextmanager
@@ -216,6 +218,7 @@ class SpawnDeadline:
             deadlines[-1]._unanswered += 1
 
     def _stop(self) -> None:
+        self._waits += 1
         when = self._timeout.when()
         if when is None:
             return
@@ -223,7 +226,8 @@ class SpawnDeadline:
         self._timeout.reschedule(None)
 
     def _restart(self) -> None:
-        if self._remaining is None:
+        self._waits -= 1
+        if self._waits or self._remaining is None:
             return
         loop = asyncio.get_running_loop()
         self._timeout.reschedule(loop.time() + max(self._remaining, 0.0))
