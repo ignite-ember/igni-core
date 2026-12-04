@@ -103,12 +103,19 @@ class _Records(logging.Handler):
 
 @pytest.fixture
 def agno_output():
-    """What Agno's own logger writes to the terminal during the call."""
+    """What Agno's own logger writes to the terminal during the call.
+
+    All three of its loggers: Agno switches between them as a run moves
+    between an agent, a team and a workflow, so after any test that ran a
+    team in this process it writes as ``agno-team``.
+    """
     records = _Records()
-    agno = logging.getLogger("agno")
-    agno.addHandler(records)
+    loggers = [logging.getLogger(name) for name in ("agno", "agno-team", "agno-workflow")]
+    for agno in loggers:
+        agno.addHandler(records)
     yield records.records
-    agno.removeHandler(records)
+    for agno in loggers:
+        agno.removeHandler(records)
 
 
 @pytest.fixture
