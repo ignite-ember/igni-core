@@ -105,6 +105,19 @@ class BlockedDetails(BaseModel):
     reason: str
 
 
+class GuardJudgment(BaseModel):
+    """Laya's part in Bypass mode's last check on one call; never the call's text."""
+
+    #: The Laya checkpoint asked.
+    checkpoint: str
+    #: How long the answer took, in milliseconds, queueing included.
+    latency_ms: float
+    #: ``judged`` — Laya answered; ``unavailable`` — the rules alone decided.
+    outcome: Literal["judged", "unavailable"]
+    #: Whether Laya's score reached the threshold; absent when it did not answer.
+    flagged: bool | None = None
+
+
 class ToolCallDetails(BaseModel):
     """Details variant for one tool call: who decided it, and how it went.
 
@@ -133,6 +146,8 @@ class ToolCallDetails(BaseModel):
     duration_ms: float | None = None
     #: The exception type when the call ran and failed.
     error_type: str | None = None
+    #: Laya's judgment when Bypass mode's last check asked it.
+    guard: GuardJudgment | None = None
 
 
 class SettledCall(BaseModel):

@@ -22,6 +22,8 @@ from igni_core.core.mcp.hints import ToolHints, ToolHintsRegistry
 
 
 class Judge:
+    model = "typed-decisions"
+
     def __init__(self, probability=0.0, question="destructive", error=None):
         self.probability, self.question, self.error = probability, question, error
         self.texts: list[str] = []
@@ -407,3 +409,54 @@ def test_explained_says_what_the_basis_was() -> None:
 def test_a_sentence_that_already_ends_in_punctuation_is_not_given_another(sentence) -> None:
     text = Verdict(needs_approval=True, reason="r").explained(sentence)
     assert text.startswith(f"{sentence} Bypass paused")
+
+
+# ── Laya's part, for the audit log ──────────────────────────────────
+
+
+def _review(guard, tool, args=None):
+    return asyncio.run(guard.review(tool, args or {}, None))
+
+
+@pytest.mark.parametrize(("probability", "flagged"), [(0.74, False), (0.75, True)])
+def test_a_judged_call_names_the_checkpoint_its_latency_and_whether_it_was_flagged(
+    project, probability, flagged
+) -> None:
+    checked = _review(
+        _guard(project, ask=Asker(True), judge=Judge(probability)), "mystery", {"x": "secret"}
+    )
+    judgment = checked.judgment
+    assert judgment is not None
+    assert judgment.checkpoint == "typed-decisions"
+    assert judgment.outcome == "judged"
+    assert judgment.flagged is flagged
+    assert judgment.latency_ms >= 0
+    assert "secret" not in judgment.model_dump_json()
+
+
+def test_a_judge_that_fails_is_written_as_unavailable(project) -> None:
+    checked = _review(_guard(project, judge=Judge(error=RuntimeError("down"))), "mystery")
+    assert checked.message is None
+    assert checked.judgment is not None
+    assert (checked.judgment.outcome, checked.judgment.flagged) == ("unavailable", None)
+
+
+def test_a_rule_s_verdict_carries_no_judgment(project) -> None:
+    judge = Judge(1.0)
+    checked = _review(
+        _guard(project, ask=Asker(None), judge=judge), "run_shell_command", {"command": "rm -rf ~"}
+    )
+    assert checked.message is not None
+    assert checked.judgment is None
+    assert judge.texts == []
+
+
+def test_the_judgment_is_kept_on_a_refusal_too(project) -> None:
+    checked = _review(_guard(project, ask=Asker(False), judge=Judge(0.9)), "mystery")
+    assert checked.message is not None and checked.message.startswith(NOT_RUN)
+    assert checked.judgment is not None and checked.judgment.flagged is True
+
+
+def test_the_real_judge_names_its_checkpoint() -> None:
+    assert HarmJudge().model == "typed-decisions"
+    assert HarmJudge(model="other").model == "other"

@@ -17,6 +17,8 @@ from igni_core.core.mcp.hints import ToolHintsRegistry
 
 
 class Judge:
+    model = "typed-decisions"
+
     def __init__(self) -> None:
         self.texts: list[str] = []
 

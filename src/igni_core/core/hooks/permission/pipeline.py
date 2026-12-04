@@ -70,15 +70,18 @@ class PermissionPipeline:
         hook_allowed = False
         allowed_by = DecidedBy.POLICY
         reason = ""
+        guard = None
         for stage in self._stages:
             if hook_allowed and stage.skipped_by_hook_allow:
                 continue
             outcome = await stage.evaluate(ctx)
             if isinstance(outcome, Block):
-                return PermissionVerdict(outcome.message, outcome.by, outcome.reason)
+                return PermissionVerdict(outcome.message, outcome.by, outcome.reason, outcome.guard)
             if isinstance(outcome, AllowSkip):
                 hook_allowed = True
                 allowed_by, reason = DecidedBy.HOOK, ""
             elif isinstance(outcome, Continue) and outcome.by is not None:
                 allowed_by, reason = outcome.by, outcome.reason
-        return PermissionVerdict(None, allowed_by, reason)
+            if isinstance(outcome, Continue) and outcome.guard is not None:
+                guard = outcome.guard
+        return PermissionVerdict(None, allowed_by, reason, guard)

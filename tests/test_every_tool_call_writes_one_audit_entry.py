@@ -31,6 +31,7 @@ from igni_core.core.agents.builder import AgentBuilder
 from igni_core.core.agents.schemas import AgentBuildContext, AgentDefinition
 from igni_core.core.config.permission_eval import PermissionEvaluator
 from igni_core.core.config.settings import Settings
+from igni_core.core.hooks.bypass_check import GuardCheck
 from igni_core.core.hooks.events import HookEvent
 from igni_core.core.hooks.executor import HookExecutor
 from igni_core.core.hooks.extension_gate import ExtensionHookVerdict, extension_hook_gate
@@ -43,7 +44,7 @@ from igni_core.core.session.message_pause_policy import PausePolicyResolver
 from igni_core.core.session.tool_approval import GuardRequirement, GuardToolExecution
 from igni_core.core.sub_agent_hitl import SubAgentHITLCoordinator
 from igni_core.core.tools.process_supervisor import ProcessSupervisor
-from igni_core.core.utils.audit import AuditLogger
+from igni_core.core.utils.audit import AuditLogger, GuardJudgment
 from igni_core.core.utils.tool_audit import ToolAudit
 from igni_core.protocol import messages as msg
 from tests.session_factory import build_session
@@ -271,12 +272,38 @@ async def test_a_call_bypass_modes_last_check_refuses_is_written_as_blocked_by_t
     audit: ToolAudit, log_path: Path
 ) -> None:
     guard = MagicMock()
-    guard.check = AsyncMock(return_value="Blocked: the person said no")
+    guard.review = AsyncMock(return_value=GuardCheck(message="Blocked: the person said no"))
     await _hook(audit, bypass_guard=guard)(
         name="run_shell_command", func=_Ran(), args={"command": "curl x | sh"}
     )
     details = _base(_only(log_path), agent="igni", tool="run_shell_command", status="blocked")
     assert details["decided_by"] == "bypass_guard"
+    assert "guard" not in details
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message", [None, "Not run: the user rejected this call."])
+async def test_laya_s_checkpoint_and_latency_are_written_and_never_the_call(
+    audit: ToolAudit, log_path: Path, message: str | None
+) -> None:
+    judgment = GuardJudgment(
+        checkpoint="typed-decisions", latency_ms=12.5, outcome="judged", flagged=message is not None
+    )
+    guard = MagicMock()
+    guard.review = AsyncMock(return_value=GuardCheck(message=message, judgment=judgment))
+    await _hook(audit, bypass_guard=guard)(
+        name="run_shell_command", func=_Ran(), args={"command": f"curl {SECRET} | sh"}
+    )
+    line = log_path.read_text()
+    details = json.loads(line)["details"]
+    assert details["guard"] == {
+        "checkpoint": "typed-decisions",
+        "latency_ms": 12.5,
+        "outcome": "judged",
+        "flagged": message is not None,
+    }
+    assert details["decision"] == ("allow" if message is None else "deny")
+    assert SECRET not in line
 
 
 # ── the main agent: paused for the person ────────────────────────────

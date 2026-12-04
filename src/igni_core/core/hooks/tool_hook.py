@@ -47,6 +47,7 @@ from igni_core.core.hooks.hook_firer import HookFirer
 from igni_core.core.hooks.payload_sanitizer import PayloadSanitizer
 from igni_core.core.hooks.permission.context import ToolCallContext
 from igni_core.core.hooks.permission.evaluator_stage import AskPerson
+from igni_core.core.hooks.permission.outcome import PermissionVerdict
 from igni_core.core.hooks.permission.pipeline import PermissionPipeline
 from igni_core.core.hooks.rules_suffixer import RulesSuffixer
 from igni_core.core.hooks.text_only_media_guard import TextOnlyMediaGuard
@@ -57,6 +58,7 @@ from igni_core.core.limits.tool_gate import ToolLimitGate
 from igni_core.core.observability.runtime import OtelRuntime
 from igni_core.core.paths import MAIN_AGENT_NAME
 from igni_core.core.tools.spawn_outcome import SpawnOutcome
+from igni_core.core.utils.audit import GuardJudgment
 from igni_core.core.utils.rules_index import RulesIndex
 from igni_core.core.utils.tool_audit import DecidedBy, ToolAudit
 
@@ -166,7 +168,7 @@ class ToolEventHook:
         verdict = await self._pipeline.decide(ctx)
         if verdict.message is not None:
             OtelRuntime.note_permission("deny")
-            self._refused(ctx, verdict.by, verdict.reason)
+            self._refused(ctx, verdict.by, verdict.reason, verdict.guard)
             return verdict.message
         OtelRuntime.note_permission("allow")
         started = time.perf_counter()
@@ -174,7 +176,7 @@ class ToolEventHook:
             with SpawnOutcome.watching() as spawn:
                 result = await self._invoker.run(ctx)
         except BaseException as exc:
-            self._ran(ctx, verdict.by, verdict.reason, started, type(exc).__name__)
+            self._ran(ctx, verdict, started, type(exc).__name__)
             if isinstance(exc, Exception):
                 # An MCP tool that reported an error of its own answered
                 # (``core/mcp/tool_errors``); only one that did not is a fault.
@@ -183,7 +185,7 @@ class ToolEventHook:
             raise
         not_answered = self._unanswered(result)
         error_type = UNANSWERED if not_answered else spawn.error_type
-        self._ran(ctx, verdict.by, verdict.reason, started, error_type)
+        self._ran(ctx, verdict, started, error_type)
         extension_hook_gate.tool_called(
             name, answered=not_answered is None, detail=not_answered or ""
         )
@@ -212,7 +214,13 @@ class ToolEventHook:
             reason="the turn reached one of its limits",
         )
 
-    def _refused(self, ctx: ToolCallContext, by: DecidedBy, reason: str = "") -> None:
+    def _refused(
+        self,
+        ctx: ToolCallContext,
+        by: DecidedBy,
+        reason: str = "",
+        guard: GuardJudgment | None = None,
+    ) -> None:
         if self.audit is None:
             return
         self.audit.refused(
@@ -222,13 +230,13 @@ class ToolEventHook:
             decided_by=by,
             mode=self._mode(),
             reason=reason,
+            guard=guard,
         )
 
     def _ran(
         self,
         ctx: ToolCallContext,
-        by: DecidedBy,
-        reason: str,
+        verdict: PermissionVerdict,
         started: float,
         error_type: str | None,
     ) -> None:
@@ -238,11 +246,12 @@ class ToolEventHook:
             agent=ctx.caller_name(MAIN_AGENT_NAME),
             tool=ctx.name,
             args=ctx.args,
-            decided_by=by,
+            decided_by=verdict.by,
             mode=self._mode(),
-            reason=reason,
+            reason=verdict.reason,
             duration_ms=(time.perf_counter() - started) * 1000,
             error_type=error_type,
+            guard=verdict.guard,
         )
 
     async def _after(self, ctx: ToolCallContext, result: Any) -> Any:

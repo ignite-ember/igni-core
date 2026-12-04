@@ -229,6 +229,8 @@ class _Asker:
 
 
 class _Judge:
+    model = "typed-decisions"
+
     async def score(self, text):
         raise AssertionError(f"a read reached the judge: {text}")
 

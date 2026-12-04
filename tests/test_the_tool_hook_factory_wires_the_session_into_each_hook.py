@@ -23,6 +23,7 @@ from igni_core.core.config.permission_eval import (
     PermissionMode,
 )
 from igni_core.core.config.settings import Settings
+from igni_core.core.hooks.bypass_check import GuardCheck
 from igni_core.core.hooks.executor import HookExecutor
 from igni_core.core.mcp.hints import ToolHints, ToolHintsRegistry
 from igni_core.core.session.tool_hook_factory import ToolEventHookFactory
@@ -187,9 +188,9 @@ class TestCreate:
         asked: list[str] = []
 
         class Guard:
-            async def check(self, tool_name: str, args: dict, agent_path: list[str] | None = None):
+            async def review(self, tool_name: str, args: dict, agent_path: list[str] | None = None):
                 asked.append(tool_name)
-                return "Blocked by the test guard."
+                return GuardCheck(message="Blocked by the test guard.")
 
         assert _ran(await _call(factory.create()))
         assert asked == []

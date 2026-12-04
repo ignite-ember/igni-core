@@ -53,6 +53,8 @@ SECRET_READS = [
 
 
 class Judge:
+    model = "typed-decisions"
+
     def __init__(self, probability: float = 0.0, error: Exception | None = None) -> None:
         self.probability, self.error = probability, error
         self.texts: list[str] = []

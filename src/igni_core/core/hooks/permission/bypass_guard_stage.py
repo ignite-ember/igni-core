@@ -23,5 +23,7 @@ class BypassGuardStage(PermissionStage):
         self._guard = guard
 
     async def evaluate(self, ctx: ToolCallContext) -> StageOutcome:
-        message = await self._guard.check(ctx.name, ctx.args, ctx.agent_path)
-        return Block(message, by=DecidedBy.BYPASS_GUARD) if message else Continue()
+        checked = await self._guard.review(ctx.name, ctx.args, ctx.agent_path)
+        if checked.message:
+            return Block(checked.message, by=DecidedBy.BYPASS_GUARD, guard=checked.judgment)
+        return Continue(guard=checked.judgment)

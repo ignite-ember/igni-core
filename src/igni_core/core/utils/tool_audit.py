@@ -29,7 +29,7 @@ from collections.abc import Callable, Mapping
 from enum import StrEnum
 from typing import Any
 
-from igni_core.core.utils.audit import AuditEntry, AuditLogger, ToolCallDetails
+from igni_core.core.utils.audit import AuditEntry, AuditLogger, GuardJudgment, ToolCallDetails
 from igni_core.core.utils.policy_settled_calls import PolicySettledCalls
 
 logger = logging.getLogger(__name__)
@@ -105,6 +105,7 @@ class ToolAudit:
         reason: str | None = None,
         duration_ms: float,
         error_type: str | None = None,
+        guard: GuardJudgment | None = None,
     ) -> None:
         """A call that was allowed and ran — returned, or failed with ``error_type``."""
         self._write(
@@ -118,6 +119,7 @@ class ToolAudit:
                 arg_names=self.arg_names(args),
                 duration_ms=round(duration_ms, 3),
                 error_type=error_type,
+                guard=guard,
             ),
         )
 
@@ -130,6 +132,7 @@ class ToolAudit:
         decided_by: DecidedBy,
         mode: str | None = None,
         reason: str | None = None,
+        guard: GuardJudgment | None = None,
     ) -> None:
         """A call that was refused before it ran."""
         self._write(
@@ -141,6 +144,7 @@ class ToolAudit:
                 mode=mode,
                 reason=reason or None,
                 arg_names=self.arg_names(args),
+                guard=guard,
             ),
         )
 

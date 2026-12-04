@@ -422,6 +422,7 @@ to standard output as the `audit` section of a JSON log record on the
 | `details.arg_names` | The names of the call's arguments, sorted |
 | `details.duration_ms` | How long the tool ran; absent when it never ran |
 | `details.error_type` | The exception's type when it ran and failed; `McpUnanswered` for an MCP call its server never answered; `CancelledError` for a call stopped mid-run |
+| `details.guard` | Laya's part when Bypass mode's last check asked it (the main agent's calls): `checkpoint` (`typed-decisions`), `latency_ms` (queueing included), `outcome` (`judged`, or `unavailable` when the rules alone decided) and `flagged` (whether the score reached the threshold). Never the call's text or the score's inputs |
 
 A call paused for approval is written once, when it is settled: by the tool
 hook when the person approved it and it runs (`decided_by: person`), or as

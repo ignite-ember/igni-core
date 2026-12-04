@@ -83,6 +83,11 @@ class HarmJudge:
         self._model = model
         self._laya = laya
 
+    @property
+    def model(self) -> str:
+        """The checkpoint asked."""
+        return self._model
+
     async def score(self, text: str) -> HarmScore:
         """The highest violation probability for ``text``, and which question gave it."""
         decision = await self._laya.predict(

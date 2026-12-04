@@ -47,6 +47,8 @@ class FakeExplainer:
 
 
 class NoJudge:
+    model = "typed-decisions"
+
     async def score(self, text):
         return HarmScore(probability=0.0, question="destructive")
 
