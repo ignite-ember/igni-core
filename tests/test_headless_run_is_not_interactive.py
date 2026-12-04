@@ -134,6 +134,7 @@ def test_agent_builder_passes_settings_permissions_to_the_registry() -> None:
         db: Any = None
         broadcast: Any = None
         supervisor: Any = field(default_factory=ProcessSupervisor)
+        reads_anywhere: Any = None
 
     @dataclass
     class StubDefinition:
