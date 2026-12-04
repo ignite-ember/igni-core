@@ -214,6 +214,8 @@ class TeamStreamState(StreamState):
     emits_agent_completed: bool = False
     #: How each member ended, in the order the members started.
     members: list[TeamMemberOutcome] = Field(default_factory=list)
+    #: The team's own text as it streamed, across a pause and its continuation.
+    streamed_answer: str = ""
 
     # ── Behaviour ──────────────────────────────────────────────────
     def append_content_delta(self, agent_path: str, chunk: str) -> str | None:
@@ -248,6 +250,11 @@ class TeamStreamState(StreamState):
         """Keep the final answer the member ``name`` completed with."""
         if name:
             self.member(name).content = str(content or "")
+
+    def record_member_text(self, name: str, chunk: str) -> None:
+        """Keep a piece of text the member ``name`` streamed."""
+        if name and chunk:
+            self.member(name).streamed += chunk
 
     def record_member_error(self, name: str, error: str, error_type: str = "") -> None:
         """Keep why the member ``name``'s run failed."""

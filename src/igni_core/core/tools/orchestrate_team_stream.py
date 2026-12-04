@@ -80,6 +80,7 @@ TEAM_EVENT_HANDLERS: dict[type, str] = {
     agent_events.RunErrorEvent: "_on_run_error",
     agent_events.RunCompletedEvent: "_on_agent_run_completed",
     agent_events.RunContentEvent: "_on_run_content",
+    team_events.RunContentEvent: "_on_team_content",
 }
 
 
@@ -109,11 +110,16 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             super()._latch_run_ids(event)
 
     async def _shape_final(self, final: str) -> str:
-        """The team's answer, then each member's in broadcast, then each failure."""
-        parts = [final] if final else []
+        """The team's answer, then each member's in broadcast, then each failure.
+
+        The team's answer is the text it streamed: a continued run's stored
+        copy holds only what it wrote after the pause.
+        """
+        streamed = RunFinalizer.clean_final(self.state.streamed_answer)
+        parts = [streamed or final] if streamed or final else []
         if self._context.team_mode is TeamMode.BROADCAST:
-            answered = [m for m in self.state.members if not m.failed and m.content]
-            if any(final == RunFinalizer.clean_final(m.content) for m in answered):
+            answered = [m for m in self.state.members if not m.failed and m.answer]
+            if not streamed and any(final == RunFinalizer.clean_final(m.content) for m in answered):
                 # The store had no answer: the fallback is a member's own.
                 parts = []
             parts += [m.answer_block() for m in answered]
@@ -431,11 +437,17 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             )
         )
 
+    async def _on_team_content(self, event: team_events.RunContentEvent) -> None:
+        """Keep the team's own text; the team's card shows no preview of it."""
+        if isinstance(event.content, str):
+            self.state.streamed_answer += event.content
+
     async def _on_run_content(self, event: agent_events.RunContentEvent) -> None:
-        # Live progress preview only — final content comes from the
-        # team's stored output after the stream ends.
-        ev_path, _name = self._event_agent_path(event)
+        # The live preview, and the member's text for its answer block.
+        ev_path, name = self._event_agent_path(event)
         chunk = event.content or ""
+        if isinstance(chunk, str):
+            self.state.record_member_text(name, chunk)
         preview = self.state.append_content_delta(ev_path, chunk)
         if preview is None:
             return
