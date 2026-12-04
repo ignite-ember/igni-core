@@ -27,6 +27,8 @@ from agno.run.base import RunStatus
 from pydantic import BaseModel, ConfigDict
 
 from igni_core.core.tools.orchestrate_stream_state import StreamState
+from igni_core.core.tools.team_member_outcome import TeamMemberOutcome
+from igni_core.protocol.agno_compat import RunProducer
 
 _stream_log = logging.getLogger("igni_core.llm_calls")
 
@@ -143,6 +145,29 @@ class RunFinalizer:
             status=str(status) if status is not None else None,
             found=run_output is not None,
         )
+
+    async def failed_members(self) -> list[TeamMemberOutcome]:
+        """The member runs the store holds as failed under this run."""
+        run_id = self._state.current_run_id
+        session_id = self._state.current_session_id
+        if not run_id or not session_id:
+            return []
+        try:
+            session = await self._runnable.aget_session(session_id=session_id)
+        except (AttributeError, KeyError, TimeoutError) as exc:
+            _stream_log.info("stream_handler: member runs unread path=%s err=%s", self._path, exc)
+            return []
+        failed: list[TeamMemberOutcome] = []
+        for run in getattr(session, "runs", None) or []:
+            if run.parent_run_id != run_id or run.status != RunStatus.error:
+                continue
+            # Agno keeps the error as the failed run's content, as its own task results read it.
+            outcome = TeamMemberOutcome(
+                name=RunProducer.from_agno(run).name, error=str(run.content or "")
+            )
+            if outcome.name and outcome.failed:
+                failed.append(outcome)
+        return failed
 
     @staticmethod
     def clean_final(content: str | None) -> str:

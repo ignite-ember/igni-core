@@ -109,6 +109,9 @@ class BaseStreamHandler(Generic[_TState]):
         """
         return final
 
+    async def _settle_after_stream(self) -> None:
+        """Work done once the stream has ended, before the answer is read. Default: none."""
+
     def _agent_completed_path(self) -> str:
         """The ``agent_path`` field on the ``agent_completed`` event.
 
@@ -153,6 +156,7 @@ class BaseStreamHandler(Generic[_TState]):
                     await coordinator.forget_spawn(run_id)
 
         self._ensure_agent_completed_emitted()
+        await self._settle_after_stream()
         read = await self._finalizer().read()
         if read.unfinished and not self.state.unfinished:
             self.state.unfinished = self._unfinished_reason(read.status)

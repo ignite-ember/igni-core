@@ -120,6 +120,21 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
         parts += [m.error_line() for m in self.state.failed_members()]
         return "\n\n".join(parts)
 
+    async def _settle_after_stream(self) -> None:
+        """Report each member the store holds as failed that no event reported.
+
+        ``tasks`` mode runs parallel tasks without streaming them, so a
+        member that failed there sent no event at all.
+        """
+        for failed in await self._finalizer().failed_members():
+            started = any(m.name == failed.name for m in self.state.members)
+            if started and self.state.member(failed.name).failed:
+                continue
+            if not started:
+                self._announce_member(failed.name, run_id="")
+            path = self._agent_path_for(failed.name)
+            self._report_member_error(path, failed.name, failed.error, failed.error_type)
+
     # ── Dispatch ───────────────────────────────────────────────────
     async def _handle(self, event: Any) -> Any:
         """Return a follow-up async iterator on pause+resume, else
@@ -162,6 +177,12 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             state.member(name)
         if not name or name == state.current_agent:
             return
+        self._announce_member(name, run_id=str(event.run_id or ""))
+
+    def _announce_member(self, name: str, *, run_id: str) -> None:
+        """Log and show that the member ``name`` started."""
+        state = self.state
+        state.member(name)
         state.current_agent = name
         self._log_line(f"  {LogSymbols.T_BRANCH.value} [{name}]")
         self._emit(
@@ -173,7 +194,7 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
                 # specific sub-agent for cancellation —
                 # ``cancel_agent_run(run_id)`` flags this run for
                 # cooperative stop while siblings keep going.
-                run_id=str(event.run_id or ""),
+                run_id=run_id,
                 # The team's task is what the parent agent asked
                 # the broadcast to do. Each member receives the
                 # same prompt — the FE Retry UI pre-fills it so
@@ -367,7 +388,11 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
     async def _on_run_error(self, event: agent_events.RunErrorEvent) -> None:
         ev_path, name = self._event_agent_path(event)
         err = str(getattr(event, "content", "?"))
-        self.state.record_member_error(name, err, str(event.error_type or ""))
+        self._report_member_error(ev_path, name, err, str(event.error_type or ""))
+
+    def _report_member_error(self, ev_path: str, name: str, err: str, error_type: str) -> None:
+        """Keep, log and show that the member ``name``'s run failed with ``err``."""
+        self.state.record_member_error(name, err, error_type)
         self._log_line(
             f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.T_LEAF.value} {RUN_ERROR_MARKER}: {err}"
         )
