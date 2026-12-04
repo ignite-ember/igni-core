@@ -585,8 +585,18 @@ class TestTheStreamers:
             stored=SimpleNamespace(content="final"),
         )
         response, log = await run_agent_streaming(_ctx(runnable, path=["dev"]))
-        assert response == "final"
+        # What it streamed: a continued run's stored copy holds only the text after the pause.
+        assert response == "hi"
         assert isinstance(log, list)
+
+    @pytest.mark.asyncio
+    async def test_a_specialist_run_that_streamed_no_text_answers_with_the_stored_one(self):
+        runnable = _Tape(
+            [ev.RunCompletedEvent(run_id="r", session_id="s", content="")],
+            stored=SimpleNamespace(content="final"),
+        )
+        response, _log = await run_agent_streaming(_ctx(runnable, path=["dev"]))
+        assert response == "final"
 
     @pytest.mark.asyncio
     async def test_a_pause_with_no_coordinator_is_not_continued_by_the_streamer(self):

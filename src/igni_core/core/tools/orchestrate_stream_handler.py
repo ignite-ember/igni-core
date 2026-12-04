@@ -164,7 +164,9 @@ class BaseStreamHandler(Generic[_TState]):
             # Agno's stand-in text for a paused or cancelled run is not an
             # answer: the parent is told the run did not finish instead.
             return "", self.state.log
-        return await self._shape_final(read.content or ""), self.state.log
+        # A continued run's stored copy holds only what it wrote after the pause.
+        streamed = RunFinalizer.clean_final(self.state.streamed_answer)
+        return await self._shape_final(streamed or read.content or ""), self.state.log
 
     def _unfinished_reason(self, status: str | None) -> str:
         """Why a run the store holds as cancelled or paused did not finish."""

@@ -214,8 +214,6 @@ class TeamStreamState(StreamState):
     emits_agent_completed: bool = False
     #: How each member ended, in the order the members started.
     members: list[TeamMemberOutcome] = Field(default_factory=list)
-    #: The team's own text as it streamed, across a pause and its continuation.
-    streamed_answer: str = ""
 
     # ── Behaviour ──────────────────────────────────────────────────
     def append_content_delta(self, agent_path: str, chunk: str) -> str | None:

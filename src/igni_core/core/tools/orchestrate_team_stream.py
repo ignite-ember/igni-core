@@ -110,13 +110,9 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             super()._latch_run_ids(event)
 
     async def _shape_final(self, final: str) -> str:
-        """The team's answer, then each member's in broadcast, then each failure.
-
-        The team's answer is the text it streamed: a continued run's stored
-        copy holds only what it wrote after the pause.
-        """
+        """The team's answer, then each member's in broadcast, then each failure."""
         streamed = RunFinalizer.clean_final(self.state.streamed_answer)
-        parts = [streamed or final] if streamed or final else []
+        parts = [final] if final else []
         if self._context.team_mode is TeamMode.BROADCAST:
             answered = [m for m in self.state.members if not m.failed and m.answer]
             if not streamed and any(final == RunFinalizer.clean_final(m.content) for m in answered):
@@ -439,8 +435,7 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
 
     async def _on_team_content(self, event: team_events.RunContentEvent) -> None:
         """Keep the team's own text; the team's card shows no preview of it."""
-        if isinstance(event.content, str):
-            self.state.streamed_answer += event.content
+        self.state.record_text(event.content)
 
     async def _on_run_content(self, event: agent_events.RunContentEvent) -> None:
         # The live preview, and the member's text for its answer block.

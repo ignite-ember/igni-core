@@ -523,15 +523,15 @@ async def test_each_member_s_text_is_kept_under_its_name():
     ]
 
 
-async def test_a_streamed_team_answer_stands_when_the_read_fell_back_to_a_member_s():
+async def test_a_streamed_team_answer_stands_when_it_reads_as_a_member_s():
     handler = TeamStreamHandler(
         StreamContext(
             runnable=_Team(), task="review it", agent_path=[], team_mode=TeamMode.BROADCAST
         )
     )
-    handler.state.streamed_answer = "Lead."
+    handler.state.streamed_answer = "Member."
     handler.state.record_member_answer("a", "Member.")
 
     shaped = await handler._shape_final("Member.")
 
-    assert shaped == "Lead.\n\n[Agent: a]\nResponse:\nMember."
+    assert shaped == "Member.\n\n[Agent: a]\nResponse:\nMember."
