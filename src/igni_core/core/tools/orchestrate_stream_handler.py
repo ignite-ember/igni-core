@@ -26,6 +26,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any, Generic, TypeVar
 
+from igni_core.core.hitl.models import PushedQuestion
 from igni_core.core.tools.orchestrate_events import AgentCompletedEvent, OrchestrateEvent
 from igni_core.core.tools.orchestrate_stream_context import StreamContext
 from igni_core.core.tools.orchestrate_stream_finalize import PAUSED_STATUSES, RunFinalizer
@@ -173,6 +174,33 @@ class BaseStreamHandler(Generic[_TState]):
         return self._context.runnable.arun(self._context.task, stream=True)
 
     # ── Shared helpers ─────────────────────────────────────────────
+
+    @staticmethod
+    async def _push_pause(
+        coordinator: Any,
+        questions: list[PushedQuestion],
+        *,
+        run_id: str,
+        session_id: str,
+        req_ids: list[str],
+    ) -> None:
+        """Push one pause's questions as one request; their ids land in ``req_ids``.
+
+        A bridge without the batch push (a test double) gets them one by one.
+        """
+        push_all = getattr(coordinator, "push_requirements", None)
+        if push_all is not None:
+            req_ids.extend(await push_all(questions, run_id=run_id, session_id=session_id))
+            return
+        for question in questions:
+            req_ids.append(
+                await coordinator.push_requirement(
+                    question.requirement,
+                    run_id=run_id,
+                    agent_path=question.agent_path,
+                    session_id=session_id,
+                )
+            )
 
     def _log_line(self, line: str) -> None:
         """Append one line to the parent-recap activity log. Not

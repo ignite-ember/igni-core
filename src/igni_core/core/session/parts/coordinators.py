@@ -47,6 +47,7 @@ class CoordinatorBuilder:
                 team_ref=lambda: session.main_team,
                 bus=session.broadcast_bus,
                 permissions=session.settings.permissions,
+                release_waiting=lambda: session.sub_agent_hitl.release_by_policy(),
             )
         )
         session.plan = PlanCoordinator(

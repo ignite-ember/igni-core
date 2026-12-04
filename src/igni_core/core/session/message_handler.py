@@ -27,7 +27,6 @@ exceptions raised on the way out and caught again on the way in.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -44,6 +43,7 @@ from igni_core.core.hooks.extension_values import StopValue, UserPromptSubmitVal
 from igni_core.core.hooks.permission_notices import PermissionNotices
 from igni_core.core.limits.current_turn import turn
 from igni_core.core.limits.turn_budget import TurnBudget
+from igni_core.core.limits.turn_clock import TurnClock
 from igni_core.core.paths import MAIN_AGENT_NAME
 from igni_core.core.session.compaction.context_budget import ContextBudget
 from igni_core.core.session.message_outcome import (
@@ -199,10 +199,8 @@ class SessionMessageHandler:
         budget = TurnBudget(self._deps.limits)
         try:
             with turn(budget):
-                response = await asyncio.wait_for(
-                    team.arun(message, stream=False, **media_kwargs),
-                    timeout=budget.run_timeout,
-                )
+                async with TurnClock.running(budget):
+                    response = await team.arun(message, stream=False, **media_kwargs)
         except TimeoutError:
             # The turn ran out of its wall clock: it ends here, and the
             # person is told why.

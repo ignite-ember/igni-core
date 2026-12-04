@@ -34,6 +34,7 @@ import asyncio
 import time
 import uuid
 
+from igni_core.core.limits.turn_clock import TurnClock
 from igni_core.core.tools.orchestrate_spawn_hooks import SpawnHooks
 from igni_core.core.tools.orchestrate_spawn_types import (
     SpawnContext,
@@ -123,12 +124,13 @@ class SpawnRunner:
         )
         self._on_started_progress()
 
+        deadline: SpawnDeadline | None = None
         try:
             start = time.monotonic()
             # The timeout counts the spawn's own work, not the time a
             # person takes over an approval it asked for: approvals do
             # not expire (``SpawnDeadline``).
-            async with SpawnDeadline.running(self._spawn_timeout):
+            async with SpawnDeadline.running(self._spawn_timeout) as deadline:
                 result, activity = await self._execute()
             elapsed = time.monotonic() - start
             failure = self._failure_type(activity)
@@ -146,6 +148,9 @@ class SpawnRunner:
         except asyncio.TimeoutError as exc:
             if outcome is not None:
                 outcome.fail(type(exc).__name__)
+            self._hooks.emit_cut_off(
+                self._progress_path(), self.cut_off_reason(deadline, spawn_timed_out=True)
+            )
             envelope = SpawnResult(ok=False, message=self._timeout_message())
             await self._hooks.fire_stop_once(
                 SubagentStopPayload(
@@ -164,7 +169,11 @@ class SpawnRunner:
             # reference to them, and SubagentStop never fired so the FE
             # card stayed open forever. Announce the stop, let the
             # ``finally`` clean up, and re-raise so the cancellation
-            # still propagates to whoever asked for it.
+            # still propagates to whoever asked for it. The card is
+            # closed with the reason, or the person never learns why.
+            self._hooks.emit_cut_off(
+                self._progress_path(), self.cut_off_reason(deadline, spawn_timed_out=False)
+            )
             await self._hooks.fire_stop_once(
                 SubagentStopPayload(
                     session_id=session_id,
@@ -191,7 +200,26 @@ class SpawnRunner:
             # existed and none of the ones that did not (cancellation).
             self._on_finally()
 
+    @staticmethod
+    def cut_off_reason(deadline: SpawnDeadline | None, *, spawn_timed_out: bool) -> str:
+        """Why a spawn was stopped, as the person is told (never the model)."""
+        unanswered = deadline.unanswered if deadline is not None else 0
+        if unanswered == 1:
+            return "Stopped: 1 approval was never answered."
+        if unanswered > 1:
+            return f"Stopped: {unanswered} approvals were never answered."
+        if spawn_timed_out:
+            return "Stopped: the agent reached its time limit."
+        clock = TurnClock.current()
+        if clock is not None and clock.expired:
+            return "Stopped: the turn reached its time limit."
+        return "Stopped: the run was cancelled."
+
     # ── Extension points ─────────────────────────────────────────
+
+    def _progress_path(self) -> str:
+        """The agent path the spawn's progress card is keyed by."""
+        return self._agent_label()
 
     def _preflight(self) -> str | None:
         """Cheap validation before budget reservation.

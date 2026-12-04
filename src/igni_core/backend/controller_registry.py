@@ -178,6 +178,8 @@ class ControllerRegistry:
             drop_approvals=hitl.drop_waiting,
             abandon_approvals=hitl.abandon_waiting,
         )
+        # A mode change that lets waiting approvals run closes their dialogs.
+        session.mode.on_released(runs.announce_resolved)
 
         # Context needs pending_store for the crash-survival RPC.
         context = ContextController(

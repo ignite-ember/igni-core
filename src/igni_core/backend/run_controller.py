@@ -59,6 +59,7 @@ from igni_core.core.approvals.declined import declined_note
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.limits.current_turn import turn
 from igni_core.core.limits.turn_budget import TurnBudget
+from igni_core.core.limits.turn_clock import TurnClock
 from igni_core.core.run_context import run_session
 from igni_core.core.session.pending_messages import InterruptedReason
 from igni_core.core.session.persistence.run_history import RunHistory
@@ -541,6 +542,14 @@ class RunController:
         for requirement_id in requirement_ids:
             await send(msg.RequirementResolved(requirement_id=requirement_id, session_id=chat))
 
+    def announce_resolved(self, requirement_ids: list[str]) -> None:
+        """Approvals were settled without a dialog answer (a mode change): close them everywhere."""
+        background.start_if_running(
+            self._withdraw(requirement_ids),
+            holder="approvals-released",
+            reason="closing the approvals a mode change released",
+        )
+
     async def end_paused_turn(self) -> None:
         """The session moves off its chat (``/clear``, ``/fork``): a turn paused
         on the person ends there as a new message ends it; a working turn goes on."""
@@ -984,7 +993,8 @@ class RunController:
         try:
             stream_failure: str | None = None
             with turn(budget):
-                async with asyncio.timeout(budget.run_timeout):
+                # Stopped while an approval waits on a person (``TurnClock``).
+                async with TurnClock.running(budget):
                     async for proto in self._stream_factory(
                         team.arun(message, stream=True, **media_kwargs)
                     ):

@@ -150,6 +150,8 @@ class RuntimeModeDeps:
     * ``permissions`` — the settings the session started with: its
       starting mode and the organisation's mode policy. ``None`` resolves
       the starting mode from the evaluator and applies no policy.
+    * ``release_waiting`` — lets the waiting approvals the new mode allows
+      go, and returns their ids.
     """
 
     evaluator_ref: Callable[[], PermissionEvaluator]
@@ -157,6 +159,7 @@ class RuntimeModeDeps:
     team_ref: Callable[[], Agent | None]
     bus: BroadcastBus
     permissions: PermissionsConfig | None = None
+    release_waiting: Callable[[], list[str]] | None = None
 
 
 class RuntimeModeCoordinator:
@@ -172,6 +175,11 @@ class RuntimeModeCoordinator:
         self._starting_mode = self._resolve_starting_mode(perms)
         policy = perms.mode_policy if perms is not None else None
         self._policy: ModePolicy = policy if isinstance(policy, ModePolicy) else ModePolicy()
+        self._release_listeners: list[Callable[[list[str]], None]] = []
+
+    def on_released(self, listener: Callable[[list[str]], None]) -> None:
+        """Tell ``listener`` the ids of approvals a mode change released."""
+        self._release_listeners.append(listener)
 
     def _resolve_starting_mode(self, perms: PermissionsConfig | None) -> PermissionMode:
         """The mode the session started in — where ``/accept off`` and
@@ -277,9 +285,22 @@ class RuntimeModeCoordinator:
         if prev == new_mode:
             return PermissionModeSwitch(text=f"Permission mode already {new_mode.value}.")
         self._deps.bus.emit(PermissionModeChangedEvent(mode=new_mode, previous=prev))
+        self._release_waiting()
         return PermissionModeSwitch(
             changed=True, text=f"Permission mode: {prev.value} → {new_mode.value}."
         )
+
+    def _release_waiting(self) -> None:
+        """Let go of the waiting approvals the new mode allows, and say which."""
+        release = self._deps.release_waiting
+        released = release() if release is not None else []
+        if not released:
+            return
+        for listener in self._release_listeners:
+            try:
+                listener(released)
+            except Exception:  # noqa: BLE001 — the mode changed; a listener's failure is logged
+                logger.warning("release listener failed", exc_info=True)
 
 
 __all__ = [

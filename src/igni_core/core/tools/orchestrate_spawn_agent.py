@@ -191,6 +191,9 @@ class AgentSpawn(SpawnRunner):
     def _agent_label(self) -> str:
         return self._state.agent_name
 
+    def _progress_path(self) -> str:
+        return ".".join(SpawnCalls.path_to(self._state.agent_name))
+
     def _on_started_progress(self) -> None:
         self._hooks.emit_agent_started(self._state.agent_name, self._context.task)
 

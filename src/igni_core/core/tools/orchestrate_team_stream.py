@@ -30,6 +30,7 @@ from typing import Any
 from agno.run import agent as agent_events
 from agno.run import team as team_events
 
+from igni_core.core.hitl.models import PushedQuestion
 from igni_core.core.tools.orchestrate_events import (
     AgentCompletedEvent,
     AgentPausedEvent,
@@ -221,16 +222,13 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
         # Every question pushed is dropped however the wait ends — a
         # cancel during a later push included.
         try:
-            for req in to_ask:
-                # If Agno tagged the requirement with a member name (set
-                # for team-internal pauses), append it to the path so
-                # the FE shows e.g. ``review-team → security``.
-                member = getattr(req, "member_agent_name", None)
-                req_path = self._base_path + [member] if member else self._base_path
-                req_id = await coordinator.push_requirement(
-                    req, run_id=run_id, agent_path=req_path, session_id=session_id or ""
-                )
-                req_ids.append(req_id)
+            await self._push_pause(
+                coordinator,
+                [self._question_for(req) for req in to_ask],
+                run_id=run_id,
+                session_id=session_id or "",
+                req_ids=req_ids,
+            )
             pause_line = (
                 f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.PAUSE.value} "
                 f"awaiting approval ({len(req_ids)} tools)"
@@ -255,6 +253,15 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             requirements=reqs,
             stream=True,
         )
+
+    def _question_for(self, req: Any) -> PushedQuestion:
+        """The question for ``req``, under the member Agno tagged it with, if any.
+
+        The FE then shows e.g. ``review-team → security``.
+        """
+        member = getattr(req, "member_agent_name", None)
+        path = self._base_path + [member] if member else list(self._base_path)
+        return PushedQuestion(requirement=req, agent_path=path)
 
     async def _on_task_created(self, event: team_events.TaskCreatedEvent) -> None:
         title = event.title or ""
