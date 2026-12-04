@@ -200,7 +200,7 @@ class AgentBuilder:
         # knows one agent.
 
         agent_mcp: dict[str, Any] = {}
-        if ctx.mcp_clients:
+        if ctx.mcp_clients and not definition.no_mcp_servers:
             # Empty ``mcp_servers`` means "include everything"
             # (backward-compat); a populated list is a whitelist.
             if definition.mcp_servers:

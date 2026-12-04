@@ -60,7 +60,7 @@ mcp_servers: [playwright, filesystem]
 ---
 ```
 
-If `mcp_servers` is omitted, the agent receives **all** connected MCP tools (backward-compatible default). Specifying `mcp_servers` restricts the agent to only those servers.
+If `mcp_servers` is omitted or empty, the agent receives **all** connected MCP tools (backward-compatible default). Specifying `mcp_servers` restricts the agent to only those servers, and `mcp_servers: none` gives it no MCP server at all, so no MCP tool schemas are sent on its model calls.
 
 See [Agents](AGENTS.md) for the full frontmatter reference.
 

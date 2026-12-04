@@ -82,6 +82,8 @@ class AgentDefinition(BaseModel):
     tags: list[str] = Field(default_factory=list)
     can_orchestrate: bool = True
     mcp_servers: list[str] = Field(default_factory=list)
+    #: ``mcp_servers: none``: the agent gets no MCP server at all.
+    no_mcp_servers: bool = False
     max_turns: int | None = None
     temperature: float | None = None
     # Per-agent output token cap. ``None`` = use provider default.

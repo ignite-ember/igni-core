@@ -98,7 +98,7 @@ You are an expert code analyst...
 | `reasoning_min_steps` | int | no | Min reasoning steps (when reasoning=true). Default: `1` |
 | `reasoning_max_steps` | int | no | Max reasoning steps (when reasoning=true). Default: `10` |
 | `tags` | list | no | Semantic tags that help the Orchestrator understand capabilities |
-| `mcp_servers` | list | no | MCP servers this agent can access (by name from `.mcp.json`) |
+| `mcp_servers` | list or `none` | no | MCP servers this agent can access (by name from `.mcp.json`); empty means all, `none` means none |
 | `max_turns` | int | no | Maximum conversation turns. Default: unlimited |
 | `temperature` | float | no | Model temperature. Default: model default |
 | `can_orchestrate` | bool | no | **Advisory only today.** Parsed and shown in the agents panel, but nothing gates on it: `OrchestrateTools` is built once for the main agent, and a spawned agent never receives it, so no sub-agent can orchestrate regardless of this value. Default: `true` |

@@ -127,6 +127,9 @@ class AgentMarkdownFile:
 
         tools = _coerce_string_list(fm.get("tools", []))
         tags = _coerce_string_list(fm.get("tags", []))
+        # An empty list means every server, so "none" is the way to say none.
+        declared = fm.get("mcp_servers")
+        no_mcp_servers = isinstance(declared, str) and declared.strip().lower() == "none"
 
         return AgentDefinition(
             name=fm["name"],
@@ -139,7 +142,8 @@ class AgentMarkdownFile:
             reasoning_max_steps=fm.get("reasoning_max_steps", 10),
             tags=tags,
             can_orchestrate=fm.get("can_orchestrate", True),
-            mcp_servers=fm.get("mcp_servers", []) or [],
+            mcp_servers=[] if no_mcp_servers else fm.get("mcp_servers", []) or [],
+            no_mcp_servers=no_mcp_servers,
             max_turns=fm.get("max_turns"),
             temperature=fm.get("temperature"),
             max_tokens=fm.get("max_tokens"),
