@@ -144,6 +144,14 @@ class PendingRequirementsStore:
         """Snapshot of currently-pending requirement ids."""
         return list(self._pending.keys())
 
+    def entry(self, req_id: str) -> PendingRequirement | None:
+        """The pending requirement ``req_id``, left in place; ``None`` if unknown."""
+        return self._pending.get(req_id)
+
+    def waiting_ids(self, run_id: str) -> list[str]:
+        """The ids of ``run_id``'s approvals waiting on the person, in the order asked."""
+        return [rid for rid, entry in self._pending.items() if entry.run_id == run_id]
+
     def waiting_runs(self) -> list[str]:
         """The runs with an approval waiting on the person, each once, in the order asked."""
         return list(dict.fromkeys(e.run_id for e in self._pending.values() if e.run_id))

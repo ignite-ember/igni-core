@@ -181,6 +181,13 @@ class ControllerRegistry:
         # A mode change that lets waiting approvals run closes their dialogs.
         session.mode.on_released(runs.announce_resolved)
 
+        def release_main_approvals() -> None:
+            """Continue the main agent's paused runs the new mode allows."""
+            if hitl.releasable():
+                runs.continue_released(hitl.release_by_policy)
+
+        session.mode.on_changed(release_main_approvals)
+
         # Context needs pending_store for the crash-survival RPC.
         context = ContextController(
             session=session,

@@ -38,6 +38,7 @@ from igni_core.backend.schemas_hitl import (
 from igni_core.backend.schemas_pause import PauseHandleResult
 from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.approvals.declined import declined_note
+from igni_core.core.config.permission_eval import PermissionDecision
 from igni_core.core.hooks.permission_notices import PermissionNotices
 from igni_core.core.paths import MAIN_AGENT_NAME
 from igni_core.core.session.persistence.run_history import RunHistory
@@ -97,6 +98,8 @@ class HitlController:
             notices=self._notices,
         )
         self._tracer = tracer or HITLTracer(enabled=False)
+        #: The runs an answer is continuing: a mode change leaves their approvals alone.
+        self._continuing: set[str] = set()
 
     @property
     def permissions(self) -> HitlPermissions:
@@ -128,13 +131,20 @@ class HitlController:
         if not batch.requirements:
             return  # everything was sub-agent or failed
 
-        refusal = self._flip_mode(decisions)
-        if refusal is not None:
-            yield refusal
-        # Stop fires once the resumed run ends, with its reply
-        # (``RunController.continue_run``) — not here, with none.
-        async for proto in self._continue(batch):
-            yield proto
+        claimed = batch.run_id
+        if claimed:
+            self._continuing.add(claimed)
+        try:
+            refusal = self._flip_mode(decisions)
+            if refusal is not None:
+                yield refusal
+            # Stop fires once the resumed run ends, with its reply
+            # (``RunController.continue_run``) — not here, with none.
+            async for proto in self._continue(batch):
+                yield proto
+        finally:
+            if claimed:
+                self._continuing.discard(claimed)
 
     async def resolve_single(
         self, requirement_id: str, action: str, choice: str = msg.HITLChoice.ONCE.value
@@ -148,6 +158,65 @@ class HitlController:
         decision = msg.HITLDecision(requirement_id=requirement_id, action=action, choice=choice)
         async for proto in self.resolve_batch([decision]):
             yield proto
+
+    def releasable(self) -> bool:
+        """True when the permission mode now allows a main-agent approval that waits."""
+        return any(
+            self._allowed(req_id)
+            for run_id in self._open_runs()
+            for req_id in self._store.waiting_ids(run_id)
+        )
+
+    async def release_by_policy(self) -> AsyncIterator[msg.Message]:
+        """Settle the main agent's waiting approvals the permission mode now allows.
+
+        As :meth:`SubAgentHITLCoordinator.release_by_policy` does for sub-agents:
+        a run whose every waiting approval is allowed is continued as the
+        person's answer would continue it; in a run where some still need the
+        person, the allowed ones wait, confirmed, for that answer. What the
+        mode refuses or would still ask about stays.
+        """
+        for run_id in self._open_runs():
+            waiting = self._store.waiting_ids(run_id)
+            allowed = [req_id for req_id in waiting if self._allowed(req_id)]
+            if not allowed:
+                continue
+            _HITL_LLM_LOGGER.info("Released %s by permission mode change (run %s)", allowed, run_id)
+            for req_id in allowed:
+                yield msg.RequirementResolved(requirement_id=req_id)
+            if len(allowed) == len(waiting):
+                decisions = [
+                    msg.HITLDecision(requirement_id=req_id, action=msg.HITLAction.CONFIRM.value)
+                    for req_id in allowed
+                ]
+                async for proto in self.resolve_batch(decisions):
+                    yield proto
+                continue
+            for req_id in allowed:
+                entry = await self._store.pop(req_id)
+                if entry is not None:
+                    entry.req.confirm()
+                    await self._store.stash_auto_resolved(run_id, [entry.req])
+
+    def _open_runs(self) -> list[str]:
+        """The runs with approvals waiting that no answer is continuing."""
+        return [run_id for run_id in self._store.waiting_runs() if run_id not in self._continuing]
+
+    def _allowed(self, req_id: str) -> bool:
+        """Whether the permission mode now allows the waiting approval ``req_id``."""
+        evaluator = getattr(self._session, "permission_evaluator", None)
+        entry = self._store.entry(req_id)
+        if evaluator is None or entry is None:
+            return False
+        if not getattr(entry.req, "needs_confirmation", False):
+            return False
+        tool = RequirementTool.of(entry.req)
+        try:
+            outcome = evaluator.evaluate_outcome(tool.name, dict(tool.args))
+        except Exception:  # noqa: BLE001 — an unanswerable question stays with the person
+            logger.warning("permission evaluation failed for %s", tool.name, exc_info=True)
+            return False
+        return outcome.decision is PermissionDecision.ALLOW
 
     def _record_refusal(self, req: RunRequirement) -> None:
         """Audit a paused call the person refused, and fire
