@@ -324,6 +324,7 @@ class SecretFiles:
             "echo",
             "printf",
             "wc",
+            "tree",
         }
     )
     """Read-only commands that report on a file without printing what is in it."""

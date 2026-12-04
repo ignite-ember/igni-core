@@ -77,6 +77,21 @@ def _refuses_short(letter: str, *long_flags: str) -> Callable[[Sequence[str]], b
     return check
 
 
+def _all_of(*checks: Callable[[Sequence[str]], bool]) -> Callable[[Sequence[str]], bool]:
+    """Allowed only when every one of ``checks`` allows the arguments."""
+
+    def check(args: Sequence[str]) -> bool:
+        return all(each(args) for each in checks)
+
+    return check
+
+
+#: ``tree`` that only lists: ``-o`` writes a file, ``-R`` writes one per
+#: folder, and ``--fromfile``/``--hintro``/``--houtro`` print a file's lines.
+_TREE_LISTS = _all_of(
+    _refuses_short("o", "--fromfile", "--hintro", "--houtro"), _refuses_short("R")
+)
+
 _FIND_WRITERS = (
     "-exec",
     "-execdir",
@@ -264,6 +279,7 @@ READ_ONLY_COMMANDS: dict[str, Callable[[Sequence[str]], bool]] = {
     "sort": _refuses_short("o", "--output", "--compress-program"),
     "sed": _sed_prints,
     "file": _refuses_short("C", "--compile"),
+    "tree": _TREE_LISTS,
 }
 
 
