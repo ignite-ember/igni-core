@@ -48,6 +48,8 @@ class ParentCall(BaseModel):
     #: The run's messages up to and including the assistant message that
     #: made the call, as Agno serialises them (``Message.to_dict``).
     messages: list[dict[str, Any]] = Field(default_factory=list)
+    #: The progress card of the spawn this call runs.
+    card_id: str = ""
 
     @classmethod
     def from_run_context(
@@ -57,6 +59,7 @@ class ParentCall(BaseModel):
         agent: Any,
         tool_name: str,
         tool_args: dict[str, Any],
+        card_id: str = "",
     ) -> ParentCall | None:
         """The call being made now, from the run context Agno hands a tool.
 
@@ -79,6 +82,7 @@ class ParentCall(BaseModel):
             tool_name=tool_name,
             tool_args=dict(tool_args),
             messages=[m.to_dict() for m in messages],
+            card_id=card_id,
         )
 
     @property

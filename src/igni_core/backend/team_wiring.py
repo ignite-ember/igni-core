@@ -20,6 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable, MutableSequence
 from typing import TYPE_CHECKING
 
+from igni_core.core.activity import background
 from igni_core.core.hooks.queue import QueueBridge
 from igni_core.core.session.event_log_schema import (
     TeamProgressDraft,
@@ -113,6 +114,14 @@ class TeamWiring:
                 ),
             )
         )
+        if event.type == "agent_paused":
+            # The run waits on a person now, and the backend may not outlive
+            # the wait: the card so far is written out, not left to the run's end.
+            background.start_if_running(
+                self._session.event_log_store.save(),
+                holder="event-log",
+                reason="a spawn's card, written at its pause",
+            )
 
     def wire_orchestrate_event_appender(self, appender: EventAppender) -> None:
         """Set the session event-log appender on the orchestrate

@@ -146,9 +146,19 @@ class RunFinalizer:
             found=run_output is not None,
         )
 
-    async def failed_members(self) -> list[TeamMemberOutcome]:
-        """The member runs the store holds as failed under this run."""
-        run_id = self._state.current_run_id
+    async def stored_run(self, run_id: str) -> Any:
+        """The run the store holds under ``run_id`` in this stream's session, if any."""
+        session_id = self._state.current_session_id
+        if not run_id or not session_id:
+            return None
+        try:
+            return await self._runnable.aget_run_output(run_id=run_id, session_id=session_id)
+        except (AttributeError, KeyError, TimeoutError) as exc:
+            _stream_log.info("stream_handler: stored run unread path=%s err=%s", self._path, exc)
+            return None
+
+    async def member_runs(self, run_id: str) -> list[Any]:
+        """The member runs the store holds under the run ``run_id``, in its order."""
         session_id = self._state.current_session_id
         if not run_id or not session_id:
             return []
@@ -157,9 +167,13 @@ class RunFinalizer:
         except (AttributeError, KeyError, TimeoutError) as exc:
             _stream_log.info("stream_handler: member runs unread path=%s err=%s", self._path, exc)
             return []
+        return [r for r in getattr(session, "runs", None) or [] if r.parent_run_id == run_id]
+
+    async def failed_members(self) -> list[TeamMemberOutcome]:
+        """The member runs the store holds as failed under this run."""
         failed: list[TeamMemberOutcome] = []
-        for run in getattr(session, "runs", None) or []:
-            if run.parent_run_id != run_id or run.status != RunStatus.error:
+        for run in await self.member_runs(self._state.current_run_id or ""):
+            if run.status != RunStatus.error:
                 continue
             # Agno keeps the error as the failed run's content, as its own task results read it.
             outcome = TeamMemberOutcome(
@@ -168,6 +182,22 @@ class RunFinalizer:
             if outcome.name and outcome.failed:
                 failed.append(outcome)
         return failed
+
+    async def members_written(self, run_id: str) -> list[TeamMemberOutcome]:
+        """What each member run under ``run_id`` wrote, as the store holds it."""
+        return [
+            TeamMemberOutcome(name=RunProducer.from_agno(run).name, streamed=self.written(run))
+            for run in await self.member_runs(run_id)
+        ]
+
+    @staticmethod
+    def written(run: Any) -> str:
+        """The text a run's own model calls wrote, in order: its assistant messages."""
+        return "".join(
+            m.content
+            for m in getattr(run, "messages", None) or []
+            if m.role == "assistant" and not m.from_history and isinstance(m.content, str)
+        )
 
     @staticmethod
     def clean_final(content: str | None) -> str:

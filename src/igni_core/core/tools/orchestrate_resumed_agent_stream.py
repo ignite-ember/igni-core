@@ -17,6 +17,7 @@ from typing import Any
 
 from igni_core.core.tools.orchestrate_agent_stream import SubAgentStreamHandler
 from igni_core.core.tools.orchestrate_stream_context import ResumeSpec, StreamContext
+from igni_core.core.tools.orchestrate_stream_finalize import RunFinalizer
 
 
 class ResumedSubAgentStreamHandler(SubAgentStreamHandler):
@@ -28,6 +29,14 @@ class ResumedSubAgentStreamHandler(SubAgentStreamHandler):
         # The run id latches from the continued run's events, which
         # registers it for cancellation like any other.
         self.state.current_session_id = resume.session_id
+
+    async def run(self) -> tuple[str, list[str]]:
+        """Drive the continued run; its answer opens with what it wrote before the pause."""
+        run = self._resume.run_response
+        if run is None:
+            run = await self._finalizer().stored_run(self._resume.run_id)
+        self.state.record_text(RunFinalizer.written(run))
+        return await super().run()
 
     def _first_stream(self) -> Any:
         if self._resume.run_response is not None:

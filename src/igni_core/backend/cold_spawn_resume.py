@@ -193,7 +193,7 @@ class ColdSpawnResume:
                     agent_path=SpawnCalls.path_to(
                         f"team({','.join(args.team_names)})", link.parents
                     ),
-                    card_id="",
+                    card_id=link.parents[0].card_id,
                     sinks=self._sinks(tools),
                     team_mode=built.mode,
                 ),
@@ -226,7 +226,8 @@ class ColdSpawnResume:
                     runnable=agent,
                     task="",
                     agent_path=SpawnCalls.path_to(name, chain),
-                    card_id="",
+                    # The card of the call that spawned it, as before the restart.
+                    card_id=chain[0].card_id if chain else "",
                     sinks=self._sinks(self._orchestrate_tools()),
                 ),
                 ResumeSpec(
