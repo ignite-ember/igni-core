@@ -62,7 +62,7 @@ class AgentSpawn(SpawnRunner):
         return None
 
     def _build(self) -> str | None:
-        result = self._build_agent()
+        result = self.build_agent()
         if result.error is not None:
             return result.error
         state = self._state
@@ -73,7 +73,7 @@ class AgentSpawn(SpawnRunner):
         state.sandbox = result.sandbox
         return None
 
-    def _build_agent(self) -> AgentBuildResult:
+    def build_agent(self) -> AgentBuildResult:
         """Assemble the per-spawn agent copy + sandbox.
 
         Mirrors :meth:`TeamSpawn._build_sub_team` so both spawn

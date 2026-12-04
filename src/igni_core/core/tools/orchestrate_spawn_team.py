@@ -78,7 +78,7 @@ class TeamSpawn(SpawnRunner):
     def _build_sub_team(self) -> SubTeamBuildResult:
         """Assemble the sub-team this spawn runs.
 
-        Mirrors :meth:`AgentSpawn._build_agent` so both spawn shapes
+        Mirrors :meth:`AgentSpawn.build_agent` so both spawn shapes
         have a symmetric build method.
         """
         scope = self._context.scope
@@ -105,7 +105,7 @@ class TeamSpawn(SpawnRunner):
         built the same way.
 
         Members get per-spawn shallow copies — see
-        :meth:`AgentSpawn._build_agent` for the rationale. Sub-team
+        :meth:`AgentSpawn.build_agent` for the rationale. Sub-team
         members race on shared per-run state without the copy.
 
         The team shares the session's DB with the pool so Agno's

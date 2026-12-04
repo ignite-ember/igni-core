@@ -209,7 +209,7 @@ class OrchestrateTools(Toolkit):
             nested_toolkit_factory=_build_nested_toolkit,
         )
 
-    def _spawn_context(self, task: str) -> SpawnContext:
+    def spawn_context(self, task: str) -> SpawnContext:
         """What one spawn needs from this toolkit."""
         return SpawnContext(
             scope=self.scope,
@@ -266,7 +266,7 @@ class OrchestrateTools(Toolkit):
 
     async def _spawn_one(self, task: str, agent_name: str, isolation: str = "") -> str:
         runner = AgentSpawn(
-            context=self._spawn_context(task),
+            context=self.spawn_context(task),
             agent_name=agent_name,
             isolation=isolation,
         )
@@ -306,7 +306,7 @@ class OrchestrateTools(Toolkit):
 
     async def _spawn_team(self, task: str, names: list[str], mode: str) -> str:
         runner = TeamSpawn(
-            context=self._spawn_context(task),
+            context=self.spawn_context(task),
             names=names,
             mode=mode,
         )

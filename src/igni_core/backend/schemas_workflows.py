@@ -15,8 +15,8 @@ Four concerns:
    ``WorkflowCancelResponse`` (``CANCEL_WORKFLOW``).
 
 4. A run's state and results: ``WorkflowRunPhase``,
-   ``WorkflowCancelOutcome``, ``WorkflowRunIdentity``, ``WorkflowStartResult`` and
-   ``MetaProbeResult``.
+   ``WorkflowCancelOutcome``, ``WorkflowRunIdentity``, ``WorkflowStartResult``,
+   ``MetaProbeResult`` and ``StructuredAnswer``.
 
 Following the same pattern as
 :mod:`igni_core.backend.schemas_rpc`: every wire shape is a
@@ -27,7 +27,7 @@ the boundary, shape drift fails loud at validation time.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
@@ -317,3 +317,10 @@ class MetaProbeResult(BaseModel):
     @property
     def ok(self) -> bool:
         return self.meta is not None
+
+
+class StructuredAnswer(BaseModel):
+    """The checked answer of a schema call: ``value``, or why there is none."""
+
+    value: Any = None
+    error: str = ""

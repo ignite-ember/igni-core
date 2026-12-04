@@ -9,7 +9,7 @@ never handed back. ``SpawnBudget`` had ``try_reserve`` and ``reset``
 
 The failure that matters is the one the model actually produces:
 inventing an agent name. ``AgentPool.get`` finds nothing for it and
-``AgentSpawn._build_agent`` turns that into an error string — DPO-4 in
+``AgentSpawn.build_agent`` turns that into an error string — DPO-4 in
 the tracker found a phantom ``researcher`` named on 79 of 79 rejected
 sides. Twenty of those retired the session's whole 20-agent budget
 without one sub-agent having run, and the refusal the model then got —
