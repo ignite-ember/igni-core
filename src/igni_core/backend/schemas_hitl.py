@@ -94,6 +94,7 @@ class RequirementTool(BaseModel):
 
     name: str = ""
     args: dict[str, Any] = {}
+    tool_call_id: str = ""
 
     @classmethod
     def of(cls, req: RunRequirement) -> RequirementTool:
@@ -101,7 +102,11 @@ class RequirementTool(BaseModel):
         execution = req.tool_execution
         if execution is None:
             return cls()
-        return cls(name=execution.tool_name or "", args=execution.tool_args or {})
+        return cls(
+            name=execution.tool_name or "",
+            args=execution.tool_args or {},
+            tool_call_id=getattr(execution, "tool_call_id", None) or "",
+        )
 
 
 class ResolvedBatch(BaseModel):

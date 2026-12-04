@@ -13,6 +13,8 @@ Consumers: :mod:`igni_core.protocol.agno_tool_formatter`,
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, model_validator
 
 
@@ -92,4 +94,20 @@ class ToolResultData(BaseModel):
         )
 
 
-__all__ = ["ToolResultData"]
+class ToolCallRef(BaseModel):
+    """Which tool call an Agno tool event is about: its name and its id."""
+
+    tool_name: str = ""
+    tool_call_id: str = ""
+
+    @classmethod
+    def of(cls, event: Any) -> ToolCallRef:
+        """The call ``event.tool`` names; empty fields where the event carries none."""
+        tool = getattr(event, "tool", None)
+        return cls(
+            tool_name=str(getattr(tool, "tool_name", "") or ""),
+            tool_call_id=str(getattr(tool, "tool_call_id", "") or ""),
+        )
+
+
+__all__ = ["ToolCallRef", "ToolResultData"]

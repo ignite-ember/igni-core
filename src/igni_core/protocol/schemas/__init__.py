@@ -90,7 +90,7 @@ from igni_core.protocol.schemas.fe_actions import (
     StreamEnd,
     UserMessage,
 )
-from igni_core.protocol.schemas.internal import ToolResultData
+from igni_core.protocol.schemas.internal import ToolCallRef, ToolResultData
 from igni_core.protocol.schemas.mirroring import (
     RequirementDetails,
     RequirementResolved,
@@ -134,6 +134,7 @@ from igni_core.protocol.schemas.push_payloads import (
     UserSentimentPayload,
 )
 from igni_core.protocol.schemas.rpc import RpcErrorCode, RPCRequest, RPCResponse
+from igni_core.protocol.schemas.tool_edit import ToolEdit
 
 __all__ = [
     # Envelope + shared value objects
@@ -174,6 +175,8 @@ __all__ = [
     "TaskStateUpdated",
     "TaskUpdated",
     "ToolCompleted",
+    "ToolCallRef",
+    "ToolEdit",
     "ToolError",
     "ToolStarted",
     # Mirroring

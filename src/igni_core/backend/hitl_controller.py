@@ -45,6 +45,7 @@ from igni_core.core.session.persistence.run_history import RunHistory
 from igni_core.core.utils.tool_audit import DecidedBy
 from igni_core.protocol import messages as msg
 from igni_core.protocol.agno_tool_formatter import AgnoToolEventFormatter
+from igni_core.protocol.tool_edit_extractor import ToolEditExtractor
 
 if TYPE_CHECKING:
     from igni_core.core.session import Session
@@ -328,14 +329,23 @@ class HitlController:
             cards.append(
                 msg.ToolStarted(
                     tool_name=name,
+                    tool_call_id=tool.tool_call_id,
                     friendly_name=_TOOL_FORMATTER.friendly_name(name),
                     args_summary=_TOOL_FORMATTER.args_summary(name, tool.args),
+                    edit=ToolEditExtractor.from_call(name, tool.args),
                     run_id=run_id,
                 )
             )
             note = declined_note(tool.name)
             cards.append(
-                msg.ToolCompleted(summary=note, full_result=note, run_id=run_id, is_rejected=True)
+                msg.ToolCompleted(
+                    tool_name=name,
+                    tool_call_id=tool.tool_call_id,
+                    summary=note,
+                    full_result=note,
+                    run_id=run_id,
+                    is_rejected=True,
+                )
             )
         return cards
 

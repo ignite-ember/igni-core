@@ -50,6 +50,8 @@ from igni_core.protocol.agno_taxonomy import (
     TOOL_STARTED_EVENTS,
 )
 from igni_core.protocol.agno_tool_formatter import AgnoToolEventFormatter
+from igni_core.protocol.schemas.internal import ToolCallRef
+from igni_core.protocol.tool_edit_extractor import ToolEditExtractor
 from igni_core.protocol.tool_error_conventions import ToolResultErrorDetector
 
 logger = logging.getLogger(__name__)
@@ -161,16 +163,16 @@ class ToolStartedHandler(EventHandler):
     def build(self, event: Any) -> msg.Message | None:
         tool_exec = event.tool
         raw_name = (tool_exec.tool_name or "tool") if tool_exec else "tool"
+        tool_args = tool_exec.tool_args if tool_exec else None
         friendly = self._formatter.friendly_name(raw_name)
-        args_summary = self._formatter.args_summary(
-            raw_name,
-            tool_exec.tool_args if tool_exec else None,
-        )
+        args_summary = self._formatter.args_summary(raw_name, tool_args)
         header = msg.RunHeader.from_event(event)
         return msg.ToolStarted(
             tool_name=raw_name,
+            tool_call_id=ToolCallRef.of(event).tool_call_id,
             friendly_name=friendly,
             args_summary=args_summary,
+            edit=ToolEditExtractor.from_call(raw_name, tool_args),
             run_id=header.run_id,
         )
 
@@ -191,7 +193,10 @@ class ToolCompletedHandler(EventHandler):
         data = self._formatter.extract_result(event)
         is_error = self._error_detector.is_error(data.full_result)
         header = msg.RunHeader.from_event(event)
+        ref = ToolCallRef.of(event)
         return msg.ToolCompleted(
+            tool_name=ref.tool_name,
+            tool_call_id=ref.tool_call_id,
             summary=data.summary,
             full_result=data.full_result,
             has_markup=data.has_markup,
@@ -209,7 +214,10 @@ class ToolErrorHandler(EventHandler):
 
     def build(self, event: Any) -> msg.Message | None:
         header = msg.RunHeader.from_event(event)
+        ref = ToolCallRef.of(event)
         return msg.ToolError(
+            tool_name=ref.tool_name,
+            tool_call_id=ref.tool_call_id,
             error=str(getattr(event, "error", "Unknown error")),
             run_id=header.run_id,
         )

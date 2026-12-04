@@ -24,6 +24,7 @@ from igni_core.protocol.schemas.enums import (
     OrchestrationTaskStatus,
 )
 from igni_core.protocol.schemas.envelope import Direction, Message, RunScopedMessage
+from igni_core.protocol.schemas.tool_edit import ToolEdit
 
 # Note: :class:`PermissionModeName` (for ``StatusUpdate.permission_mode``)
 # and :class:`SchedulerEventType` (for ``SchedulerEvent.event_type``)
@@ -55,12 +56,22 @@ class ToolStarted(RunScopedMessage):
     type: Literal["tool_started"] = "tool_started"
     direction: ClassVar[Direction] = Direction.TO_CLIENT
     tool_name: str = Field(default="", description="The tool's name, as the model called it.")
+    tool_call_id: str = Field(
+        default="",
+        description="The call's id, the same on its `tool_started`, `tool_completed` and "
+        "`tool_error`; empty when the model gave none.",
+    )
     friendly_name: str = Field(
         default="",
         description="A human-readable name for the tool, for display; empty when there is none.",
     )
     args_summary: str = Field(
         default="", description="A short, human-readable summary of the call's arguments."
+    )
+    edit: ToolEdit | None = Field(
+        default=None,
+        description="For an edit, write or notebook call: the change it makes, with full values. "
+        "Null for any other tool.",
     )
 
 
@@ -69,6 +80,14 @@ class ToolCompleted(RunScopedMessage):
 
     type: Literal["tool_completed"] = "tool_completed"
     direction: ClassVar[Direction] = Direction.TO_CLIENT
+    tool_name: str = Field(
+        default="", description="The tool's name, as on the call's `tool_started`."
+    )
+    tool_call_id: str = Field(
+        default="",
+        description="The call's id, the same on its `tool_started`, `tool_completed` and "
+        "`tool_error`; empty when the model gave none.",
+    )
     summary: str = Field(default="", description="A short, one-line summary of the result.")
     full_result: str = Field(default="", description="The tool's full output.")
     has_markup: bool = Field(
@@ -104,6 +123,14 @@ class ToolError(RunScopedMessage):
 
     type: Literal["tool_error"] = "tool_error"
     direction: ClassVar[Direction] = Direction.TO_CLIENT
+    tool_name: str = Field(
+        default="", description="The tool's name, as on the call's `tool_started`."
+    )
+    tool_call_id: str = Field(
+        default="",
+        description="The call's id, the same on its `tool_started`, `tool_completed` and "
+        "`tool_error`; empty when the model gave none.",
+    )
     error: str = Field(default="", description="What went wrong, as a human-readable message.")
 
 

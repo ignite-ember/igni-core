@@ -247,6 +247,7 @@ async def test_a_tool_completing_reports_its_result_and_clears_the_current_tool(
             tool="grep",
             tool_call_id="tc-1",
             result="found it",
+            output="found\nit",
             is_error=False,
             card_id="card-1",
         )
@@ -286,6 +287,7 @@ async def test_a_tool_error_is_clipped_to_two_hundred_and_flagged():
             tool="grep",
             tool_call_id="tc-1",
             result="x" * 200,
+            output=long,
             is_error=True,
             card_id="card-1",
         )
