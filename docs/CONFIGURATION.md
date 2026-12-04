@@ -1034,6 +1034,8 @@ provisioned interpreter (above).
 | `IGNI_DECISIONS_URL` | backend | The node's shared decisions service. Unset: a desktop backend starts its own on first use (needs `igni-core[decisions]`); a cloud VM (`IGNI_PROFILE=cloud`) starts none and downloads no model: it asks igni server's relay at `{api_url}/v1/decisions` with the VM's own token, and a server whose operator runs no decisions service (its `DECISIONS_URL` unset) answers 503 with `Retry-After`, so Bypass's last check is its rules alone, said once in the log. A service that would not start, could not be reached, or whose model will not load is not asked again for up to five minutes. |
 | `IGNI_DECISIONS_TOKEN` | backend | The secret sent to that service. |
 | `IGNI_DECISIONS_SECRET` | service | The secret the service requires; it will not start without one. |
+| `IGNI_DECISIONS_WORKERS` | service | Laya copies answering at once (`--workers`, default 1). Each holds its own ~1.7 GB per loaded checkpoint and its own queue, approvals first; a call goes to the copy with the fewest callers. With more than one, torch's threads are split between them. |
+| `IGNI_DECISIONS_APPROVALS_ONLY` | service | `1` (`--approvals-only`): load and fetch `typed-decisions` alone, for a pool that serves the Bypass guard; `english` and `multilingual` are never loaded, and an extension's `host.decide` is answered 503 with `Retry-After`. Read by `python -m igni_core.prefetch_models` too, which then fetches `typed-decisions` alone. |
 
 Run the shared service with `python -m igni_core.decisions_server --host 0.0.0.0 --port 8730` (installed with the `decisions` extra). A backend image needs neither the extra nor torch.
 

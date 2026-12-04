@@ -71,8 +71,14 @@ PRESEED_HINT = (
     "start the decisions service again."
 )
 
+#: The Bypass guard's checkpoint: the only one an approvals-only service loads.
+APPROVALS = "typed-decisions"
+
+#: Set to load and fetch :data:`APPROVALS` alone (``--approvals-only``).
+APPROVALS_ONLY_ENV = "IGNI_DECISIONS_APPROVALS_ONLY"
+
 #: The checkpoints the install step fetches; ``multilingual`` comes when first needed.
-PREFETCHED = ("typed-decisions", ENGLISH)
+PREFETCHED = (APPROVALS, ENGLISH)
 
 #: Checkpoints that may be resident at once: the Bypass guard's, and the
 #: two general ones extensions are routed between.
@@ -87,6 +93,12 @@ class PriorityGate:
         self._busy = False
         self._waiting: list[tuple[int, int]] = []
         self._seq = itertools.count()
+
+    @property
+    def load(self) -> int:
+        """Callers holding or waiting for the gate."""
+        with self._cond:
+            return len(self._waiting) + int(self._busy)
 
     @contextlib.contextmanager
     def hold(self, priority: Priority) -> Iterator[None]:
@@ -106,13 +118,32 @@ class PriorityGate:
 
 
 class LayaModel:
-    """The service's Laya router and the gate in front of it. Blocking; call it off the loop."""
+    """The service's Laya router and the gate in front of it. Blocking; call it off the loop.
 
-    def __init__(self) -> None:
+    ``approvals_only`` serves the Bypass guard's checkpoint alone: the
+    general ones are never loaded or fetched, and an extension's call is
+    refused. ``threads`` caps torch's threads, for several models in
+    one process.
+    """
+
+    def __init__(
+        self,
+        *,
+        approvals_only: bool = False,
+        multilingual: MultilingualCheckpoint | None = None,
+        threads: int | None = None,
+    ) -> None:
         self._router: Any = None
         self._lock = threading.Lock()
+        self.approvals_only = approvals_only
+        self.threads = threads
         self.gate = PriorityGate()
-        self.multilingual = MultilingualCheckpoint(BUNDLE_REPO)
+        self.multilingual = multilingual or MultilingualCheckpoint(BUNDLE_REPO)
+
+    @property
+    def checkpoints(self) -> tuple[str, ...]:
+        """The checkpoints this model fetches up front."""
+        return (APPROVALS,) if self.approvals_only else PREFETCHED
 
     @property
     def loaded(self) -> bool:
@@ -122,6 +153,8 @@ class LayaModel:
         self, state: dict[str, str], questions: LayaQuestions, model: str, priority: Priority
     ) -> LayaResult:
         """Laya's answer from one checkpoint."""
+        if self.approvals_only and model != APPROVALS:
+            raise self._approvals_only(model)
         router = self.load()
         with self.gate.hold(priority):
             try:
@@ -133,6 +166,8 @@ class LayaModel:
 
     def decide(self, request: DecisionRequest) -> list[LayaResult]:
         """Laya's answer per context, from its general checkpoints, behind the approvals."""
+        if self.approvals_only:
+            raise self._approvals_only("its general checkpoints")
         router = self.load()
         questions = LayaQuestions.of(request.questions)
         batch = [
@@ -148,6 +183,12 @@ class LayaModel:
                 raise DecisionsUnavailable(f"Laya could not answer: {exc}") from exc
             except Exception as exc:  # noqa: BLE001 — a checkpoint loads on first use
                 raise self._unavailable(exc) from exc
+
+    @staticmethod
+    def _approvals_only(asked: str) -> ModelUnavailable:
+        return ModelUnavailable(
+            f"this decisions service serves approvals only ({APPROVALS}); {asked} is not loaded here"
+        )
 
     @staticmethod
     def _unavailable(exc: Exception) -> ModelUnavailable:
@@ -171,7 +212,7 @@ class LayaModel:
         )
 
     def prefetch(self) -> None:
-        """Download (and build once) the :data:`PREFETCHED` checkpoints, for the install step.
+        """Download (and build once) :attr:`checkpoints`, for the install step.
 
         :meth:`load` builds laya's ``Router``, which fetches a checkpoint
         on its first request only: a prefetch that stopped there
@@ -182,7 +223,7 @@ class LayaModel:
         """
         router = self.load()
         try:
-            router.preload(list(PREFETCHED))
+            router.preload(list(self.checkpoints))
         except Exception as exc:  # noqa: BLE001 — any fetch failure is "unavailable"
             logger.warning("laya: could not fetch its checkpoints (%s)", type(exc).__name__)
             raise DecisionsUnavailable(
@@ -214,8 +255,13 @@ class LayaModel:
         """
         from laya import Router  # noqa: PLC0415 — torch-heavy, load on first use
 
+        if self.threads is not None:
+            import torch  # noqa: PLC0415 — torch-heavy, load on first use
+
+            torch.set_num_threads(self.threads)
+
         def build() -> Any:
-            return Router(max_loaded=MAX_LOADED)
+            return Router(max_loaded=1 if self.approvals_only else MAX_LOADED)
 
         if air_gapped_by_environment():
             return self._build_offline(build)
@@ -285,4 +331,13 @@ class HubCache:
         return snapshots.is_dir() and any(snapshots.iterdir())
 
 
-__all__ = ["BUNDLE_REPO", "PREFETCHED", "PRESEED_HINT", "HubCache", "LayaModel", "PriorityGate"]
+__all__ = [
+    "APPROVALS",
+    "APPROVALS_ONLY_ENV",
+    "BUNDLE_REPO",
+    "PREFETCHED",
+    "PRESEED_HINT",
+    "HubCache",
+    "LayaModel",
+    "PriorityGate",
+]

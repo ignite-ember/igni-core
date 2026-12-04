@@ -13,6 +13,12 @@ Two ways it runs:
   idle limit; every backend on the node points ``IGNI_DECISIONS_URL``
   at it.
 
+For more than one call at a time, ``--workers N``
+(``IGNI_DECISIONS_WORKERS``) keeps ``N`` model copies, ~1.7 GB of memory
+per loaded checkpoint each; ``--approvals-only``
+(``IGNI_DECISIONS_APPROVALS_ONLY``) loads the Bypass guard's checkpoint
+alone and refuses extensions' calls, for a pool that serves approvals.
+
 The secret callers must send is ``IGNI_DECISIONS_SECRET``; it refuses
 to start without one. Told to stop, in-flight calls get
 :attr:`DecisionsServer.GRACE_S` and the process ends: a model still
@@ -35,7 +41,8 @@ import uvicorn
 from igni_core.backend.supervisor import ParentProcessProbe
 from igni_core.core.activity import background
 from igni_core.decisions_server.app import DecisionsApp
-from igni_core.decisions_server.model import LayaModel
+from igni_core.decisions_server.model import APPROVALS_ONLY_ENV
+from igni_core.decisions_server.pool import LayaPool
 
 SECRET_ENV = "IGNI_DECISIONS_SECRET"  # noqa: S105 — an environment variable's name, not a secret
 
@@ -140,6 +147,20 @@ class ReadyFile:
 @click.option("--idle-seconds", default=0.0, show_default=True, help="0 never idles out.")
 @click.option("--watch-stdin", is_flag=True, help="Exit when stdin closes.")
 @click.option("--parent-pid", default=0, type=int, help="Exit when this process is gone.")
+@click.option(
+    "--workers",
+    default=1,
+    show_default=True,
+    type=click.IntRange(min=1),
+    envvar="IGNI_DECISIONS_WORKERS",
+    help="Model copies answering at once; each holds its own ~1.7 GB per checkpoint.",
+)
+@click.option(
+    "--approvals-only",
+    is_flag=True,
+    envvar=APPROVALS_ONLY_ENV,
+    help="Load only the Bypass guard's checkpoint; extensions' calls are refused.",
+)
 def main(
     host: str,
     port: int,
@@ -147,12 +168,14 @@ def main(
     idle_seconds: float,
     watch_stdin: bool,
     parent_pid: int,
+    workers: int,
+    approvals_only: bool,
 ) -> None:
     secret = os.environ.get(SECRET_ENV, "")
     if not secret:
         raise click.UsageError(f"{SECRET_ENV} must be set")
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
-    app = DecisionsApp(LayaModel(), secret)
+    app = DecisionsApp(LayaPool(workers, approvals_only=approvals_only), secret)
     server = DecisionsServer(app, idle_seconds=idle_seconds)
     sock = socket.create_server((host, port))
     if ready_file is not None:
