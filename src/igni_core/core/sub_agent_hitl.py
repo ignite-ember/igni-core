@@ -60,12 +60,14 @@ from igni_core.core.hitl.models import (
     HitlRequirement,
     PendingEntry,
     PendingHandle,
+    PushedQuestion,
     RestoredRun,
 )
 from igni_core.core.hitl.registry import PendingRegistry
 from igni_core.core.hitl.relay import RelayCounter
 from igni_core.core.hitl.trace import HitlTrace
 from igni_core.core.hitl.turns import TurnLedger
+from igni_core.core.limits.turn_clock import TurnClock
 from igni_core.core.tools.spawn_context import SpawnDeadline
 from igni_core.core.utils.audit_schemas import SettledCall
 from igni_core.core.utils.tool_audit import DecidedBy, ToolAudit
@@ -174,6 +176,46 @@ class SubAgentHITLCoordinator:
             else:
                 undecided.append(requirement)
         return undecided
+
+    def release_by_policy(self) -> list[str]:
+        """Release every waiting question the policy now allows; return their ids.
+
+        Called when the permission mode changes: a switch to Auto lets the
+        calls already waiting run, exactly as an answer would. A question
+        the policy refuses or would still ask about stays for the person —
+        a mode change only releases. A single-call safety question is the
+        person's alone and is never released here.
+        """
+        evaluator = self._evaluator_ref()
+        if evaluator is None:
+            return []
+        released: list[str] = []
+        for requirement_id in self.pending.ids():
+            entry = self.pending.entry(requirement_id)
+            if entry is None or entry.event.is_set():
+                continue
+            requirement = entry.requirement
+            if not isinstance(requirement, RunRequirement) or not requirement.needs_confirmation:
+                continue
+            name, args = entry.tool_name, entry.tool_args
+            try:
+                outcome = evaluator.evaluate_outcome(name, args)
+            except Exception:  # noqa: BLE001 — an unanswerable question stays with the person
+                logging.getLogger(__name__).warning(
+                    "permission evaluation failed for %s", name, exc_info=True
+                )
+                continue
+            if outcome.decision is not PermissionDecision.ALLOW:
+                continue
+            requirement.confirm()
+            self._record_settled(evaluator, name, args, outcome.source)
+            entry.event.set()
+            BackgroundTasks.shared().start_if_running(
+                self.ledger.forget(requirement_id), holder="sub-agent-question"
+            )
+            _LLM_LOGGER.info("Released %s by permission mode change (sub-agent)", name)
+            released.append(requirement_id)
+        return released
 
     def _record_settled(
         self, evaluator: PermissionEvaluator, name: str, args: Any, source: str
@@ -308,43 +350,66 @@ class SubAgentHITLCoordinator:
         calls waiting above it (:class:`SpawnCalls`) it is what a backend
         that starts cold needs to continue the run.
         """
-        path = list(agent_path or [])
+        (requirement_id,) = await self.push_requirements(
+            [PushedQuestion(requirement=req, agent_path=list(agent_path or []))],
+            run_id=run_id,
+            session_id=session_id,
+        )
+        return requirement_id
+
+    async def push_requirements(
+        self, questions: list[PushedQuestion], run_id: str, session_id: str = ""
+    ) -> list[str]:
+        """Every question of one pause, shown to the person as one request.
+
+        All are added together and the frontend is woken once, so a pause
+        of six questions is one ``RunPaused``, not one per question.
+        """
+        entries = [
+            (
+                str(uuid.uuid4())[:8],
+                PendingEntry(requirement=q.requirement, run_id=run_id, agent_path=q.agent_path),
+            )
+            for q in questions
+        ]
+        paths = [entry.agent_path for _, entry in entries]
         _LLM_LOGGER.info(
-            "coord.push_requirement: id_self=%s run_id=%s path=%s",
-            id(self),
-            run_id,
-            path,
+            "coord.push_requirements: id_self=%s run_id=%s paths=%s", id(self), run_id, paths
         )
         self._trace.record(
-            f"coord.push_requirement: coord_id={id(self)} run_id={run_id} path={path}"
+            f"coord.push_requirements: coord_id={id(self)} run_id={run_id} paths={paths}"
         )
-        requirement_id = str(uuid.uuid4())[:8]
-        entry = PendingEntry(requirement=req, run_id=run_id, agent_path=path)
-        self.pending.add(requirement_id, entry)
+        # All added at once, with no await between: whoever takes the
+        # waiting questions takes the whole pause.
+        for requirement_id, entry in entries:
+            self.pending.add(requirement_id, entry)
         recording = BackgroundTasks.shared().start(
-            self._record(requirement_id, entry, session_id), holder="sub-agent-question"
+            self._record_all(entries, session_id), holder="sub-agent-question"
         )
         try:
             await asyncio.shield(recording)
         except BaseException:
-            # Cancelled mid-write: the caller never gets the id, so it
-            # cannot drop the question — it is dropped here, or it waits
-            # for ever, and a restart asks it again.
-            await self._withdraw(requirement_id, recording)
+            # Cancelled mid-write: the caller never gets the ids, so it
+            # cannot drop the questions — they are dropped here, or a
+            # restart asks them again.
+            await self._withdraw([rid for rid, _ in entries], recording)
             raise
         self.pending.new_arrival.set()
-        return requirement_id
+        return [requirement_id for requirement_id, _ in entries]
 
-    async def _record(self, requirement_id: str, entry: PendingEntry, session_id: str) -> None:
-        """Write a pushed question and its spawn link to the journal."""
-        await self.ledger.record(requirement_id, entry)
-        await self.ledger.record_spawn(entry.run_id, session_id, entry.agent_path)
+    async def _record_all(self, entries: list[tuple[str, PendingEntry]], session_id: str) -> None:
+        """Write a pause's questions and their spawn links to the journal."""
+        for requirement_id, entry in entries:
+            await self.ledger.record(requirement_id, entry)
+            await self.ledger.record_spawn(entry.run_id, session_id, entry.agent_path)
 
-    async def _withdraw(self, requirement_id: str, recording: asyncio.Future[None]) -> None:
-        """Drop a question whose push did not finish, once its row has landed."""
-        self.pending.remove(requirement_id)
+    async def _withdraw(self, requirement_ids: list[str], recording: asyncio.Future[None]) -> None:
+        """Drop questions whose push did not finish, once their rows have landed."""
+        for requirement_id in requirement_ids:
+            self.pending.remove(requirement_id)
         await asyncio.wait({recording})
-        await self.ledger.forget(requirement_id)
+        for requirement_id in requirement_ids:
+            await self.ledger.forget(requirement_id)
 
     async def update_details(self, req_id: str, details: str) -> None:
         """Set why a pending question is being asked, on screen too.
@@ -416,7 +481,7 @@ class SubAgentHITLCoordinator:
         self.pending.mark_awaited(req_id, True)
         try:
             # However long the person takes: approvals do not expire.
-            with SpawnDeadline.waiting_on_person():
+            with SpawnDeadline.waiting_on_person(), TurnClock.waiting_on_person():
                 await entry.event.wait()
         finally:
             self.pending.mark_awaited(req_id, False)
@@ -424,7 +489,9 @@ class SubAgentHITLCoordinator:
 
     async def cleanup(self, req_id: str) -> None:
         """Drop the entry once spawn_agent has resumed past it."""
-        self.pending.remove(req_id)
+        entry = self.pending.remove(req_id)
+        if entry is not None and not entry.event.is_set():
+            SpawnDeadline.note_unanswered()
         # The spawn link stays until the run's stream ends: a restart
         # while the answered run is still being continued must find it
         # (:meth:`take_interrupted`).

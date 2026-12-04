@@ -20,6 +20,7 @@ from typing import Any
 
 from agno.run import agent as agent_events
 
+from igni_core.core.hitl.models import PushedQuestion
 from igni_core.core.tools.orchestrate_events import (
     AgentCompletedEvent,
     AgentPausedEvent,
@@ -204,14 +205,16 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
         # Every question pushed is dropped however the wait ends — a
         # cancel during a later push included.
         try:
-            for req in to_ask:
-                req_id = await coordinator.push_requirement(
-                    req,
-                    run_id=run_id,
-                    agent_path=self._context.agent_path,
-                    session_id=session_id or "",
-                )
-                req_ids.append(req_id)
+            await self._push_pause(
+                coordinator,
+                [
+                    PushedQuestion(requirement=req, agent_path=list(self._context.agent_path))
+                    for req in to_ask
+                ],
+                run_id=run_id,
+                session_id=session_id or "",
+                req_ids=req_ids,
+            )
             # One concise activity line per pause batch — the user has
             # the dialog itself, and the parent agent doesn't need our
             # internal req_ids in its context.

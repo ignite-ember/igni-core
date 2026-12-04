@@ -39,6 +39,11 @@ class TurnBudget:
         self._reason: LimitReason | None = None
         #: The tool a loop repeated, as the model called it.
         self._repeated_tool = ""
+        #: How long the turn has spent waiting on a person, finished waits only.
+        self._waited = 0.0
+        #: The waits on a person in progress, and when the first began.
+        self._waits = 0
+        self._wait_started = 0.0
 
     # ── What the turn has spent ───────────────────────────────────
 
@@ -59,8 +64,28 @@ class TurnBudget:
 
     @property
     def elapsed_seconds(self) -> float:
-        """How long the turn has been running."""
-        return self._clock() - self._started
+        """How long the turn has been running, not counting time spent waiting on a person."""
+        waiting = self._clock() - self._wait_started if self._waits else 0.0
+        return self._clock() - self._started - self._waited - waiting
+
+    @property
+    def waiting(self) -> bool:
+        """Whether the turn is waiting on a person right now."""
+        return self._waits > 0
+
+    def begin_wait(self) -> None:
+        """A wait on a person begins: the turn's clock stops until the last one ends."""
+        if self._waits == 0:
+            self._wait_started = self._clock()
+        self._waits += 1
+
+    def end_wait(self) -> None:
+        """A wait begun with :meth:`begin_wait` ended."""
+        if self._waits == 0:
+            return
+        self._waits -= 1
+        if self._waits == 0:
+            self._waited += self._clock() - self._wait_started
 
     @property
     def grace_seconds(self) -> float:

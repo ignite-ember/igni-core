@@ -186,16 +186,30 @@ class SpawnDeadline:
     def __init__(self, timeout: asyncio.Timeout) -> None:
         self._timeout = timeout
         self._remaining: float | None = None
+        self._unanswered = 0
 
     @classmethod
     @contextlib.asynccontextmanager
-    async def running(cls, seconds: float) -> AsyncIterator[None]:
+    async def running(cls, seconds: float) -> AsyncIterator[SpawnDeadline]:
         async with asyncio.timeout(seconds) as timeout:
-            token = cls._active.set((*cls._active.get(), cls(timeout)))
+            deadline = cls(timeout)
+            token = cls._active.set((*cls._active.get(), deadline))
             try:
-                yield
+                yield deadline
             finally:
                 cls._active.reset(token)
+
+    @property
+    def unanswered(self) -> int:
+        """Approvals of this spawn dropped without an answer."""
+        return self._unanswered
+
+    @classmethod
+    def note_unanswered(cls) -> None:
+        """An approval of the innermost spawn was dropped without an answer."""
+        deadlines = cls._active.get()
+        if deadlines:
+            deadlines[-1]._unanswered += 1
 
     def _stop(self) -> None:
         when = self._timeout.when()

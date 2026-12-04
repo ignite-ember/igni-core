@@ -1,10 +1,11 @@
 """What a pending question is, and the handles the relay passes around.
 
-Four values travel through the sub-agent HITL bridge:
+Five values travel through the sub-agent HITL bridge:
 
 * :class:`PendingEntry` — one question waiting for a person.
 * :class:`PendingHandle` — a question plus the id the person answers
   it by.
+* :class:`PushedQuestion` — one question of a pause, before it has an id.
 * :class:`DetailUpdate` — a better explanation for a question already
   on screen.
 * :class:`RestoredRun` — a paused sub-agent run read back after a
@@ -133,6 +134,15 @@ class PendingEntry(BaseModel):
         )
 
 
+class PushedQuestion(BaseModel):
+    """One question of a pause, and the agents that asked it."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    requirement: SkipValidation[RunRequirement | HitlRequirement]
+    agent_path: list[str] = Field(default_factory=list)
+
+
 class PendingHandle(BaseModel):
     """A pending question and the id the person answers it by."""
 
@@ -164,6 +174,7 @@ __all__ = [
     "HitlRequirement",
     "PendingEntry",
     "PendingHandle",
+    "PushedQuestion",
     "RestoredRun",
     "ToolExecutionLike",
 ]

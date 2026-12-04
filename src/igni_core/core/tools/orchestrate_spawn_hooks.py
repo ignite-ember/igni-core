@@ -23,7 +23,12 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel
 
 from igni_core.core.hooks.events import HookEvent
-from igni_core.core.tools.orchestrate_events import AgentStartedEvent
+from igni_core.core.tools.orchestrate_events import (
+    AgentCompletedEvent,
+    AgentStartedEvent,
+    OrchestrateEvent,
+    RunErrorEvent,
+)
 from igni_core.core.tools.orchestrate_spawn_types import (
     SubagentStartPayload,
     SubagentStopPayload,
@@ -100,16 +105,24 @@ class SpawnHooks:
         The event travels as the model it is — the frontend's wire
         shape is produced once, at the push boundary.
         """
-        callbacks = [c for c in (self._sinks.on_progress, self._sinks.card_recorder) if c]
-        if not callbacks:
-            return
-        event = AgentStartedEvent(
-            agent_path=agent_name,
-            agent=agent_name,
-            parent=None,
-            task=task,
-            card_id=self._card_id,
+        self._emit(
+            AgentStartedEvent(
+                agent_path=agent_name,
+                agent=agent_name,
+                parent=None,
+                task=task,
+                card_id=self._card_id,
+            )
         )
+
+    def emit_cut_off(self, agent_path: str, reason: str) -> None:
+        """Close the spawn's card as failed, saying why it was stopped (person-facing only)."""
+        self._emit(RunErrorEvent(agent_path=agent_path, error=reason, card_id=self._card_id))
+        self._emit(AgentCompletedEvent(agent_path=agent_path, is_error=True, card_id=self._card_id))
+
+    def _emit(self, event: OrchestrateEvent) -> None:
+        """Hand one progress event to every progress callback."""
+        callbacks = [c for c in (self._sinks.on_progress, self._sinks.card_recorder) if c]
         for callback in callbacks:
             try:
                 callback(event)

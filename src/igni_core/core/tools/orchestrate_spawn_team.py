@@ -174,6 +174,9 @@ class TeamSpawn(SpawnRunner):
     def _agent_label(self) -> str:
         return f"team({','.join(self._state.names)})"
 
+    def _progress_path(self) -> str:
+        return self._state.team_label
+
     def _failure_type(self, activity: list[str]) -> str | None:
         """A member whose run failed fails the team's spawn, partly."""
         if any(RUN_ERROR_MARKER in line for line in activity):
