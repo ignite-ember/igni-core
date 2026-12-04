@@ -32,6 +32,7 @@ from igni_core.core.auth.http_auth import CloudTokenAuth
 from igni_core.core.config.llm_call_logger import LlmCallLogger
 from igni_core.core.config.logging_model import LoggingModel
 from igni_core.core.config.model_entry import ModelRegistryEntry
+from igni_core.core.config.output_limits.constants import ANTHROPIC_FALLBACK_MAX_TOKENS
 
 logger = logging.getLogger(__name__)
 
@@ -138,9 +139,8 @@ class OpenAILikeBuilder(ProviderClientBuilder):
 
         if entry.temperature is not None:
             kwargs["temperature"] = entry.temperature
-        output_limit = entry.output_limit()
-        if output_limit is not None:
-            kwargs["max_tokens"] = output_limit
+        if entry.max_tokens is not None:
+            kwargs["max_tokens"] = entry.max_tokens
 
         # Request timeout — prevents indefinite hangs when the
         # server or upstream provider stops responding. Applied on
@@ -242,11 +242,10 @@ class GeminiBuilder(ProviderClientBuilder):
             logger.debug("%s", entry.why_no_api_key())
         if entry.temperature is not None:
             kwargs["temperature"] = entry.temperature
-        output_limit = entry.output_limit()
-        if output_limit is not None:
+        if entry.max_tokens is not None:
             # Gemini's name for it; ``max_tokens`` is no field of Agno's
             # ``Gemini`` and failed the build with a TypeError.
-            kwargs["max_output_tokens"] = output_limit
+            kwargs["max_output_tokens"] = entry.max_tokens
         return kwargs
 
 
@@ -281,6 +280,7 @@ class AnthropicBuilder(ProviderClientBuilder):
 
     def __init__(self) -> None:
         self._claude_cls: type[Any] | None = None
+        self._fallback_logged: set[str] = set()
         try:
             from igni_core.core.config.logging_claude import (  # noqa: WPS433 — lazy optional dep
                 LoggingClaude,
@@ -312,6 +312,20 @@ class AnthropicBuilder(ProviderClientBuilder):
 
     def endpoint_for(self, entry: ModelRegistryEntry) -> str | None:
         return self.base_url_for(entry)
+
+    def max_tokens_for(self, entry: ModelRegistryEntry) -> int:
+        """The entry's ``max_tokens``, else the Messages API's required fallback, logged once a model."""
+        if entry.max_tokens is not None:
+            return entry.max_tokens
+        if entry.model_id not in self._fallback_logged:
+            self._fallback_logged.add(entry.model_id)
+            logger.warning(
+                "No max output is known for %r, and the Messages API requires one: using %d. "
+                "Set a max output on its connection in the portal, or max_tokens on its entry.",
+                entry.model_id,
+                ANTHROPIC_FALLBACK_MAX_TOKENS,
+            )
+        return ANTHROPIC_FALLBACK_MAX_TOKENS
 
     @classmethod
     def base_url_for(cls, entry: ModelRegistryEntry) -> str:
@@ -388,9 +402,7 @@ class AnthropicBuilder(ProviderClientBuilder):
                 "send: the Messages API no longer takes sampling parameters.",
                 entry.model_id,
             )
-        output_limit = entry.output_limit()
-        if output_limit is not None:
-            kwargs["max_tokens"] = output_limit
+        kwargs["max_tokens"] = self.max_tokens_for(entry)
         if entry.thinking is not None:
             kwargs["thinking"] = dict(entry.thinking)
         if entry.effort is not None:

@@ -207,7 +207,7 @@ There are three providers:
 - **Prompt caching** is on by default: the system prompt and the tool list carry `cache_control`, so each turn re-reads them from the cache. `prompt_caching: false` turns it off.
 - **Thinking** is off unless the model does it by default. `thinking` is passed to the API unchanged — `{type: adaptive}` on current models (Opus 4.6 and later), `{type: enabled, budget_tokens: N}` only on older ones that still take it. `effort` (`low`, `medium`, `high`, `xhigh`, `max`) sets `output_config.effort`.
 - **`temperature` is not sent.** The API version igni's SDK speaks (`2026-10-21`) has no sampling parameters and answers `temperature`, `top_p` or `top_k` with a 400 at any value, so a row that sets `temperature` logs a warning and goes without it.
-- **`max_tokens`**, when unset, is the model family's maximum output (see the table's `max_tokens` row).
+- **`max_tokens`**, when unset, is igni server's `max_output_tokens` for a cloud model; with none from either, the Messages API (which requires one) gets 8192 (`ANTHROPIC_FALLBACK_MAX_TOKENS`), and igni logs once that the connection, or the entry, should set the real one.
 - **`context_window`**: set it. Without it igni assumes 128k.
 
 ### Registry Entry Fields
@@ -223,7 +223,7 @@ There are three providers:
 | `context_window` | int | no | Context window size in tokens. Falls back to 128k if not set |
 | `vision` | bool | no | Whether the model supports image input. Default `false`. When `true`, file references (images, PDFs) are attached as multimodal content, and the model is told the attached images, audio and video are already visible to it; one that could not be attached is described by its metadata and the model is told it was not attached. When `false`, file paths are resolved so the AI can read them via tools; images, audio and video are described by their metadata only (name, path, type, size, pixel size) and the model is told not to read their content |
 | `temperature` | float | no | Default temperature for this model. Not sent for `anthropic` |
-| `max_tokens` | int | no | Max output tokens. Unset: a cloud model takes igni server's `max_output_tokens`; otherwise the family's maximum (`claude-` models their documented maximum, 64000 if unknown; `gpt-5` 128000; table in `igni_core/core/config/output_limits/constants.py`); any other model leaves it to the provider |
+| `max_tokens` | int | no | Max output tokens. Unset: a cloud model takes igni server's `max_output_tokens` (an admin's, the connection's, or what the provider's model listing reported); with none, an OpenAI-compatible or Gemini request sends no limit and the provider's own maximum applies, and an `anthropic` entry sends 8192, the Messages API requiring one. No model name decides a limit |
 | `timeout` | int | no | Request timeout in seconds. Default 60 |
 | `thinking` | object | no | `anthropic` only. The Messages API `thinking` object, sent as written (e.g. `{type: adaptive}`) |
 | `effort` | string | no | `anthropic` only. `output_config.effort`: `low`, `medium`, `high`, `xhigh` or `max` |
