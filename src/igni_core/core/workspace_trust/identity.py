@@ -22,6 +22,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from igni_core.core.data_paths import canonical_project_dir
+from igni_core.core.workspace_trust.disk_spelling import DiskSpelling
 
 #: ``[remote "origin"]`` — a git config section header naming a remote.
 _REMOTE_SECTION_RE = re.compile(r'^\s*\[\s*remote\s+"([^"]+)"\s*\]\s*$')
@@ -86,7 +87,7 @@ class WorkspaceIdentity(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    #: Canonical absolute path: ``~`` expanded, symlinks resolved.
+    #: Canonical absolute path: ``~`` expanded, symlinks resolved, spelled as on disk.
     path: str
     #: The repository's remote, canonical (:func:`canonical_remote`), or
     #: ``None`` for a folder that is not in a git repository or has no remote.
@@ -94,7 +95,7 @@ class WorkspaceIdentity(BaseModel):
 
     @classmethod
     def of(cls, project_dir: str | Path) -> WorkspaceIdentity:
-        folder = canonical_project_dir(project_dir)
+        folder = DiskSpelling.of(canonical_project_dir(project_dir))
         raw = GitConfigRemote.read(folder)
         return cls(path=str(folder), remote=canonical_remote(raw) if raw else None)
 
