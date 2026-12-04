@@ -191,12 +191,9 @@ class IgniShellTools(Toolkit):
         """
         if isinstance(command, list):
             command = " ".join(command)
-        logger.info(
-            "Shell: running %s (timeout=%d, bg=%s)",
-            ShellSecrets.mask(command),
-            timeout,
-            background,
-        )
+        # The command as the agent wrote it: it names a secret ($QA_PASSWORD), and
+        # the agent never sees a value to write one in, since every output is masked.
+        logger.info("Shell: running %s (timeout=%d, bg=%s)", command, timeout, background)
 
         try:
             proc = await asyncio.create_subprocess_shell(

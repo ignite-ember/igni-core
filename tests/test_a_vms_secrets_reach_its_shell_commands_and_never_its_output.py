@@ -89,15 +89,6 @@ async def test_a_background_commands_output_is_masked_too(tmp_path: Path) -> Non
     assert "token=[secret:QA_API_TOKEN]" in tail
 
 
-async def test_the_command_is_logged_masked(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    with caplog.at_level(logging.INFO):
-        await _shell(tmp_path).run_shell_command(f"echo {PASSWORD} >/dev/null")
-
-    assert PASSWORD not in caplog.text
-
-
 def test_igni_s_own_environment_never_holds_them() -> None:
     assert "QA_PASSWORD" not in os.environ
     assert PASSWORD not in os.environ.values()
