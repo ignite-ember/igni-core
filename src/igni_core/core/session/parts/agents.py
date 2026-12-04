@@ -53,6 +53,7 @@ class AgentsBuilder:
             prompt_loader=session.prompt_loader,
             supervisor=session.supervisor,
             tool_audit=session.tool_audit,
+            reads_anywhere=lambda: session.tool_hook_factory.in_bypass,
         )
         session.pool.load_definitions(
             settings,

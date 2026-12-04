@@ -190,6 +190,7 @@ class AgentBuilder:
                 permissions=permissions,
                 broadcast=ctx.broadcast,
                 supervisor=ctx.supervisor,
+                reads_anywhere=ctx.reads_anywhere,
             )
             tools = registry.resolve(definition.tools)
 

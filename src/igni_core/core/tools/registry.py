@@ -81,6 +81,7 @@ class ToolRegistry:
         file_edit_notifier: FileEditNotifier | None = None,
         supervisor: ProcessSupervisor | None = None,
         trust: WorkspaceTrust | None = None,
+        reads_anywhere: Callable[[], bool] | None = None,
     ):
         self.base_dir = Path(base_dir) if base_dir else Path.cwd()
         self.permissions = permissions or ToolPermissions(project_dir=self.base_dir)
@@ -102,6 +103,9 @@ class ToolRegistry:
         # the push bridge binds to by default, so the shared-listener
         # invariant holds without explicit wiring at every call site.
         self._file_edit_notifier = file_edit_notifier
+        # Asked per read by the document reader: whether the session is in
+        # Auto, where a read may leave the project.
+        self._reads_anywhere = reads_anywhere
         # The supervisor the shell toolkit registers its processes on.
         # The backend hands the registry the supervisor the process
         # shares, so the watcher panel sees every background command.
@@ -145,6 +149,7 @@ class ToolRegistry:
             cloud_token=self._cloud_token,
             cloud_server_url=self._cloud_server_url,
             file_edit_notifier=self._file_edit_notifier,
+            reads_anywhere=self._reads_anywhere,
         )
 
     @property

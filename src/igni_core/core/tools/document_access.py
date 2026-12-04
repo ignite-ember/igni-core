@@ -1,4 +1,4 @@
-"""Which paths ``read_document`` may open: inside the project, and never a key or igni's own settings."""
+"""Which paths ``read_document`` may open: inside the project (anywhere in Auto), and never a key or igni's own settings."""
 
 from __future__ import annotations
 
@@ -24,10 +24,14 @@ class DocumentAccess:
     )
     """igni's settings and key stores, in a project's or the home config directory, backups included."""
 
-    def __init__(self, project_dir: Path, bundles: frozenset[str] = frozenset()) -> None:
+    def __init__(
+        self, project_dir: Path, bundles: frozenset[str] = frozenset(), *, anywhere: bool = False
+    ) -> None:
         self._project_dir = project_dir.expanduser().resolve()
         self._bundles = bundles
         """Extensions a folder may carry and still be read: Apple's document packages."""
+        self._anywhere = anywhere
+        """Whether a path outside the project is read too, as Auto mode allows."""
 
     def check(self, raw: str) -> Path:
         """The file ``raw`` names, resolved; raises :class:`DocumentRefused` when it may not be read."""
@@ -37,7 +41,7 @@ class DocumentAccess:
         resolved = written.resolve()
         if self._protected(written) or self._protected(resolved):
             raise DocumentRefused(DocumentNotes.protected(str(resolved)))
-        if not resolved.is_relative_to(self._project_dir):
+        if not self._anywhere and not resolved.is_relative_to(self._project_dir):
             raise DocumentRefused(DocumentNotes.outside_project(str(resolved)))
         if resolved.is_dir() and resolved.suffix.lower() not in self._bundles:
             raise DocumentRefused(DocumentNotes.directory(str(resolved)))

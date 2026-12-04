@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import IntEnum
 from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
@@ -325,6 +326,9 @@ class AgentBuildContext(BaseModel):
     # Where every agent the pool builds writes one audit entry per tool
     # call (``core/hooks/tool_audit_hook.py``); ``None`` writes none.
     tool_audit: ToolAudit | None = None
+    # Asked per read by the document reader: whether the session is in Auto,
+    # where a read may leave the project. ``None`` keeps reads inside it.
+    reads_anywhere: Callable[[], bool] | None = None
 
 
 __all__ = [

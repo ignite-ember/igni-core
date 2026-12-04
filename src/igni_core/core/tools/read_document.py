@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import codecs
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -32,10 +33,13 @@ class ReadDocumentTools(Toolkit):
         base_dir: str | None = None,
         *,
         requires_confirmation_tools: list[str] | None = None,
+        reads_anywhere: Callable[[], bool] | None = None,
         **toolkit_kwargs: Any,
     ):
         super().__init__(name="igni_read_document", **toolkit_kwargs)
         self.base_dir = Path(base_dir) if base_dir else Path.cwd()
+        self._reads_anywhere = reads_anywhere
+        """Asked per read: whether the session's mode (Auto) reads outside the project too."""
         self._readers = DocumentReaders.default()
         self.register(self.read_document)
         if requires_confirmation_tools:
@@ -67,7 +71,9 @@ class ReadDocumentTools(Toolkit):
     def _read(self, raw: str, part: str, vision: bool = False) -> str | ToolResult:
         """The document's text block, the image a vision model sees, or the note that stands in for either."""
         try:
-            target = DocumentAccess(self.base_dir, self._readers.bundle_extensions).check(raw)
+            target = DocumentAccess(
+                self.base_dir, self._readers.bundle_extensions, anywhere=self._anywhere()
+            ).check(raw)
             if vision and ImageFile.claims(target):
                 image = ImageFile.read(target)
                 if image is not None:
@@ -81,6 +87,10 @@ class ReadDocumentTools(Toolkit):
         except (OSError, RuntimeError, ValueError):
             return DocumentNotes.no_text(raw)
         return DocumentBlock.lines(document)
+
+    def _anywhere(self) -> bool:
+        """Whether this read may leave the project."""
+        return self._reads_anywhere is not None and self._reads_anywhere()
 
     def _unclaimed(self, path: Path) -> str:
         """The note for a file no reader claims: plain text, or a format this tool does not read."""

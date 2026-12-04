@@ -24,7 +24,7 @@ Result-shape ``NormalizeResult`` is used internally; the legacy
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from functools import cached_property
 from pathlib import Path
 from typing import Any, ClassVar
@@ -83,6 +83,9 @@ class ToolBuildContext(BaseModel):
     # :data:`igni_core.core.tools.edit.default_file_edit_notifier`,
     # the module-level default the backend also wires to by default.
     file_edit_notifier: FileEditNotifier | None = None
+    # Asked per read: whether the session is in Auto, where reads leave the
+    # project. ``None`` keeps them inside it.
+    reads_anywhere: Callable[[], bool] | None = None
 
 
 class NormalizeResult(BaseModel):
@@ -434,6 +437,12 @@ class ReadDocumentSpec(ToolSpec):
     agno_function_names: tuple[str, ...] = ("read_document",)
     confirm_function_names: tuple[str, ...] = ("read_document",)
     toolkit_cls: type[Toolkit] = ReadDocumentTools
+
+    def build(self, context: ToolBuildContext, confirm: bool) -> Toolkit:
+        """Build the reader, told how to ask whether the session's mode reads outside the project."""
+        kwargs = self._build_kwargs(context, confirm)
+        kwargs["reads_anywhere"] = context.reads_anywhere
+        return self.toolkit_cls(**kwargs)
 
 
 class ToolSpecCatalog:

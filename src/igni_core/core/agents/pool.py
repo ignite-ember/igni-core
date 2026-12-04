@@ -18,7 +18,7 @@ tool check read the pool's definitions from their own modules.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -70,6 +70,7 @@ class AgentPool:
         prompt_loader: PromptLoader | None = None,
         supervisor: ProcessSupervisor | None = None,
         tool_audit: ToolAudit | None = None,
+        reads_anywhere: Callable[[], bool] | None = None,
     ) -> None:
         self._entries: dict[str, AgentEntry] = {}
         self._agents: dict[str, Agent] = {}
@@ -97,6 +98,7 @@ class AgentPool:
             broadcast=broadcast,
             supervisor=self._supervisor,
             tool_audit=tool_audit,
+            reads_anywhere=reads_anywhere,
         )
 
     # ── Entries ──────────────────────────────────────────────────
