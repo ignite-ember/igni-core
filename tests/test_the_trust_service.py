@@ -524,3 +524,21 @@ def test_a_markdown_command_shell_token_follows_the_process_s_service(tmp_path):
     text = asyncio.run(command.render("", project_dir=folder))
     assert marker.exists()
     assert "Status:" in text
+
+
+def test_a_trusted_folder_stays_trusted_in_the_next_process_by_any_spelling(tmp_path):
+    """A new process (a backend restarted after sleep) reads the decision
+    from disk; a symlink or a trailing slash names the same folder, and its
+    sibling and parent stay undecided."""
+    folder = _folder(tmp_path, "work/app")
+    sibling = _folder(tmp_path, "work/app-other")
+    link = tmp_path / "link"
+    link.symlink_to(folder)
+    _service(tmp_path).trust(folder)
+
+    later = _service(tmp_path)
+
+    assert later.decide(link).state == "trusted"
+    assert later.decide(f"{folder}/").state == "trusted"
+    assert later.decide(sibling).state == "ask"
+    assert later.decide(folder.parent).state == "ask"

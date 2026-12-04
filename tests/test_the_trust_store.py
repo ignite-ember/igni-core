@@ -14,6 +14,9 @@ mode: a broken file must not fall open.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -120,3 +123,30 @@ def test_a_file_that_is_not_text_trusts_nothing(tmp_path):
     store.set(_identity(), "trusted")
 
     assert store.get(_identity()) == "trusted"
+
+
+_WRITER = """
+import sys
+from pathlib import Path
+from igni_core.core.workspace_trust import WorkspaceIdentity, WorkspaceTrustStore
+store = WorkspaceTrustStore(path=Path(sys.argv[1]))
+for n in range(int(sys.argv[3])):
+    store.set(WorkspaceIdentity(path=f"/tmp/{sys.argv[2]}-{n}"), "trusted")
+"""
+
+
+def test_processes_answering_at_once_all_keep_their_answer(tmp_path):
+    """Every backend and terminal igni writes the same file: one writing
+    while another does must not drop the other's folder."""
+    path = tmp_path / "trust.json"
+    writers, each = 6, 15
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    procs = [
+        subprocess.Popen([sys.executable, "-c", _WRITER, str(path), f"w{w}", str(each)], env=env)
+        for w in range(writers)
+    ]
+    assert [proc.wait(timeout=120) for proc in procs] == [0] * writers
+
+    store = WorkspaceTrustStore(path=path)
+    assert len(store.entries()) == writers * each
+    assert store.get(WorkspaceIdentity(path="/tmp/w0-0")) == "trusted"
