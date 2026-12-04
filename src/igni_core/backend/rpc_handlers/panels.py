@@ -51,6 +51,7 @@ from igni_core.backend.schemas_visualization import (
 )
 from igni_core.backend.server_files import ReadFileBytesResult, ReadFileResult
 from igni_core.core.agents import AgentInfo
+from igni_core.core.session.event_log_schema import UserShellDraft, UserShellRecord
 from igni_core.core.tools.todo import TodoItemWire
 from igni_core.protocol.rpc import RpcDuration, RpcMethod, RpcScope
 from igni_core.protocol.schemas.enums import PushChannel
@@ -142,9 +143,22 @@ class PanelRpcHandler(RpcHandler):
         minutes moves to the background: the answer then comes at once with
         ``exit_code`` 0 and a note, and the process goes on as a background
         process — ``process_started``, a ``process_line`` per line,
-        ``process_exited`` and ``background_process_done``.
+        ``process_exited`` and ``background_process_done``. The command and
+        its answer are kept in the chat's history as a ``user_shell`` turn.
         """
-        return await self._ctx.shell_runner.run(args.command)
+        result = await self._ctx.shell_runner.run(args.command)
+        if args.command.strip():
+            await self._ctx.backend.record_event(
+                UserShellDraft(
+                    payload=UserShellRecord(
+                        command=args.command.strip(),
+                        output=result.output,
+                        exit_code=result.exit_code,
+                        backgrounded=result.backgrounded,
+                    )
+                )
+            )
+        return result
 
     @rpc(RpcMethod.LIST_DIRS, duration=RpcDuration.IO, args=ListDirsArgs, scope=RpcScope.IGNI)
     async def list_dirs(self, args: ListDirsArgs) -> DirListResult:

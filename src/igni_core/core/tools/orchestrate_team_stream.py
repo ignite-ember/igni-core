@@ -353,11 +353,12 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             f"{LogSymbols.T_LEAF.value} {result_full}"
         )
         self._emit(
-            ToolCompletedEvent(
+            ToolCompletedEvent.of_call(
                 agent_path=ev_path,
                 tool=tn,
                 tool_call_id=tc_id,
-                result=result_preview,
+                preview=result_preview,
+                output=result_full,
                 is_error=False,
             )
         )
@@ -376,11 +377,12 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             f"{LogSymbols.T_LEAF.value} ERROR: {err}"
         )
         self._emit(
-            ToolCompletedEvent(
+            ToolCompletedEvent.of_call(
                 agent_path=ev_path,
                 tool=tn,
                 tool_call_id=tc_id,
-                result=err[:200],
+                preview=err[:200],
+                output=err,
                 is_error=True,
             )
         )

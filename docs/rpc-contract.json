@@ -9679,6 +9679,18 @@
           "title": "Summary",
           "type": "string"
         },
+        "tool_call_id": {
+          "default": "",
+          "description": "The call's id, the same on its `tool_started`, `tool_completed` and `tool_error`; empty when the model gave none.",
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "tool_name": {
+          "default": "",
+          "description": "The tool's name, as on the call's `tool_started`.",
+          "title": "Tool Name",
+          "type": "string"
+        },
         "type": {
           "const": "tool_completed",
           "default": "tool_completed",
@@ -9715,6 +9727,18 @@
           "default": false,
           "description": "True when the tool call failed.",
           "title": "Is Error",
+          "type": "boolean"
+        },
+        "output": {
+          "default": "",
+          "description": "The tool's whole output, or the whole error message when `is_error` is true, cut only at the wire's size cap. Empty when none.",
+          "title": "Output",
+          "type": "string"
+        },
+        "output_truncated": {
+          "default": false,
+          "description": "True when `output` was cut at the wire's size cap.",
+          "title": "Output Truncated",
           "type": "boolean"
         },
         "result": {
@@ -9756,6 +9780,127 @@
       "title": "ToolCompletedEvent",
       "type": "object"
     },
+    "ToolEdit": {
+      "description": "What one edit, write or notebook tool call changes, with full values.",
+      "properties": {
+        "cell_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For a `notebook` change: the cell's index.",
+          "title": "Cell Index"
+        },
+        "cell_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For a `notebook` add: `code`, `markdown` or `raw`.",
+          "title": "Cell Type"
+        },
+        "content": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For a `write`: the file's new contents. For a `notebook` edit or add: the cell's new source. Null otherwise.",
+          "title": "Content"
+        },
+        "file_path": {
+          "description": "The file the call changes, as the call named it.",
+          "title": "File Path",
+          "type": "string"
+        },
+        "kind": {
+          "description": "`edit` replaces text, `write` sets a file's whole contents, `notebook` changes one cell of a notebook.",
+          "enum": [
+            "edit",
+            "write",
+            "notebook"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "new_string": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For an `edit`: the text put in its place. Null otherwise.",
+          "title": "New String"
+        },
+        "notebook_op": {
+          "anyOf": [
+            {
+              "enum": [
+                "edit_cell",
+                "add_cell",
+                "remove_cell"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For a `notebook` change: what is done to the cell.",
+          "title": "Notebook Op"
+        },
+        "old_string": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For an `edit`: the text replaced. Null otherwise.",
+          "title": "Old String"
+        },
+        "replace_all": {
+          "default": false,
+          "description": "For an `edit`: true when every occurrence is replaced.",
+          "title": "Replace All",
+          "type": "boolean"
+        },
+        "truncated": {
+          "default": false,
+          "description": "True when a value was cut to the wire's size cap; the change is then incomplete.",
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "file_path"
+      ],
+      "title": "ToolEdit",
+      "type": "object"
+    },
     "ToolError": {
       "description": "A tool call failed.",
       "properties": {
@@ -9795,6 +9940,18 @@
           "title": "Session Id",
           "type": "string"
         },
+        "tool_call_id": {
+          "default": "",
+          "description": "The call's id, the same on its `tool_started`, `tool_completed` and `tool_error`; empty when the model gave none.",
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "tool_name": {
+          "default": "",
+          "description": "The tool's name, as on the call's `tool_started`.",
+          "title": "Tool Name",
+          "type": "string"
+        },
         "type": {
           "const": "tool_error",
           "default": "tool_error",
@@ -9814,6 +9971,18 @@
           "description": "A short, human-readable summary of the call's arguments.",
           "title": "Args Summary",
           "type": "string"
+        },
+        "edit": {
+          "anyOf": [
+            {
+              "$ref": "#/defs/ToolEdit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For an edit, write or notebook call: the change it makes, with full values. Null for any other tool."
         },
         "event_seq": {
           "default": 0,
@@ -9849,6 +10018,12 @@
           "default": "",
           "description": "The session the message is for (sent to igni) or from (sent by igni). Empty: the default session, or none in particular.",
           "title": "Session Id",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "default": "",
+          "description": "The call's id, the same on its `tool_started`, `tool_completed` and `tool_error`; empty when the model gave none.",
+          "title": "Tool Call Id",
           "type": "string"
         },
         "tool_name": {
@@ -9949,6 +10124,18 @@
           "title": "Created At",
           "type": "integer"
         },
+        "edit": {
+          "anyOf": [
+            {
+              "$ref": "#/defs/ToolEdit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For an edit, write or notebook call: the change it made, with full values, as on the live `tool_started`. Null for any other tool."
+        },
         "friendly_name": {
           "default": "",
           "description": "Human-readable tool name for display.",
@@ -9978,6 +10165,12 @@
           "default": "",
           "description": "Id of the agent run this turn belongs to. Pass it to `truncate_history` to edit or delete from this point.",
           "title": "Run Id",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "default": "",
+          "description": "The call's id, as its live `tool_started` carried it; empty if unknown.",
+          "title": "Tool Call Id",
           "type": "string"
         },
         "tool_name": {
@@ -10388,6 +10581,62 @@
         "aspects"
       ],
       "title": "UserSentimentPayload",
+      "type": "object"
+    },
+    "UserShellTurn": {
+      "description": "A command the person ran with `$`, with what it printed.\n\nPlaced where it was run, among the chat turns around it. Belongs to\nno agent run, so `run_id` is empty. Shown only: none of it is in\nthe model's context.",
+      "properties": {
+        "backgrounded": {
+          "default": false,
+          "description": "`true` when it was still running and moved to the background.",
+          "title": "Backgrounded",
+          "type": "boolean"
+        },
+        "command": {
+          "default": "",
+          "description": "The command line, as typed after `$`.",
+          "title": "Command",
+          "type": "string"
+        },
+        "created_at": {
+          "default": 0,
+          "description": "When the command finished, in Unix epoch seconds.",
+          "title": "Created At",
+          "type": "integer"
+        },
+        "exit_code": {
+          "default": 0,
+          "description": "The exit code; `-1` when it could not start, `0` if backgrounded.",
+          "title": "Exit Code",
+          "type": "integer"
+        },
+        "output": {
+          "default": "",
+          "description": "What it printed (the tail, at most 100 KB).",
+          "title": "Output",
+          "type": "string"
+        },
+        "role": {
+          "const": "user_shell",
+          "default": "user_shell",
+          "description": "Turn kind; always `user_shell`.",
+          "title": "Role",
+          "type": "string"
+        },
+        "run_id": {
+          "default": "",
+          "description": "Always empty: a `$` command is not a run.",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "description": "Position of the command in the session's event log.",
+          "title": "Seq",
+          "type": "integer"
+        }
+      },
+      "title": "UserShellTurn",
       "type": "object"
     },
     "UserTurn": {
@@ -12594,6 +12843,7 @@
               "thinking": "#/defs/ThinkingTurn",
               "tool": "#/defs/ToolTurn",
               "user": "#/defs/UserTurn",
+              "user_shell": "#/defs/UserShellTurn",
               "visualization": "#/defs/VisualizationTurn",
               "workflow": "#/defs/WorkflowTurn"
             },
@@ -12626,6 +12876,9 @@
             },
             {
               "$ref": "#/defs/WorkflowTurn"
+            },
+            {
+              "$ref": "#/defs/UserShellTurn"
             }
           ]
         },
@@ -13994,7 +14247,7 @@
         "by": "payload.pid",
         "from": "result.pid"
       },
-      "doc": "Run a shell command in this session's project folder and return its output.\n\n`command` is the command line (what follows `$` in the\ncomposer); blank runs nothing. Output is captured, not interactive.\nReturns `output` (the tail, at most 100 KB) and `exit_code`\n(`-1` when it could not start). A command still running after two\nminutes moves to the background: the answer then comes at once with\n`exit_code` 0 and a note, and the process goes on as a background\nprocess \u2014 `process_started`, a `process_line` per line,\n`process_exited` and `background_process_done`.",
+      "doc": "Run a shell command in this session's project folder and return its output.\n\n`command` is the command line (what follows `$` in the\ncomposer); blank runs nothing. Output is captured, not interactive.\nReturns `output` (the tail, at most 100 KB) and `exit_code`\n(`-1` when it could not start). A command still running after two\nminutes moves to the background: the answer then comes at once with\n`exit_code` 0 and a note, and the process goes on as a background\nprocess \u2014 `process_started`, a `process_line` per line,\n`process_exited` and `background_process_done`. The command and\nits answer are kept in the chat's history as a `user_shell` turn.",
       "duration": "long",
       "may_stream": [],
       "reply": "rpc_response",

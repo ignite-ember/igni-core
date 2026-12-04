@@ -15,6 +15,8 @@ The kinds are:
   extension's id as ``source``).
 * ``workflow_event`` — a workflow runtime record, the shape the
   frontend also receives on the ``workflow_event`` push channel.
+* ``team_progress`` — one event of a sub-agent's or a team's card.
+* ``user_shell`` — a command the person ran with ``$`` and what it printed.
 
 Wire format is still ``dict`` — the store keeps the log in Agno's
 session ``session_data.event_log`` column, which round-trips JSON.
@@ -44,7 +46,7 @@ from igni_core.core.tools.orchestrate_events import VisualizationDeltaEvent
 #: The kinds of event the session log holds. The set is closed: a new
 #: kind is a new draft + entry class here, not a free-form string
 #: smuggled through a payload.
-SessionEventKind = Literal["visualization_delta", "workflow_event", "team_progress"]
+SessionEventKind = Literal["visualization_delta", "workflow_event", "team_progress", "user_shell"]
 
 
 # Subclasses the wire event the visualizer and the extensions send, so
@@ -112,6 +114,22 @@ class TeamProgressRecord(BaseModel):
     )
 
 
+class UserShellRecord(BaseModel):
+    """A ``$`` command and how it ended, kept so a reopened chat shows it again.
+
+    The window's record only: nothing here is replayed to the model.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    command: str = Field(description="The command line, as typed after `$`.")
+    output: str = Field(default="", description="What it printed (the tail the answer carried).")
+    exit_code: int = Field(default=0, description="The exit code the answer carried.")
+    backgrounded: bool = Field(
+        default=False, description="True when it moved to the background still running."
+    )
+
+
 # ── Drafts — what a producer hands the log ────────────────────
 
 
@@ -172,9 +190,19 @@ class TeamProgressDraft(SessionEventDraftBase):
         return TeamProgressEntry(seq=seq, run_id=self.run_id, payload=self.payload.model_copy())
 
 
+class UserShellDraft(SessionEventDraftBase):
+    """A ``$`` command on its way into the log."""
+
+    type: Literal["user_shell"] = "user_shell"
+    payload: UserShellRecord
+
+    def to_event(self, seq: int) -> UserShellEntry:
+        return UserShellEntry(seq=seq, run_id=self.run_id, payload=self.payload.model_copy())
+
+
 #: A draft — one of the kinds above, told apart by its ``type``.
 SessionEventDraft = Annotated[
-    VisualizationDeltaDraft | WorkflowEventDraft | TeamProgressDraft,
+    VisualizationDeltaDraft | WorkflowEventDraft | TeamProgressDraft | UserShellDraft,
     Field(discriminator="type"),
 ]
 
@@ -244,10 +272,17 @@ class TeamProgressEntry(SessionEventBase):
     payload: TeamProgressRecord
 
 
+class UserShellEntry(SessionEventBase):
+    """A ``user_shell`` entry: one ``$`` command and what it printed."""
+
+    type: Literal["user_shell"] = "user_shell"
+    payload: UserShellRecord
+
+
 #: One entry in the log — one of the kinds above, told apart by its
 #: ``type``.
 SessionEvent = Annotated[
-    VisualizationDeltaEntry | WorkflowEventEntry | TeamProgressEntry,
+    VisualizationDeltaEntry | WorkflowEventEntry | TeamProgressEntry | UserShellEntry,
     Field(discriminator="type"),
 ]
 
@@ -283,6 +318,9 @@ __all__ = [
     "TeamProgressDraft",
     "TeamProgressEntry",
     "TeamProgressRecord",
+    "UserShellDraft",
+    "UserShellEntry",
+    "UserShellRecord",
     "VisualizationDeltaDraft",
     "VisualizationDeltaEntry",
     "VisualizationDeltaPayload",

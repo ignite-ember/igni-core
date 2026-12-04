@@ -38,6 +38,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from igni_core.backend.schemas_plan import PlanState
 from igni_core.protocol.json_value import WireJson
 from igni_core.protocol.messages import SessionListEntry
+from igni_core.protocol.schemas.tool_edit import ToolEdit
 
 
 # Every rebuilt-history turn carries ``run_id`` so the client can map
@@ -106,8 +107,17 @@ class ToolTurn(_TimedTurn):
 
     role: Literal["tool"] = Field(default="tool", description="Turn kind; always `tool`.")
     tool_name: str = Field(default="", description="Internal name of the tool that was called.")
+    tool_call_id: str = Field(
+        default="",
+        description="The call's id, as its live `tool_started` carried it; empty if unknown.",
+    )
     friendly_name: str = Field(default="", description="Human-readable tool name for display.")
     args: str = Field(default="", description="The call's arguments, as display text.")
+    edit: ToolEdit | None = Field(
+        default=None,
+        description="For an edit, write or notebook call: the change it made, with full values, "
+        "as on the live `tool_started`. Null for any other tool.",
+    )
     content: str = Field(default="", description="The tool's result text.")
     is_error: bool = Field(default=False, description="`true` when the tool call failed.")
     # Kept from running — see ``ToolCompleted.is_rejected``.
@@ -243,6 +253,32 @@ class WorkflowTurn(_RunOwned):
     )
 
 
+class UserShellTurn(BaseModel):
+    """A command the person ran with ``$``, with what it printed.
+
+    Placed where it was run, among the chat turns around it. Belongs to
+    no agent run, so ``run_id`` is empty. Shown only: none of it is in
+    the model's context.
+    """
+
+    role: Literal["user_shell"] = Field(
+        default="user_shell", description="Turn kind; always `user_shell`."
+    )
+    run_id: str = Field(default="", description="Always empty: a `$` command is not a run.")
+    created_at: int = Field(
+        default=0, description="When the command finished, in Unix epoch seconds."
+    )
+    command: str = Field(default="", description="The command line, as typed after `$`.")
+    output: str = Field(default="", description="What it printed (the tail, at most 100 KB).")
+    exit_code: int = Field(
+        default=0, description="The exit code; `-1` when it could not start, `0` if backgrounded."
+    )
+    backgrounded: bool = Field(
+        default=False, description="`true` when it was still running and moved to the background."
+    )
+    seq: int = Field(default=0, description="Position of the command in the session's event log.")
+
+
 #: Discriminated union of every turn kind the rebuilder can emit.
 #: Serialization uses ``role`` as the discriminator so every
 #: ``model_dump()`` at the wire boundary lands on the same key-set
@@ -256,7 +292,8 @@ ChatTurn = Annotated[
     | StatsTurn
     | VisualizationTurn
     | TeamTurn
-    | WorkflowTurn,
+    | WorkflowTurn
+    | UserShellTurn,
     Field(discriminator="role"),
 ]
 
@@ -481,6 +518,7 @@ __all__ = [
     "VisualizationTurn",
     "TeamTurn",
     "WorkflowTurn",
+    "UserShellTurn",
     "ChatTurn",
     "AgnoRunMessageView",
     "AgnoRunView",

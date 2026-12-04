@@ -26,6 +26,7 @@ from igni_core.backend.schemas_history import (
     ToolTurn,
     UserTurn,
 )
+from igni_core.protocol.tool_edit_extractor import ToolEditExtractor
 from igni_core.protocol.tool_error_conventions import ToolResultErrorDetector
 from igni_core.protocol.tool_friendly_names import ToolFriendlyNames
 
@@ -182,8 +183,10 @@ class RunWalker:
         self._out.append(
             ToolTurn(
                 tool_name=view.tool_name,
+                tool_call_id=view.tool_call_id,
                 friendly_name=ToolFriendlyNames.friendly_name(view.tool_name),
                 args=args_summary,
+                edit=ToolEditExtractor.from_call(view.tool_name, view.tool_args),
                 content=content,
                 is_error=bool(view.tool_call_error) and not rejected,
                 is_rejected=rejected,
