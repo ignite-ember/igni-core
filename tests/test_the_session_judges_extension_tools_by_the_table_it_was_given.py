@@ -41,6 +41,8 @@ class FlagsEverything:
     on a model.
     """
 
+    model = "test-judge"
+
     async def score(self, text: str) -> HarmScore:
         return HarmScore(probability=1.0, question="destructive")
 

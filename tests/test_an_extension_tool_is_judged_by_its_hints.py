@@ -145,6 +145,8 @@ def test_a_tool_cannot_read_and_destroy() -> None:
 class FlagEverything:
     """A harm judge that flags every call it is asked about."""
 
+    model = "test-judge"
+
     async def score(self, text: str) -> HarmScore:
         return HarmScore(probability=1.0, question="destructive")
 
