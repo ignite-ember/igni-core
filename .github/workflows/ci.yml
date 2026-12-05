@@ -108,11 +108,29 @@ jobs:
       # examples, or hold the web client and the desktop shell to what the
       # backend says run against them. Under CI they fail rather than skip
       # when a checkout is missing. Their main, as this repository's main
-      # is: the three are developed in lockstep.
+      # is: the three are developed in lockstep. A pull request whose branch
+      # also exists in the sibling runs against that branch instead, so a
+      # change spanning the repositories need not merge red on either side.
+      - name: Matching sibling branches
+        id: siblings
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          for repo in igni-sdk igni-app; do
+            ref=main
+            if [ -n "$HEAD_REF" ] && git ls-remote --exit-code --heads \
+                "https://github.com/ignite-ember/$repo" "$HEAD_REF" >/dev/null; then
+              ref="$HEAD_REF"
+            fi
+            echo "$repo: $ref"
+            echo "${repo//-/_}=$ref" >> "$GITHUB_OUTPUT"
+          done
+
       - name: igni-sdk
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ignite-ember/igni-sdk
+          ref: ${{ steps.siblings.outputs.igni_sdk }}
           path: .siblings/igni-sdk
           persist-credentials: false
 
@@ -120,6 +138,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ignite-ember/igni-app
+          ref: ${{ steps.siblings.outputs.igni_app }}
           path: .siblings/igni-app
           persist-credentials: false
 
