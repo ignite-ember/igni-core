@@ -48,7 +48,7 @@ fix: ## Auto-fix linting and formatting issues
 # model igni-sdk generates both SDKs from, the RPC contract igni-sdk
 # generates its typed client from, and the wire schema igni-app's web
 # client tests its reads against. A test fails while any is stale.
-contracts: ## Write the contracts igni-core publishes (docs/host-schema.json, docs/rpc-contract.json, docs/wire-schema.json)
+contracts: ## Write the contracts igni-core publishes (docs/host-schema.json and its .shape.json, docs/rpc-contract.json, docs/wire-schema.json)
 	$(VENV)/python scripts/export_contracts.py
 
 rpc-contract: ## Write docs/rpc-contract.json, the RPC contract igni-sdk generates its client from
