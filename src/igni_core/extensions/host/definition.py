@@ -41,7 +41,7 @@ OPENABLE_SUFFIXES = frozenset(
 )
 
 #: The model's version. Semver; see the module docstring.
-SCHEMA_VERSION = "1.13.1"
+SCHEMA_VERSION = "1.14.0"
 
 # ── Permissions ───────────────────────────────────────────────────
 
