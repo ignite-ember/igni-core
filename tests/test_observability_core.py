@@ -459,6 +459,26 @@ class TestRunSpanProcessor:
             (("igni.token.direction", "output"), ("llm.model_name", "m1")): 7,
         }
 
+    def test_prompt_cache_reads_and_writes_are_their_own_directions(self):
+        provider, reader = processor_with_metrics()
+        provider.get_tracer("t").start_span(
+            "llm",
+            attributes={
+                SpanAttribute.KIND: "LLM",
+                SpanAttribute.MODEL: "claude",
+                SpanAttribute.PROMPT_TOKENS: 3,
+                SpanAttribute.COMPLETION_TOKENS: 5,
+                "llm.token_count.prompt_details.cache_read": 1200,
+                "llm.token_count.prompt_details.cache_write": 140,
+            },
+        ).end()
+        assert labelled(reader, "igni.llm.tokens") == {
+            (("igni.token.direction", "input"), ("llm.model_name", "claude")): 3,
+            (("igni.token.direction", "output"), ("llm.model_name", "claude")): 5,
+            (("igni.token.direction", "cache_read"), ("llm.model_name", "claude")): 1200,
+            (("igni.token.direction", "cache_write"), ("llm.model_name", "claude")): 140,
+        }
+
     @pytest.mark.parametrize("count", [0, -3, "12", 1.5, None])
     def test_a_token_count_that_is_not_a_positive_integer_is_not_counted(self, count):
         provider, reader = processor_with_metrics()

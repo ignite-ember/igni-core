@@ -41,6 +41,7 @@ from openai.types.chat.chat_completion_message_function_tool_call import (
     ChatCompletionMessageFunctionToolCall,
     Function,
 )
+from openai.types.completion_usage import PromptTokensDetails
 from openinference.instrumentation.agno import AgnoInstrumentor
 from opentelemetry import trace as otel_trace
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceRequest
@@ -127,7 +128,12 @@ class ToolCallingModel(StubModel):
                     message=ChatCompletionMessage(role="assistant", tool_calls=calls),
                 )
             ],
-            usage=CompletionUsage(prompt_tokens=11, completion_tokens=7, total_tokens=18),
+            usage=CompletionUsage(
+                prompt_tokens=11,
+                completion_tokens=7,
+                total_tokens=18,
+                prompt_tokens_details=PromptTokensDetails(cached_tokens=4),
+            ),
         )
 
     def chunks(self, model: str) -> list[ChatCompletionChunk]:
@@ -605,6 +611,9 @@ class TestWhatIsExported:
         assert {labels["igni.outcome"] for labels, _ in runs} == {"ok"}
         tokens = {labels["igni.token.direction"]: v for labels, v in metrics["igni.llm.tokens"]}
         assert tokens["input"] >= 11 and tokens["output"] >= 7
+        # The provider's cached share of the input, on its own; it reports no writes.
+        assert tokens["cache_read"] == 4
+        assert "cache_write" not in tokens
         calls = {labels["tool.name"]: labels for labels, _ in metrics["igni.tool.calls"]}
         assert calls["create_file"]["igni.outcome"] == "denied"
         assert calls["notebook_read"]["igni.permission.decision"] == "allow"
