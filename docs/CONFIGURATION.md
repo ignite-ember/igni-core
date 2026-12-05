@@ -1051,11 +1051,15 @@ joins the turn. Nothing is added while igni exports nothing. Four metrics:
 |---|---|---|
 | `igni.agent.runs` | counter, `{run}` | `agent.name`, `igni.outcome` (`ok`, `error`) |
 | `igni.agent.run.duration` | histogram, `s` | `agent.name`, `igni.outcome` |
-| `igni.llm.tokens` | counter, `{token}` | `llm.model_name`, `igni.token.direction` (`input`, `output`) |
+| `igni.llm.tokens` | counter, `{token}` | `llm.model_name`, `igni.token.direction` (`input`, `output`, `cache_read`, `cache_write`) |
 | `igni.tool.calls` | counter, `{call}` | `tool.name`, `igni.outcome` (`ok`, `error`, `denied`), `igni.permission.decision` |
 
-`igni.llm.tokens` counts prompt and completion tokens only; the cache's reads
-and writes are on the model-call spans.
+`igni.llm.tokens`' directions (`igni.token.direction`) are `input`, `output`,
+and the prompt cache's `cache_read` and `cache_write`. Each is the provider's
+own figure: Anthropic's `input` leaves out the tokens the cache read and wrote,
+so a Claude prompt is `input` + `cache_read` + `cache_write`; an
+OpenAI-compatible or Gemini provider's `input` already includes its
+`cache_read`, and it reports no `cache_write`.
 
 **Sampling.** igni uses the OpenTelemetry SDK's default sampler,
 `parentbased_always_on`, and honours `OTEL_TRACES_SAMPLER` and
@@ -1064,13 +1068,6 @@ scheduled run). A run the igni app started continues the app's trace, which
 is always sampled, and the window's own spans are not sampled again. To cut
 the volume of a busy deployment, sample at the collector (its tail-sampling
 processor, for example) rather than in igni.
-
-`igni.llm.tokens`' directions (`igni.token.direction`) are `input`, `output`,
-and the prompt cache's `cache_read` and `cache_write`. Each is the provider's
-own figure: Anthropic's `input` leaves out the tokens the cache read and wrote,
-so a Claude prompt is `input` + `cache_read` + `cache_write`; an
-OpenAI-compatible or Gemini provider's `input` already includes its
-`cache_read`, and it reports no `cache_write`.
 
 **What is not, unless `capture_content: true`:** prompts, responses, file
 content, tool arguments and results, error messages and stack traces, and full
