@@ -235,6 +235,8 @@ class SpawnContext(BaseModel):
     deps: SpawnDeps
     #: The task the spawn was asked to do.
     task: str = ""
+    #: The progress card the spawn reports on; a new one when empty.
+    card_id: str = ""
 
 
 class SpawnResult(BaseModel):

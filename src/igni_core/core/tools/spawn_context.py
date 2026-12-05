@@ -48,6 +48,8 @@ class ParentCall(BaseModel):
     #: The run's messages up to and including the assistant message that
     #: made the call, as Agno serialises them (``Message.to_dict``).
     messages: list[dict[str, Any]] = Field(default_factory=list)
+    #: The progress card of the spawn this call runs.
+    card_id: str = ""
 
     @classmethod
     def from_run_context(
@@ -57,6 +59,7 @@ class ParentCall(BaseModel):
         agent: Any,
         tool_name: str,
         tool_args: dict[str, Any],
+        card_id: str = "",
     ) -> ParentCall | None:
         """The call being made now, from the run context Agno hands a tool.
 
@@ -79,6 +82,7 @@ class ParentCall(BaseModel):
             tool_name=tool_name,
             tool_args=dict(tool_args),
             messages=[m.to_dict() for m in messages],
+            card_id=card_id,
         )
 
     @property
@@ -176,7 +180,8 @@ class SpawnDeadline:
     :meth:`running` bounds a spawn by ``orchestration.sub_team_timeout``
     of its own work; :meth:`waiting_on_person` takes the time a person
     spends deciding out of every enclosing spawn's budget — a nested
-    spawn's wait pauses its parents' clocks too.
+    spawn's wait pauses its parents' clocks too. Overlapping waits stop
+    the clock once, until the last of them ends.
     """
 
     _active: ClassVar[ContextVar[tuple[SpawnDeadline, ...]]] = ContextVar(
@@ -187,6 +192,7 @@ class SpawnDeadline:
         self._timeout = timeout
         self._remaining: float | None = None
         self._unanswered = 0
+        self._waits = 0
 
     @classmethod
     @contextlib.asynccontextmanager
@@ -212,6 +218,7 @@ class SpawnDeadline:
             deadlines[-1]._unanswered += 1
 
     def _stop(self) -> None:
+        self._waits += 1
         when = self._timeout.when()
         if when is None:
             return
@@ -219,7 +226,8 @@ class SpawnDeadline:
         self._timeout.reschedule(None)
 
     def _restart(self) -> None:
-        if self._remaining is None:
+        self._waits -= 1
+        if self._waits or self._remaining is None:
             return
         loop = asyncio.get_running_loop()
         self._timeout.reschedule(loop.time() + max(self._remaining, 0.0))

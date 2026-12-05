@@ -249,6 +249,11 @@ class TeamStreamState(StreamState):
         if name:
             self.member(name).content = str(content or "")
 
+    def record_member_text(self, name: str, chunk: str) -> None:
+        """Keep a piece of text the member ``name`` streamed."""
+        if name and chunk:
+            self.member(name).streamed += chunk
+
     def record_member_error(self, name: str, error: str, error_type: str = "") -> None:
         """Keep why the member ``name``'s run failed."""
         if name:

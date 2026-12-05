@@ -176,10 +176,15 @@ class RuntimeModeCoordinator:
         policy = perms.mode_policy if perms is not None else None
         self._policy: ModePolicy = policy if isinstance(policy, ModePolicy) else ModePolicy()
         self._release_listeners: list[Callable[[list[str]], None]] = []
+        self._change_listeners: list[Callable[[], None]] = []
 
     def on_released(self, listener: Callable[[list[str]], None]) -> None:
         """Tell ``listener`` the ids of approvals a mode change released."""
         self._release_listeners.append(listener)
+
+    def on_changed(self, listener: Callable[[], None]) -> None:
+        """Call ``listener`` after every permission mode change."""
+        self._change_listeners.append(listener)
 
     def _resolve_starting_mode(self, perms: PermissionsConfig | None) -> PermissionMode:
         """The mode the session started in — where ``/accept off`` and
@@ -286,9 +291,17 @@ class RuntimeModeCoordinator:
             return PermissionModeSwitch(text=f"Permission mode already {new_mode.value}.")
         self._deps.bus.emit(PermissionModeChangedEvent(mode=new_mode, previous=prev))
         self._release_waiting()
+        self._tell_changed()
         return PermissionModeSwitch(
             changed=True, text=f"Permission mode: {prev.value} → {new_mode.value}."
         )
+
+    def _tell_changed(self) -> None:
+        for listener in self._change_listeners:
+            try:
+                listener()
+            except Exception:  # noqa: BLE001 — the mode changed; a listener's failure is logged
+                logger.warning("mode change listener failed", exc_info=True)
 
     def _release_waiting(self) -> None:
         """Let go of the waiting approvals the new mode allows, and say which."""

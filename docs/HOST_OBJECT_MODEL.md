@@ -141,9 +141,14 @@ window, another extension, or this one.
   the model's — fails the build, so the model cannot fall behind the
   app.
 - **One schema, two SDKs.** The model is described once —
-  `igni_core.extensions.host.definition`, version **1.13.0** — and
+  `igni_core.extensions.host.definition`, version **1.14.0** — and
   versioned under the compatibility floor (EXTENSIBILITY §8): a new
-  member is a minor version, a changed or removed one a major. The Python
+  member is a minor version, a changed or removed one a major.
+  `docs/host-schema.shape.json` records the members of the current
+  version without their wording; a member added, changed or removed
+  under a version that does not say so fails
+  `tests/test_the_host_schema_version_follows_its_members.py`, and `make
+  contracts` refuses to record it. The Python
   SDK (`igni-extension`, `igni_extension.host_model`) and the TypeScript
   bridge (`hostModel.generated.ts`) are generated from it in igni-sdk,
   from its copy of the `docs/host-schema.json` igni-core publishes (`make

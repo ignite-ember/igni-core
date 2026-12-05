@@ -31,13 +31,14 @@ from anthropic import AsyncAnthropic
 
 from igni_core.core.config.llm_call_logger import LlmCallLogger
 from igni_core.core.config.message_sanitizer import MessageSanitizer
+from igni_core.core.config.provider_wait import ProviderWaitRetries
 from igni_core.core.config.reply_ending import ANTHROPIC, ReplyCutRetries, ReplyEnding
 from igni_core.core.config.tool_names import ToolNameBoundary
 from igni_core.core.config.tool_result_images import ToolResultImages
 from igni_core.core.config.vision_tool_text import VisionToolText
 
 
-class LoggingClaude(ToolNameBoundary, ReplyCutRetries, Claude):
+class LoggingClaude(ToolNameBoundary, ProviderWaitRetries, ReplyCutRetries, Claude):
     """Agno's ``Claude``, logging each call and honouring ``vision``."""
 
     def __init__(

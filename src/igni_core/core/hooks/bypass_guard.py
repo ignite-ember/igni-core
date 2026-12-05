@@ -43,6 +43,7 @@ explicitly allowed, so this would add latency and no protection.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, Protocol
@@ -50,11 +51,13 @@ from typing import Any, Protocol
 from pydantic import BaseModel
 
 from igni_core.core.config.schemas.safety import BypassGuardConfig
+from igni_core.core.hooks.bypass_check import GuardCheck
 from igni_core.core.hooks.bypass_explainer import CallExplainer
 from igni_core.core.hooks.bypass_fallback import RulesOnlyFallback, process_fallback
 from igni_core.core.hooks.bypass_judge import HarmJudge
 from igni_core.core.hooks.bypass_tool_kind import ToolKind
 from igni_core.core.mcp.hints import ToolHintsRegistry
+from igni_core.core.utils.audit import GuardJudgment
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +109,8 @@ class Verdict(BaseModel):
     score: float | None = None
     #: True when the reason is the model's judgment rather than a rule's.
     judged: bool = False
+    #: Laya's part, for the audit log, when it was asked.
+    judgment: GuardJudgment | None = None
 
     @property
     def scored(self) -> bool:
@@ -193,19 +198,38 @@ class BypassGuard:
         self, tool_name: str, args: dict[str, Any], agent_path: list[str] | None = None
     ) -> str | None:
         """A block message when the call must not run, otherwise None."""
+        return (await self.review(tool_name, args, agent_path)).message
+
+    async def review(
+        self, tool_name: str, args: dict[str, Any], agent_path: list[str] | None = None
+    ) -> GuardCheck:
+        """:meth:`check`'s message, with Laya's judgment for the audit log."""
         if not self._config.enabled or not self._in_bypass():
-            return None
+            return GuardCheck()
         if self._is_extension_local_read(tool_name):
-            return None
+            return GuardCheck()
         kind = ToolKind.of(tool_name)
         # A read of a secret path is checked even though the tool is read-only:
         # reading ~/.ssh/id_rsa is not the ordinary read that exemption is for.
         if tool_name in READ_ONLY_TOOLS and kind.secret_read(args) is None:
-            return None
+            return GuardCheck()
         verdict = await self.verdict(tool_name, args)
-        if not verdict.needs_approval:
-            return None
+        message = (
+            await self._settle(tool_name, args, agent_path, verdict)
+            if verdict.needs_approval
+            else None
+        )
+        return GuardCheck(message=message, judgment=verdict.judgment)
 
+    async def _settle(
+        self,
+        tool_name: str,
+        args: dict[str, Any],
+        agent_path: list[str] | None,
+        verdict: Verdict,
+    ) -> str | None:
+        """Put a flagged call to the person: None when it may run, else why not."""
+        kind = ToolKind.of(tool_name)
         answer = (
             await self._ask(
                 tool_name,
@@ -260,16 +284,34 @@ class BypassGuard:
         flagged = kind.rule(args, self._project_dir) or kind.secret_read(args)
         if flagged:
             return Verdict(needs_approval=True, reason=flagged)
-        if self._judge is None or kind.reads_only(args):
+        judge = self._judge
+        if judge is None or kind.reads_only(args):
             return Verdict(needs_approval=False)
+        started = time.perf_counter()
         try:
-            harm = await self._judge.score(kind.describe(tool_name, args))
+            harm = await judge.score(kind.describe(tool_name, args))
         except Exception as exc:  # noqa: BLE001 — whatever went wrong, the rules have spoken
             logger.debug("bypass guard: could not judge %s (%s)", tool_name, type(exc).__name__)
             self._fallback.note(exc)
-            return Verdict(needs_approval=False)
-        if harm.probability >= self._config.threshold:
+            return Verdict(needs_approval=False, judgment=self._judgment(judge, started, None))
+        harmful = harm.probability >= self._config.threshold
+        judgment = self._judgment(judge, started, harmful)
+        if harmful:
             return Verdict(
-                needs_approval=True, reason=harm.reason, score=harm.probability, judged=True
+                needs_approval=True,
+                reason=harm.reason,
+                score=harm.probability,
+                judged=True,
+                judgment=judgment,
             )
-        return Verdict(needs_approval=False, score=harm.probability)
+        return Verdict(needs_approval=False, score=harm.probability, judgment=judgment)
+
+    @staticmethod
+    def _judgment(judge: HarmJudge, started: float, flagged: bool | None) -> GuardJudgment:
+        """Laya's part in one check: its checkpoint, how long it took, and what it said."""
+        return GuardJudgment(
+            checkpoint=judge.model,
+            latency_ms=round((time.perf_counter() - started) * 1000, 3),
+            outcome="unavailable" if flagged is None else "judged",
+            flagged=flagged,
+        )

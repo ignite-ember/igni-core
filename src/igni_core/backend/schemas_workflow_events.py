@@ -66,7 +66,7 @@ class AgentRequestPayload(_RuntimePayload):
     script is then answered with a refusal rather than left waiting.
     """
 
-    model_config = ConfigDict(extra="allow", coerce_numbers_to_str=True)
+    model_config = ConfigDict(extra="allow", coerce_numbers_to_str=True, populate_by_name=True)
 
     id: str
     # What ``team.arun`` accepts as input that JSON can carry: the script may
@@ -77,6 +77,12 @@ class AgentRequestPayload(_RuntimePayload):
     label: str | None = None
     phase: str | None = None
     timeout_seconds: int | float = DEFAULT_AGENT_TIMEOUT_SECONDS
+    #: The pool agent to run the prompt as its task; ``None`` runs the main team.
+    agent: str | None = None
+    #: The JSON Schema the answer must match, as the provider's structured output.
+    output_schema: dict[str, Any] | None = Field(default=None, alias="schema")
+    #: ``fresh`` gives the call a session of its own, ``shared`` the run's; ``None`` picks.
+    context: Literal["fresh", "shared"] | None = None
     rejected_because: str | None = Field(default=None, exclude=True)
 
     @model_validator(mode="wrap")
@@ -94,6 +100,13 @@ class AgentRequestPayload(_RuntimePayload):
         """The ``asyncio.wait_for`` timeout: ``None`` (no limit) when the
         script asked for ``<= 0``, as ``workflow_runtime.mjs`` reads it."""
         return self.timeout_seconds if self.timeout_seconds > 0 else None
+
+    @property
+    def fresh_context(self) -> bool:
+        """Whether the call runs in a session of its own: by default when it names an agent."""
+        if self.context is None:
+            return self.agent is not None
+        return self.context == "fresh"
 
 
 class WorkflowCompletedPayload(_RuntimePayload):

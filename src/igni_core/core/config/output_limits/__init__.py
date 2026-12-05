@@ -1,1 +1,1 @@
-"""The longest reply each model family may write, by model id prefix."""
+"""The longest reply a model is built with when nothing names one."""

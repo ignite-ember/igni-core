@@ -80,6 +80,7 @@ TEAM_EVENT_HANDLERS: dict[type, str] = {
     agent_events.RunErrorEvent: "_on_run_error",
     agent_events.RunCompletedEvent: "_on_agent_run_completed",
     agent_events.RunContentEvent: "_on_run_content",
+    team_events.RunContentEvent: "_on_team_content",
 }
 
 
@@ -110,15 +111,31 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
 
     async def _shape_final(self, final: str) -> str:
         """The team's answer, then each member's in broadcast, then each failure."""
+        streamed = RunFinalizer.clean_final(self.state.streamed_answer)
         parts = [final] if final else []
         if self._context.team_mode is TeamMode.BROADCAST:
-            answered = [m for m in self.state.members if not m.failed and m.content]
-            if any(final == RunFinalizer.clean_final(m.content) for m in answered):
+            answered = [m for m in self.state.members if not m.failed and m.answer]
+            if not streamed and any(final == RunFinalizer.clean_final(m.content) for m in answered):
                 # The store had no answer: the fallback is a member's own.
                 parts = []
             parts += [m.answer_block() for m in answered]
         parts += [m.error_line() for m in self.state.failed_members()]
         return "\n\n".join(parts)
+
+    async def _settle_after_stream(self) -> None:
+        """Report each member the store holds as failed that no event reported.
+
+        ``tasks`` mode runs parallel tasks without streaming them, so a
+        member that failed there sent no event at all.
+        """
+        for failed in await self._finalizer().failed_members():
+            started = any(m.name == failed.name for m in self.state.members)
+            if started and self.state.member(failed.name).failed:
+                continue
+            if not started:
+                self._announce_member(failed.name, run_id="")
+            path = self._agent_path_for(failed.name)
+            self._report_member_error(path, failed.name, failed.error, failed.error_type)
 
     # ── Dispatch ───────────────────────────────────────────────────
     async def _handle(self, event: Any) -> Any:
@@ -162,6 +179,12 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             state.member(name)
         if not name or name == state.current_agent:
             return
+        self._announce_member(name, run_id=str(event.run_id or ""))
+
+    def _announce_member(self, name: str, *, run_id: str) -> None:
+        """Log and show that the member ``name`` started."""
+        state = self.state
+        state.member(name)
         state.current_agent = name
         self._log_line(f"  {LogSymbols.T_BRANCH.value} [{name}]")
         self._emit(
@@ -173,7 +196,7 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
                 # specific sub-agent for cancellation —
                 # ``cancel_agent_run(run_id)`` flags this run for
                 # cooperative stop while siblings keep going.
-                run_id=str(event.run_id or ""),
+                run_id=run_id,
                 # The team's task is what the parent agent asked
                 # the broadcast to do. Each member receives the
                 # same prompt — the FE Retry UI pre-fills it so
@@ -367,7 +390,11 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
     async def _on_run_error(self, event: agent_events.RunErrorEvent) -> None:
         ev_path, name = self._event_agent_path(event)
         err = str(getattr(event, "content", "?"))
-        self.state.record_member_error(name, err, str(event.error_type or ""))
+        self._report_member_error(ev_path, name, err, str(event.error_type or ""))
+
+    def _report_member_error(self, ev_path: str, name: str, err: str, error_type: str) -> None:
+        """Keep, log and show that the member ``name``'s run failed with ``err``."""
+        self.state.record_member_error(name, err, error_type)
         self._log_line(
             f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.T_LEAF.value} {RUN_ERROR_MARKER}: {err}"
         )
@@ -406,11 +433,16 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
             )
         )
 
+    async def _on_team_content(self, event: team_events.RunContentEvent) -> None:
+        """Keep the team's own text; the team's card shows no preview of it."""
+        self.state.record_text(event.content)
+
     async def _on_run_content(self, event: agent_events.RunContentEvent) -> None:
-        # Live progress preview only — final content comes from the
-        # team's stored output after the stream ends.
-        ev_path, _name = self._event_agent_path(event)
+        # The live preview, and the member's text for its answer block.
+        ev_path, name = self._event_agent_path(event)
         chunk = event.content or ""
+        if isinstance(chunk, str):
+            self.state.record_member_text(name, chunk)
         preview = self.state.append_content_delta(ev_path, chunk)
         if preview is None:
             return

@@ -22,11 +22,14 @@ from __future__ import annotations
 from agno.models.google import Gemini
 
 from igni_core.core.config.gemini_schemas import GeminiToolSchemas
+from igni_core.core.config.provider_wait import ProviderWaitRetries
 from igni_core.core.config.reply_ending import GEMINI, ReplyCutRetries, ReplyEnding
 from igni_core.core.config.tool_names import ToolNameBoundary
 
 
-class CheckedGemini(ToolNameBoundary, GeminiToolSchemas, ReplyCutRetries, Gemini):
+class CheckedGemini(
+    ToolNameBoundary, GeminiToolSchemas, ProviderWaitRetries, ReplyCutRetries, Gemini
+):
     """Agno's ``Gemini``, failing a reply that did not finish and sent arrays it accepts."""
 
     def invoke_stream(self, *args, **kwargs):

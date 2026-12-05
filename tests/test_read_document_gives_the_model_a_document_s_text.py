@@ -75,10 +75,7 @@ def test_the_tool_s_name_description_and_arguments_are_exactly_these(project):
             "properties": {
                 "path": {
                     "type": "string",
-                    "description": (
-                        "The document's path, absolute or relative to the project. "
-                        "Only files inside the project are read."
-                    ),
+                    "description": ("The document's path, absolute or relative to the project."),
                 },
                 "part": {
                     "type": "string",

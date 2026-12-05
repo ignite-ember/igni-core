@@ -19,6 +19,7 @@ file-completion service) live in sibling modules — see
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from igni_core.backend.captured_shell_runner import CapturedShellRunner
 from igni_core.backend.file_completion_service import FileCompletionService
@@ -53,6 +54,7 @@ from igni_core.backend.rpc_handlers import (
 )
 from igni_core.backend.server import BackendServer
 from igni_core.backend.workflow_runner import WorkflowRunner
+from igni_core.core.config.group_policy.layout import GroupPolicyLayout
 from igni_core.extensions.origin import ExtensionOrigins
 from igni_core.extensions.rpc import ExtensionRpc
 from igni_core.extensions.store import ExtensionStore
@@ -134,7 +136,10 @@ class RpcRouter:
             supervisor=backend.supervisor,
         )
         self._workflows = WorkflowRunner.for_project(
-            project_dir=backend.project_dir, push=push, gate=backend.gate
+            project_dir=backend.project_dir,
+            push=push,
+            gate=backend.gate,
+            group_dir=lambda: self._group_workflows(backend),
         )
 
         ctx = RpcHandlerContext(
@@ -151,6 +156,14 @@ class RpcRouter:
         )
         self._file_completion = file_completion
         self._handlers: list[RpcHandler] = [handler(ctx) for handler in RPC_HANDLERS]
+
+    @staticmethod
+    def _group_workflows(backend: BackendServer) -> Path | None:
+        """The workflows the session's group ships, read where the pack put them."""
+        layout = getattr(getattr(backend, "session", None), "group_policy", None)
+        if not isinstance(layout, GroupPolicyLayout):
+            return None
+        return layout.dir_for("workflows")
 
     def has_live_workflows(self) -> bool:
         return self._workflows.has_live_runs()

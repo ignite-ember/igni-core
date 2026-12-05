@@ -22,10 +22,6 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict
 
-from igni_core.core.config.output_limits.constants import (
-    FAMILY_ANCHORS,
-    FAMILY_MAX_OUTPUT_TOKENS,
-)
 from igni_core.core.paths import DEFAULT_DATA_DIR
 from igni_core.protocol.json_value import JSON_OBJECT_EXTRA, WireJson
 
@@ -108,28 +104,6 @@ class ModelRegistryEntry(BaseModel):
         rather than in a free helper.
         """
         return int(self.context_window) if self.context_window else None
-
-    # ── Output limit ───────────────────────────────────────────────
-
-    def output_limit(self) -> int | None:
-        """The ``max_tokens`` a model is built with: the entry's own, else its family's maximum."""
-        if self.max_tokens is not None:
-            return self.max_tokens
-        return self.family_output_limit(self.model_id)
-
-    @staticmethod
-    def family_output_limit(model_id: str) -> int | None:
-        """The family maximum for ``model_id`` by longest prefix, or ``None`` for an unknown family."""
-        name = model_id.lower()
-        for anchor in FAMILY_ANCHORS:
-            start = name.find(anchor)
-            if start > 0 and name[start - 1] in "./":
-                name = name[start:]
-                break
-        matches = [prefix for prefix in FAMILY_MAX_OUTPUT_TOKENS if name.startswith(prefix)]
-        if not matches:
-            return None
-        return FAMILY_MAX_OUTPUT_TOKENS[max(matches, key=len)]
 
     # ── API-key resolution ─────────────────────────────────────────
 

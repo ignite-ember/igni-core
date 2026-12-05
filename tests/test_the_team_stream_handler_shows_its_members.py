@@ -28,6 +28,7 @@ from igni_core.core.tools.orchestrate_events import (
     ToolCompletedEvent,
     ToolStartedEvent,
 )
+from igni_core.core.tools.orchestrate_modes import TeamMode
 from igni_core.core.tools.orchestrate_stream_context import StreamContext, StreamSinks
 from igni_core.core.tools.orchestrate_team_stream import TEAM_EVENT_HANDLERS, TeamStreamHandler
 
@@ -105,7 +106,6 @@ def test_the_table_answers_members_and_team_tasks_but_not_the_coordinator():
     assert team_events.RunCompletedEvent not in TEAM_EVENT_HANDLERS
     assert team_events.ToolCallStartedEvent not in TEAM_EVENT_HANDLERS
     assert team_events.ToolCallCompletedEvent not in TEAM_EVENT_HANDLERS
-    assert team_events.RunContentEvent not in TEAM_EVENT_HANDLERS
     assert set(TEAM_EVENT_HANDLERS) == {
         agent_events.RunStartedEvent,
         agent_events.ToolCallStartedEvent,
@@ -114,6 +114,7 @@ def test_the_table_answers_members_and_team_tasks_but_not_the_coordinator():
         agent_events.RunErrorEvent,
         agent_events.RunCompletedEvent,
         agent_events.RunContentEvent,
+        team_events.RunContentEvent,
         team_events.RunPausedEvent,
         team_events.RunCancelledEvent,
         team_events.TaskCreatedEvent,
@@ -496,3 +497,41 @@ async def test_a_cancel_during_a_later_push_cleans_up_the_questions_already_push
     assert coordinator.cleaned == ["req-1"]
     assert coordinator.waited == []
     assert team.continued == []
+
+
+async def test_the_team_s_own_text_is_kept_and_shows_nothing():
+    handler, emitted, _ = _handler()
+
+    await handler._handle(team_events.RunContentEvent(team_name="t", content="Short"))
+    await handler._handle(team_events.RunContentEvent(team_name="t", content=None))
+    await handler._handle(team_events.RunContentEvent(team_name="t", content=" answer."))
+
+    assert handler.state.streamed_answer == "Short answer."
+    assert emitted == []
+
+
+async def test_each_member_s_text_is_kept_under_its_name():
+    handler, _emitted, _ = _handler()
+
+    await handler._handle(agent_events.RunContentEvent(agent_name="a", content="one "))
+    await handler._handle(agent_events.RunContentEvent(agent_name="b", content="other"))
+    await handler._handle(agent_events.RunContentEvent(agent_name="a", content="two"))
+
+    assert [(m.name, m.streamed) for m in handler.state.members] == [
+        ("a", "one two"),
+        ("b", "other"),
+    ]
+
+
+async def test_a_streamed_team_answer_stands_when_it_reads_as_a_member_s():
+    handler = TeamStreamHandler(
+        StreamContext(
+            runnable=_Team(), task="review it", agent_path=[], team_mode=TeamMode.BROADCAST
+        )
+    )
+    handler.state.streamed_answer = "Member."
+    handler.state.record_member_answer("a", "Member.")
+
+    shaped = await handler._shape_final("Member.")
+
+    assert shaped == "Member.\n\n[Agent: a]\nResponse:\nMember."

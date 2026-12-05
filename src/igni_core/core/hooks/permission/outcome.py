@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from igni_core.core.utils.audit import GuardJudgment
 from igni_core.core.utils.tool_audit import DecidedBy
 
 
@@ -23,6 +24,7 @@ class Continue:
 
     by: DecidedBy | None = field(default=None, compare=False)
     reason: str = field(default="", compare=False)
+    guard: GuardJudgment | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,7 @@ class Block:
     message: str
     by: DecidedBy = field(default=DecidedBy.POLICY, compare=False)
     reason: str = field(default="", compare=False)
+    guard: GuardJudgment | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,8 @@ class PermissionVerdict:
     message: str | None
     by: DecidedBy
     reason: str = ""
+    #: Laya's judgment, when Bypass mode's last check asked it.
+    guard: GuardJudgment | None = None
 
     @property
     def allowed(self) -> bool:

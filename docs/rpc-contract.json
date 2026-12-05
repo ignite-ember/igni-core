@@ -1773,6 +1773,12 @@
           "title": "Host",
           "type": "array"
         },
+        "host_schema_version": {
+          "default": "1.14.0",
+          "description": "The host object model's schema version this backend serves, which a client passes to the extension's pages so their SDK can check it.",
+          "title": "Host Schema Version",
+          "type": "string"
+        },
         "id": {
           "description": "The extension's id, a reverse-DNS name.",
           "title": "Id",

@@ -24,7 +24,7 @@ brew install ignite-ember/tap/igni-core
 **pip:**
 
 ```bash
-pip install 'igni-core[decisions]==1.0.17'
+pip install 'igni-core[decisions]==1.0.18'
 ```
 
 **uv:**
@@ -33,7 +33,7 @@ pip install 'igni-core[decisions]==1.0.17'
 uv tool install igni-core
 ```
 
-Each of these installs **v1.0.17** — this repository's build: the
+Each of these installs **v1.0.18** — this repository's build: the
 `igni_core` module, the `igni` command and the decisions service. The
 package is `igni-core` on PyPI and the formula is `igni-core` in the tap;
 `igni` is the one command they install. The old name, `ignite-ember`, is
@@ -255,7 +255,7 @@ Include file paths or bare filenames in your message — igni resolves them auto
 
 Bare filenames are searched in: project directory → `~/Downloads` → `~/Desktop` → `~/Documents` → `~`.
 
-For vision-capable models (set `vision: true` in the model registry), images and files are attached as multimodal content, and the model is told the media files are already visible to it rather than to read them; a media file that could not be attached (outside the allowed roots, or not found) is described by its metadata, the model is told it could not be attached, and you see a line naming it. For text-only models, paths are resolved so the AI can read them via tools — except images, audio and video: the model is told vision is disabled and given only each file's name, path, type, size and (for PNG, JPEG, GIF and WebP) pixel size, and a shell or read call that would dump or OCR such a file is refused with the same metadata. You see a line saying the model cannot see them.
+For vision-capable models (set `vision: true` in the model registry), images and files are attached as multimodal content, and the model is told the media files are already visible to it rather than to read them; a media file that could not be attached (outside the allowed roots, or not found) is described by its metadata, the model is told it could not be attached, and you see a line naming it. For text-only models, paths are resolved so the AI can read them via tools — except images, audio and video: the model is told vision is disabled and given only each file's name, path, type, size and (for PNG, JPEG, GIF and WebP) pixel size, and a shell or read call that would dump or OCR such a file is refused with the same metadata. You see a line saying the model cannot see them. Whatever the model, an attached document in a format `read_document` reads — PDF, Word, Excel (`.xls` included), PowerPoint, OpenDocument, RTF, EPUB, a saved email, a notebook, an Apple iWork file's preview, CSV or TSV — reaches it as its text, in the same untrusted block and with the same caps ([Tools](docs/TOOLS.md#readdocument-readdocumenttools)); a legacy `.doc` or `.ppt` gets a note instead.
 
 Supported formats: images (`.png`, `.jpg`, `.avif`, `.heic`, `.webp`, etc.), audio (`.mp3`, `.wav`, `.ogg`, etc.), video (`.mp4`, `.mov`, `.webm`, etc.), and documents (`.pdf`).
 

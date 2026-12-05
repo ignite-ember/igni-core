@@ -66,6 +66,10 @@ class SessionEventLog:
         self._seq += 1
         event = draft.to_event(self._seq)
         self._events.append(event)
+        return await self.save()
+
+    async def save(self) -> SessionEventAppendResult:
+        """Write the log out as it stands; a failed write is reported, not raised."""
         persistence = self._persist_ref()
         if persistence is None:
             return SessionEventAppendResult(persisted=False)

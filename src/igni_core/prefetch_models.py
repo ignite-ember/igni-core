@@ -19,19 +19,25 @@ Output:
 Environment:
   * ``HF_HOME`` — honoured by transformers. The plugins set it inside
     the managed cache so a clean reinstall really wipes everything.
+  * ``IGNI_DECISIONS_APPROVALS_ONLY`` — fetch the Bypass guard's
+    checkpoint alone, for an approvals-only decisions service.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 
-from igni_core.decisions_server.model import LayaModel
+from igni_core.decisions_server.model import APPROVALS_ONLY_ENV, LayaModel
+
+_TRUE = {"1", "on", "yes", "true"}
 
 
 def main() -> int:
     print("prefetch: loading igni's decision model (~1.6 GB on first run)", flush=True)
     try:
-        LayaModel().prefetch()
+        approvals_only = os.environ.get(APPROVALS_ONLY_ENV, "").strip().lower() in _TRUE
+        LayaModel(approvals_only=approvals_only).prefetch()
     except Exception as exc:  # pragma: no cover — surfaced to caller
         print(f"prefetch: decision model not fetched: {exc!r}", file=sys.stderr, flush=True)
         return 0

@@ -39,6 +39,7 @@ import time
 from typing import TYPE_CHECKING
 
 from igni_core.core.activity import BusyKind, background
+from igni_core.core.shell_secrets.holder import ShellSecrets
 from igni_core.core.tools.output_tail import OutputTail
 
 if TYPE_CHECKING:
@@ -219,7 +220,9 @@ class ManagedProcess:
                 raw_line = await self.proc.stdout.readline()
                 if not raw_line:
                     break
-                line = raw_line.decode("utf-8", errors="replace").rstrip("\n")
+                # Masked here, before the buffer, the watcher, the log file
+                # and the completion notice can each keep a copy.
+                line = ShellSecrets.mask(raw_line.decode("utf-8", errors="replace").rstrip("\n"))
                 with self.lock:
                     self.output.append(line)
                     self._buffered_chars += len(line)

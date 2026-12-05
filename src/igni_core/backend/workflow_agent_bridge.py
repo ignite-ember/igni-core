@@ -1,18 +1,26 @@
-"""Answers a workflow script's ``agent()`` calls with the session's team."""
+"""Answers a workflow script's ``agent()`` calls with the session's team or a named agent."""
 
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
 from pydantic_core import PydanticSerializationError
 
-from igni_core.backend.schemas_workflow_events import AgentRequestEvent, AgentResponseMessage
+from igni_core.backend.schemas_workflow_events import (
+    AgentRequestEvent,
+    AgentRequestPayload,
+    AgentResponseMessage,
+)
+from igni_core.backend.workflow_specialist import WorkflowSpecialist
+from igni_core.backend.workflow_structured_output import StructuredOutput
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.session.message_outcome import OutcomeKind, TurnOutcome
 from igni_core.core.session.message_pause_policy import PausePolicyResolver
+from igni_core.core.tools.orchestrate_spawn_types import AgentBuildResult
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -24,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 class WorkflowAgentBridge:
-    """Runs one ``agent_request`` on ``session.main_team`` and builds the reply.
+    """Runs one ``agent_request`` on the agent it names, or ``session.main_team``, and builds the reply.
 
     Every request gets a reply, ``ok=false`` when it could not be answered:
     the script is blocked on it.
@@ -58,10 +66,30 @@ class WorkflowAgentBridge:
         team = self._session.main_team
         if team is None:
             return AgentResponseMessage.refusal(payload.id, "session.main_team not available")
+        structured = None
+        if payload.output_schema is not None:
+            structured = StructuredOutput(payload.output_schema)
+            if error := structured.schema_error():
+                return AgentResponseMessage.refusal(payload.id, error)
+        target = self._target(team, payload)
+        if target.error is not None:
+            return AgentResponseMessage.refusal(payload.id, target.error)
+        runnable = target.agent
+        if structured is not None:
+            response_format = structured.response_format(runnable.model)
+            if response_format is None:
+                self._finalize(target)
+                return AgentResponseMessage.refusal(
+                    payload.id, structured.unsupported(runnable.model)
+                )
+            # A copy of its own, or the team's other calls would answer in this format.
+            runnable = runnable if payload.agent else copy.copy(runnable)
+            runnable.output_schema = response_format
+        prompt = target.task if payload.agent else payload.prompt
         try:
             async with self._relaying():
                 response, stopped = await asyncio.wait_for(
-                    self._run(team, request), timeout=payload.timeout
+                    self._run(runnable, prompt, request), timeout=payload.timeout
                 )
         except asyncio.TimeoutError:
             return AgentResponseMessage.refusal(
@@ -70,11 +98,32 @@ class WorkflowAgentBridge:
         except Exception as exc:  # any agent failure is an ok=false reply: that is the protocol
             logger.exception("agent bridge failed for %s", request.run_id)
             return AgentResponseMessage.refusal(payload.id, f"agent call failed: {exc}")
+        finally:
+            footer = self._finalize(target)
         if stopped:
             return AgentResponseMessage.refusal(payload.id, stopped)
-        return self._serialisable(
-            AgentResponseMessage.success(payload.id, self._content_of(response))
-        )
+        content = self._content_of(response)
+        if structured is not None:
+            answer = structured.checked(content)
+            if answer.error:
+                return AgentResponseMessage.refusal(payload.id, answer.error)
+            content = answer.value
+        elif footer and isinstance(content, str):
+            content = f"{content}{footer}"
+        return self._serialisable(AgentResponseMessage.success(payload.id, content))
+
+    def _target(self, team: Any, payload: AgentRequestPayload) -> AgentBuildResult:
+        """What answers the call: the agent it names, or the main team."""
+        if payload.agent is None:
+            return AgentBuildResult(agent=team)
+        if not isinstance(payload.prompt, str):
+            return AgentBuildResult(error="a call that names an agent takes its prompt as text")
+        return WorkflowSpecialist(self._session).build(payload.agent, payload.prompt)
+
+    @staticmethod
+    def _finalize(target: AgentBuildResult) -> str:
+        """Clean up the agent's worktree, if it ran in one; where its changes landed."""
+        return target.sandbox.finalize() if target.sandbox is not None else ""
 
     @asynccontextmanager
     async def _relaying(self) -> AsyncIterator[None]:
@@ -94,17 +143,20 @@ class WorkflowAgentBridge:
             await self._relay.close()
 
     def session_id_for(self, request: AgentRequestEvent) -> str:
-        """The session a workflow run's agent calls are kept in.
+        """The session a workflow run's agent call is kept in.
 
         Not the chat's: run under the chat's own id, every call's prompt
         and answer were saved into the chat's history, where the person
         never wrote them and the model read them back on the next turn
-        (campaign R664). One per workflow run, so its calls share their
-        context with each other and with nothing else.
+        (campaign R664). One per workflow run, shared by its calls; a
+        call with a fresh context gets one of its own.
         """
-        return f"{self._session.session_id}:workflow:{request.run_id}"
+        shared = f"{self._session.session_id}:workflow:{request.run_id}"
+        if request.payload.fresh_context:
+            return f"{shared}:{request.payload.id}"
+        return shared
 
-    async def _run(self, team: Any, request: AgentRequestEvent) -> tuple[Any, str]:
+    async def _run(self, team: Any, prompt: Any, request: AgentRequestEvent) -> tuple[Any, str]:
         """The agent's answer, with every pause on the way answered.
 
         Returns ``(response, "")``, or ``(None, why)`` when a pause could
@@ -117,7 +169,7 @@ class WorkflowAgentBridge:
         of resuming the run with words of igni's own.
         """
         session_id = self.session_id_for(request)
-        run = await team.arun(request.payload.prompt, stream=False, session_id=session_id)
+        run = await team.arun(prompt, stream=False, session_id=session_id)
         for _ in range(self.MAX_RESUMES):
             if not self._paused(run):
                 return run, ""
@@ -151,7 +203,7 @@ class WorkflowAgentBridge:
         execution = requirement.tool_execution
         tool = str(getattr(execution, "tool_name", "") or "a tool")
         args = dict(getattr(execution, "tool_args", None) or {})
-        caller = request.payload.label or "workflow"
+        caller = request.payload.agent or request.payload.label or "workflow"
         answer = await self._session.approval.ask(
             tool, args, f"The workflow's agent call wants to run {tool}.", [caller]
         )

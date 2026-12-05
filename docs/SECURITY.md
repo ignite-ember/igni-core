@@ -145,12 +145,24 @@ the model's checkpoints:
 
 - **On a desktop** the backend starts it on first use as its own process,
   on a loopback port, with a secret generated for that run; it exits when
-  the backend exits, or after 15 minutes unused, and is started again when
-  next needed. The desktop app installs it (`igni-core[decisions]`).
+  the backend exits (it watches the backend's process, and gives a call in
+  flight three seconds), or after 15 minutes unused, and is started again
+  when next needed. The desktop app installs it (`igni-core[decisions]`).
+  Install fetches Laya's `typed-decisions` and `english` checkpoints (about
+  1.6 GB); `multilingual` is fetched in the background the first time a
+  non-English decision needs it, and `english` answers until it is there.
 - **In the cloud** one service runs per node and every backend on the node
   points `IGNI_DECISIONS_URL` at it, sending `IGNI_DECISIONS_TOKEN` (the
   service's `IGNI_DECISIONS_SECRET`). The service answers approvals before
-  anything an extension asks, across every backend it serves.
+  anything an extension asks, across every backend it serves; it can run
+  several Laya copies at once (`--workers`) or the approval checkpoint
+  alone (`--approvals-only`). A cloud VM given no `IGNI_DECISIONS_URL`
+  starts no service and downloads no model: it asks igni server's relay
+  (`{api_url}/v1/decisions`) with its own token, and a server with no
+  decisions service answers 503, so the rules decide (below). A refusal
+  that will hold (the service would not start, cannot be reached, or its
+  model will not load) is remembered for up to five minutes before igni
+  asks again.
 
 **Without Laya, the rules decide.** If the service cannot be started or
 reached, or the model cannot load — including an install without the
@@ -161,8 +173,11 @@ with nobody to ask refuses a flagged call with the reason.
 
 #### What a read never gets past
 
-Bypass lets the agent read files without asking, but never a secret: a read
-of one is always put to you first (refused in a headless run). This holds
+Bypass (Auto in the app) lets the agent read files without asking, inside
+the project or outside it, but never a secret: a read of one is always put to
+you first (refused in a headless run). `read_document` reads a document
+outside the project only in this mode, and refuses a key, a credential store
+or igni's own settings outright, in every mode. This holds
 for the file tools (`read_file`, `search_files`, `notebook_read`,
 `notebook_read_cell`) and for a shell
 command that prints, copies or packs the file — `cat`, `less`, `head`,
@@ -242,7 +257,8 @@ It is plan mode's reads with no questions, for the whole session. Reading
 covers your files and the web:
 
 - **Runs without asking:** a shell command built entirely from the read-only
-  allow-list — `cat`, `ls`, `head`, `tail`, `wc`, `rg`, `grep`, `find`
+  allow-list — `cat`, `ls`, `tree` (without `-o`, `-R`, `--fromfile`,
+  `--hintro` or `--houtro`), `head`, `tail`, `wc`, `rg`, `grep`, `find`
   (without `-exec`/`-delete`), `diff`, `stat`, `jq`, `file` (without `-C`),
   `sed` (printing only: `sed -n '1,80p'`, never `-i`, `w` or `s///`), `git status`/`log`/
   `diff`/`show`/`blame`/`ls-files`/`grep`/`branch` (listing), and pipes
@@ -417,17 +433,21 @@ to standard output as the `audit` section of a JSON log record on the
 | `status` | `success` — ran and returned; `error` — ran and failed; `blocked` — refused before it ran |
 | `details.decision` | `allow` or `deny` |
 | `details.decided_by` | What decided: `rule` (a `permissions.allow` / `ask` / `deny` rule), `mode` (the permission mode, `--read-only` included), `policy` (nothing more specific — the tool's configured level), `hook` (a `PreToolUse` hook), `extension` (an extension's `PreToolUse` hook), `person` (an approval prompt answered), `protected_path`, `blocked_command`, `bypass_guard`, `vision_disabled` (a model reading a media file its turn named that it cannot see: a text-only model, or a vision model the file could not be attached for) |
-| `details.mode` | The permission mode the call was decided in, when igni's permission evaluator was asked (not on a sub-agent's call) |
+| `details.mode` | The permission mode the call was decided in, when igni's permission evaluator was asked; on a sub-agent's call, only when its paused call was confirmed by the policy |
 | `details.reason` | The permission evaluator's own reason — which rule or mode decided, or why the person was asked. Only when the evaluator was consulted |
 | `details.arg_names` | The names of the call's arguments, sorted |
 | `details.duration_ms` | How long the tool ran; absent when it never ran |
 | `details.error_type` | The exception's type when it ran and failed; `McpUnanswered` for an MCP call its server never answered; `CancelledError` for a call stopped mid-run |
+| `details.guard` | Laya's part when Bypass mode's last check asked it (the main agent's calls): `checkpoint` (`typed-decisions`), `latency_ms` (queueing included), `outcome` (`judged`, or `unavailable` when the rules alone decided) and `flagged` (whether the score reached the threshold). Never the call's text or the score's inputs |
 
 A call paused for approval is written once, when it is settled: by the tool
 hook when the person approved it and it runs (`decided_by: person`), or as
 `blocked` by `person` when they refused it. A paused call the policy settles
 without asking (a deny rule, plan mode) is written as `blocked` by `rule` or
-`mode`.
+`mode`. A sub-agent's paused call that the policy confirms (an allow rule,
+or Auto mode, including a switch to Auto while the call waits) runs with
+`decided_by` `rule`, `mode` or `policy` and the mode it was confirmed in,
+never `person`.
 
 **The window's terminal.** Opening an interactive terminal in igni's window
 (`terminal_open`) and its end — closed, its shell exited, its chat deleted,
@@ -445,7 +465,7 @@ are never written.
 | `details.action` | `opened` when the shell started; `closed` when it ended |
 | `details.terminal_id` | The terminal's id, the same on both lines |
 | `details.shell` | The shell it ran |
-| `details.cwd` | The folder it started in: the project folder |
+| `details.cwd` | The folder it started in: its chat's folder, or the folder igni was started in when the chat has none or its folder is gone |
 | `details.exit_code` | On `closed`: the shell's exit code, negative for the signal that ended it; absent when unknown |
 | `details.duration_s` | On `closed`: how long the terminal was open, in seconds |
 
@@ -461,6 +481,13 @@ exception type, not its message, which quotes whatever failed; a hook's or an
 extension's refusal text is not recorded, since it may quote the call; and the
 tool's result is never recorded. To see what a call did, read the session's
 transcript, which stays on the machine too.
+
+In a cloud workspace the named secrets an admin sets for the agents' shell
+commands (`GET /v1/me/secrets`) are held in memory only, passed to each shell
+command as environment variables, and replaced by `[secret:NAME]` in every
+tool result and every line a command prints before the model, the hooks or a
+log sees it ([CLOUD.md](CLOUD.md#secrets-for-the-agents-shell-commands)). A
+person's own computer never asks for them.
 
 **Rotation.** igni does not rotate or truncate the file; it grows until you
 rotate it. Each line is appended with its own open-write-close, so an external

@@ -133,6 +133,8 @@ def _bypass_guard(tmp_path, *, ask=None):
     from igni_core.core.mcp.hints import ToolHintsRegistry
 
     class _NoHarm:
+        model = "test-judge"
+
         async def score(self, text: str) -> Any:
             from igni_core.core.hooks.bypass_judge import HarmScore
 

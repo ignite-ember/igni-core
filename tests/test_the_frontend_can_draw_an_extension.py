@@ -158,6 +158,9 @@ async def test_the_manifest_itself_does_not_go_to_the_browser(wired, tmp_path):
         "switched_off",
         # Its prompt edits that land nowhere, and why: the same shape.
         "dropped",
+        # The host object model's schema version this backend serves,
+        # which the window hands the page so its SDK can check it.
+        "host_schema_version",
         # What is wrong with it that does not stop it working: a
         # sentence per tool whose server and manifest disagree.
         "problems",

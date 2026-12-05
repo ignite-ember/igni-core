@@ -328,6 +328,8 @@ function agent(prompt, opts = {}) {
     phase: agentPhase = null,
     schema = null,
     timeoutSeconds = 600,
+    agent: agentName = null,
+    context = null,
   } = opts
   const id = `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
   const started_at_ms = Date.now()
@@ -337,6 +339,7 @@ function agent(prompt, opts = {}) {
       label,
       phase: agentPhase,
       phase_id: phaseStack.length > 0 ? phaseStack[phaseStack.length - 1].phase_id : null,
+      agent: agentName,
       prompt_preview: typeof prompt === "string" ? prompt.slice(0, PROMPT_PREVIEW_CHARS) : "",
       schema_keys: schema && typeof schema === "object" ? Object.keys(schema) : null,
     })
@@ -391,6 +394,9 @@ function agent(prompt, opts = {}) {
       label,
       phase: agentPhase,
       timeout_seconds: timeoutSeconds,
+      agent: agentName,
+      schema,
+      context,
     })
   })
   // A call the script does not await must not take the runtime down

@@ -61,6 +61,7 @@ class ToolsBuilder:
                 cloud_server_url=deps.cloud.server_url,
                 broadcast=deps.broadcast,
                 supervisor=deps.supervisor,
+                reads_anywhere=deps.reads_anywhere,
             )
         return self._registry
 

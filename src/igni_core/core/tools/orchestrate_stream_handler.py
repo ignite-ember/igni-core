@@ -109,6 +109,9 @@ class BaseStreamHandler(Generic[_TState]):
         """
         return final
 
+    async def _settle_after_stream(self) -> None:
+        """Work done once the stream has ended, before the answer is read. Default: none."""
+
     def _agent_completed_path(self) -> str:
         """The ``agent_path`` field on the ``agent_completed`` event.
 
@@ -153,6 +156,7 @@ class BaseStreamHandler(Generic[_TState]):
                     await coordinator.forget_spawn(run_id)
 
         self._ensure_agent_completed_emitted()
+        await self._settle_after_stream()
         read = await self._finalizer().read()
         if read.unfinished and not self.state.unfinished:
             self.state.unfinished = self._unfinished_reason(read.status)
@@ -160,7 +164,9 @@ class BaseStreamHandler(Generic[_TState]):
             # Agno's stand-in text for a paused or cancelled run is not an
             # answer: the parent is told the run did not finish instead.
             return "", self.state.log
-        return await self._shape_final(read.content or ""), self.state.log
+        # A continued run's stored copy holds only what it wrote after the pause.
+        streamed = RunFinalizer.clean_final(self.state.streamed_answer)
+        return await self._shape_final(streamed or read.content or ""), self.state.log
 
     def _unfinished_reason(self, status: str | None) -> str:
         """Why a run the store holds as cancelled or paused did not finish."""

@@ -98,6 +98,8 @@ class ToolRegistryDeps:
     #: The supervisor the shell toolkit registers its processes on —
     #: the one the backend process shares.
     supervisor: ProcessSupervisor
+    #: Asked per read: whether the session is in Auto, where reads leave the project.
+    reads_anywhere: Callable[[], bool] | None = None
 
 
 @dataclass(frozen=True)

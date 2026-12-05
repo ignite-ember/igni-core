@@ -129,7 +129,11 @@ When you're logged in, igni fetches the deduplicated `(model, base_url)` catalog
 
 Cloud-discovered entries always use `api_key: cloud_token` (your login credentials) and are tagged with `source: "cloud"`. Each is reached on the API the server names for it: a model whose catalogue row says `"api": "anthropic"` becomes a `provider: anthropic` entry at `api_url` (igni server's `POST /v1/messages`); any other is a `provider: openai_like` entry at `{api_url}/v1` (its `/v1/chat/completions`). **User-defined entries always win** — if your config already defines `gpt-4o`, the cloud entry with the same name is skipped, so pinned timeouts and provider overrides survive.
 
-Failure modes are all soft: missing token, network error, timeout (3 s), and non-200 responses each degrade silently to whatever's already in the local registry.
+Failure modes are all soft: missing token, network error, timeout (3 s), and non-200 responses each degrade silently to whatever's already in the local registry. Signed in to a named server, a failed fetch or a server that lists no models is logged as a warning with the reason.
+
+A sign-in takes effect at once: signing in, signing in again, or choosing another server reads the catalogue and rebuilds every open session, so the server's models are there without a restart.
+
+**Which model is the default.** `--model`, `/model` and `models.default` win. The picker writes your choice to `models.default` in `~/.igni/config.yaml`; in the cloud, where no config file is read, it is kept in the workspace's database instead and used while the server still serves it, so a restart keeps it. With no choice at all, igni takes the default model of your group's main agent, when the group pack carries one ([below](#the-groups-main-agent)), else the first model the server lists.
 
 ### Option 2: Bring Your Own Model (BYOM)
 
@@ -207,7 +211,7 @@ There are three providers:
 - **Prompt caching** is on by default: the system prompt and the tool list carry `cache_control`, so each turn re-reads them from the cache. `prompt_caching: false` turns it off.
 - **Thinking** is off unless the model does it by default. `thinking` is passed to the API unchanged — `{type: adaptive}` on current models (Opus 4.6 and later), `{type: enabled, budget_tokens: N}` only on older ones that still take it. `effort` (`low`, `medium`, `high`, `xhigh`, `max`) sets `output_config.effort`.
 - **`temperature` is not sent.** The API version igni's SDK speaks (`2026-10-21`) has no sampling parameters and answers `temperature`, `top_p` or `top_k` with a 400 at any value, so a row that sets `temperature` logs a warning and goes without it.
-- **`max_tokens`**, when unset, is the model family's maximum output (see the table's `max_tokens` row).
+- **`max_tokens`**, when unset, is igni server's `max_output_tokens` for a cloud model; with none from either, the Messages API (which requires one) gets 8192 (`ANTHROPIC_FALLBACK_MAX_TOKENS`), and igni logs once that the connection, or the entry, should set the real one.
 - **`context_window`**: set it. Without it igni assumes 128k.
 
 ### Registry Entry Fields
@@ -223,11 +227,17 @@ There are three providers:
 | `context_window` | int | no | Context window size in tokens. Falls back to 128k if not set |
 | `vision` | bool | no | Whether the model supports image input. Default `false`. When `true`, file references (images, PDFs) are attached as multimodal content, and the model is told the attached images, audio and video are already visible to it; one that could not be attached is described by its metadata and the model is told it was not attached. When `false`, file paths are resolved so the AI can read them via tools; images, audio and video are described by their metadata only (name, path, type, size, pixel size) and the model is told not to read their content |
 | `temperature` | float | no | Default temperature for this model. Not sent for `anthropic` |
-| `max_tokens` | int | no | Max output tokens. Unset: a cloud model takes igni server's `max_output_tokens`; otherwise the family's maximum (`claude-` models their documented maximum, 64000 if unknown; `gpt-5` 128000; table in `igni_core/core/config/output_limits/constants.py`); any other model leaves it to the provider |
+| `max_tokens` | int | no | Max output tokens. Unset: a cloud model takes igni server's `max_output_tokens` (an admin's, the connection's, or what the provider's model listing reported); with none, an OpenAI-compatible or Gemini request sends no limit and the provider's own maximum applies, and an `anthropic` entry sends 8192, the Messages API requiring one. No model name decides a limit |
 | `timeout` | int | no | Request timeout in seconds. Default 60 |
 | `thinking` | object | no | `anthropic` only. The Messages API `thinking` object, sent as written (e.g. `{type: adaptive}`) |
 | `effort` | string | no | `anthropic` only. `output_config.effort`: `low`, `medium`, `high`, `xhigh` or `max` |
 | `prompt_caching` | bool | no | `anthropic` only. `cache_control` on the system prompt and tools. Default `true` |
+
+**When a provider asks igni to wait.** A model call that fails with a
+retryable error is tried again. When the provider says how long to wait —
+a `Retry-After` or `retry-after-ms` header, or its message ("Please wait 60
+seconds", "try again in 2s") — igni waits that long before the retry, up to
+120 seconds, instead of Agno's fixed one second.
 
 > **API key resolution order:** `api_key` (direct) → `api_key_env` (env var) → `api_key_cmd` (shell command). The special value `cloud_token` resolves to your igni server login credentials (from `/login`), and is sent only to your igni server: an entry whose requests go to any other origin than `api_url` (scheme, host and port) gets no token, whichever config file it came from.
 
@@ -471,12 +481,14 @@ orchestration:
 # answer once more in that same turn. The main agent's tool calls and
 # every sub-agent's count against the same budget.
 #
-# max_turn_seconds, when unset, is models.max_run_timeout (300 by
-# default), so a config written before this block still bounds its
-# turns; when set, it wins over that timeout.
+# max_turn_seconds, when unset (the default), is models.max_run_timeout
+# (300 by default), so a config written before this block still bounds
+# its turns; when set, it wins over that timeout. The clock stops while
+# an approval waits on a person, the main agent's or a sub-agent's, and
+# that wait does not count against the turn.
 limits:
   max_tool_calls: 40               # Tool calls one turn may make
-  max_turn_seconds: 300            # Wall clock for one turn (seconds); unset = models.max_run_timeout
+  # max_turn_seconds: 300          # Wall clock for one turn (seconds); unset = models.max_run_timeout
   max_turn_tokens: 0               # Token ceiling for one turn; 0 means none
   detect_loops: true               # End a turn that repeats the same call
 
@@ -568,9 +580,13 @@ tool-call, routing or reasoning lines; `--no-color` turns its colour off.
 
 ## Organisation group policy
 
-An organisation's admins publish settings, agents, hooks and MCP servers for
-each group on igni server. igni fetches the signed-in person's pack at start,
-at sign-in and every `group_policy.poll_seconds`, caches it under
+An organisation's admins publish settings, agents, hooks, MCP servers and
+workflows for each group on igni server. igni fetches the signed-in person's
+pack at start, at sign-in, every `group_policy.poll_seconds`, and at once when
+igni server's notification stream sends a `policy` event (the person moved to
+another group or out of one, their group deleted, or its mode changed). A
+pack that failed to load is loaded again at every later poll or new chat
+until it succeeds. igni caches it under
 `<storage.data_dir>/group-policy/`, and applies its `settings` above CLI flags
 and below the managed-settings file at the next start.
 
@@ -604,8 +620,10 @@ they run is yours to decide with `hooks.group` (`run`, `ask` or `refuse`) in
 your own `~/.igni/config.yaml` or with `--strict` (at least `ask`); the pack
 cannot set it. See [Hooks](HOOKS.md#your-organisations-hooks-hooksgroup).
 
-The pack's agents, hooks, MCP servers, scripts and plugin entries are files
-under `group-policy/` that their loaders read directly. At every start, once
+The pack's agents, hooks, MCP servers, scripts, workflows and plugin entries
+are files under `group-policy/` that their loaders read directly (workflows
+from `group-policy/workflows/`, read at every look, so a pack that arrives
+later is listed without a restart). At every start, once
 the pack has verified, igni rebuilds them from it: a deleted or edited org
 agent or hook is written back, and a file or plugin directory added beside
 them is removed. With no pack this install may apply, they are removed. A
@@ -689,6 +707,23 @@ switch a group to `cloud`. `local` holds for every desktop, old or new:
 igni server and the gateway refuse the person a cloud igni whatever the app
 does.
 
+### The group's main agent
+
+A pack may carry one agent entry flagged `is_main`. It is not a specialist:
+igni writes it to `group-policy/main-agent/igni.json` and, while the pack
+holds it,
+
+- its body replaces igni's built-in main prompt as the base that
+  extensions' prompt edits land on, with `{{AGENT_CATALOG}}` and the other
+  placeholders filled as before;
+- its `model` is the default model when the person chose none (their
+  remembered choice, `models.default`, `--model` or `/model` win); a pack
+  change re-picks a default igni chose itself;
+- its `agents` list is the only specialists the main agent sees and can
+  start with `spawn_agent` / `spawn_team`.
+
+A pack without one leaves igni's built-in main prompt, unchanged.
+
 ### Managed-only settings
 
 `group_policy.trusted_keys` and `group_policy.required` are honoured **only**
@@ -746,11 +781,15 @@ for its tools are dropped.
 
 **Where the decision is kept.** `~/.igni/workspace-trust.json` — per user,
 never in the repository. Each entry is keyed by the folder's canonical path
-(symlinks resolved) *and* its git remote, normalised (`git@github.com:acme/app.git`
+(symlinks resolved, and each part spelled as its directory lists it, so on a
+case-insensitive disk `/users/me/proj` and `/Users/me/Proj` are one folder)
+*and* its git remote, normalised (`git@github.com:acme/app.git`
 → `github.com/acme/app`, credentials removed). The remote is read from
 `.git/config` directly; igni does not run `git` in a folder it does not trust.
 So a moved or renamed clone asks again, and so does a different repository
 checked out at a trusted path. A folder with no remote is keyed by its path.
+Every change holds an exclusive lock on a lock file beside it, so backends
+and terminals trusting folders at the same time each keep their answer.
 
 **Being asked.** A decision is one of *Trust*, *Don't trust* or *This time
 only* (trusted until the process exits). Until someone answers, the folder
@@ -1022,6 +1061,11 @@ OpenTelemetry collector ([OpenTelemetry](#opentelemetry)). `AGNO_TELEMETRY` is
 `false` unless set; `true` sends Agno's own run telemetry to `os-api.agno.com`,
 and is overruled under air-gapped mode.
 
+`IGNI_NODE` names the Node.js binary workflows run with (the desktop app
+sets it to its own copy). When it is not a file, igni uses `node` from
+`PATH`; with neither, running a workflow is refused with a message saying
+Node.js is missing and where to get it ([Hooks](HOOKS.md#workflows)).
+
 `IGNI_AIR_GAPPED=1` turns on air-gapped mode (above). A backend whose settings
 say `air_gapped: true` sets it for the processes it starts, so igni's decisions
 service follows the same switch. `IGNI_RUNTIME_PYTHON` names the desktop app's
@@ -1034,6 +1078,8 @@ provisioned interpreter (above).
 | `IGNI_DECISIONS_URL` | backend | The node's shared decisions service. Unset: a desktop backend starts its own on first use (needs `igni-core[decisions]`); a cloud VM (`IGNI_PROFILE=cloud`) starts none and downloads no model: it asks igni server's relay at `{api_url}/v1/decisions` with the VM's own token, and a server whose operator runs no decisions service (its `DECISIONS_URL` unset) answers 503 with `Retry-After`, so Bypass's last check is its rules alone, said once in the log. A service that would not start, could not be reached, or whose model will not load is not asked again for up to five minutes. |
 | `IGNI_DECISIONS_TOKEN` | backend | The secret sent to that service. |
 | `IGNI_DECISIONS_SECRET` | service | The secret the service requires; it will not start without one. |
+| `IGNI_DECISIONS_WORKERS` | service | Laya copies answering at once (`--workers`, default 1). Each holds its own ~1.7 GB per loaded checkpoint and its own queue, approvals first; a call goes to the copy with the fewest callers. With more than one, torch's threads are split between them. |
+| `IGNI_DECISIONS_APPROVALS_ONLY` | service | `1` (`--approvals-only`): load and fetch `typed-decisions` alone, for a pool that serves the Bypass guard; `english` and `multilingual` are never loaded, and an extension's `host.decide` is answered 503 with `Retry-After`. Read by `python -m igni_core.prefetch_models` too, which then fetches `typed-decisions` alone. |
 
 Run the shared service with `python -m igni_core.decisions_server --host 0.0.0.0 --port 8730` (installed with the `decisions` extra). A backend image needs neither the extra nor torch.
 

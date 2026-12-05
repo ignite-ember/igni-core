@@ -346,3 +346,33 @@ async def test_the_budget_left_after_a_wait_is_what_was_left_before_it():
 def test_waiting_on_person_with_no_spawn_running_is_a_no_op():
     with SpawnDeadline.waiting_on_person():
         pass
+
+
+async def _wait(after: float, lasting: float) -> None:
+    await asyncio.sleep(after)
+    with SpawnDeadline.waiting_on_person():
+        await asyncio.sleep(lasting)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [((0.0, 0.2), (0.1, 0.7)), ((0.1, 0.7), (0.0, 0.2)), ((0.0, 0.8), (0.1, 0.2))],
+)
+async def test_overlapping_waits_keep_the_clock_stopped_until_the_last_one_ends(first, second):
+    async with SpawnDeadline.running(0.3):
+        await asyncio.gather(_wait(*first), _wait(*second))
+        await asyncio.sleep(0.05)
+
+
+async def test_after_overlapping_waits_the_budget_left_still_runs_out():
+    loop = asyncio.get_running_loop()
+    began = loop.time()
+    with pytest.raises(TimeoutError):
+        async with SpawnDeadline.running(0.3):
+            await asyncio.sleep(0.1)
+            await asyncio.gather(_wait(0.0, 0.3), _wait(0.1, 0.4))
+            await asyncio.sleep(5)
+    took = loop.time() - began
+
+    # 0.1s used + 0.5s of waits, counted once + ~0.2s left.
+    assert 0.75 <= took < 1.05

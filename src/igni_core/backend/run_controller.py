@@ -550,6 +550,34 @@ class RunController:
             reason="closing the approvals a mode change released",
         )
 
+    def continue_released(self, released: Callable[[], AsyncIterator[msg.Message]]) -> None:
+        """Continue the paused runs a mode change released, streamed to every window.
+
+        No answer drives them, so no request's stream carries them: they go
+        out as the session's own stream, ended by a ``StreamEnd``.
+        """
+
+        async def relay() -> None:
+            send = self._send
+            chat = self._run_session_id or self._session.session_id
+            try:
+                async for proto in self.continue_run(released()):
+                    if send is not None:
+                        with run_session(chat):
+                            await send(proto)
+            except Exception:
+                logger.exception("A run a mode change released failed")
+            finally:
+                if send is not None:
+                    with run_session(chat):
+                        await send(msg.StreamEnd())
+
+        background.start_if_running(
+            relay(),
+            holder="approvals-released",
+            reason="continuing the runs a mode change released",
+        )
+
     async def end_paused_turn(self) -> None:
         """The session moves off its chat (``/clear``, ``/fork``): a turn paused
         on the person ends there as a new message ends it; a working turn goes on."""

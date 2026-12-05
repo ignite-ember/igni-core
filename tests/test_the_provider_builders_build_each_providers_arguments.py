@@ -16,6 +16,7 @@ from igni_core.core.auth.http_auth import CloudTokenAuth
 from igni_core.core.config.llm_call_logger import LlmCallLogger
 from igni_core.core.config.logging_model import LoggingModel
 from igni_core.core.config.model_entry import CLOUD_TOKEN_SENTINEL, ModelRegistryEntry
+from igni_core.core.config.output_limits.constants import ANTHROPIC_FALLBACK_MAX_TOKENS
 from igni_core.core.config.provider_builders import (
     AnthropicBuilder,
     GeminiBuilder,
@@ -201,13 +202,14 @@ class TestAnthropic:
         assert kwargs["output_config"] == {"effort": "high"}
         assert kwargs["max_tokens"] == 300
 
-    def test_what_is_unset_is_not_sent(self):
+    def test_what_is_unset_is_not_sent_but_max_tokens_falls_back(self):
         kwargs = AnthropicBuilder()._build_kwargs(
             entry(provider="anthropic", api_key="k"), cloud_token=None
         )
 
-        for name in ("thinking", "output_config", "max_tokens", "temperature"):
+        for name in ("thinking", "output_config", "temperature"):
             assert name not in kwargs
+        assert kwargs["max_tokens"] == ANTHROPIC_FALLBACK_MAX_TOKENS
 
     def test_an_explicit_key_never_gets_the_live_cloud_auth(self):
         auth = CloudTokenAuth(lambda: "live")

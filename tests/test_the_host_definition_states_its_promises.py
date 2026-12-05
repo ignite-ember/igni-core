@@ -37,10 +37,10 @@ def _words(expression: str) -> list[str]:
     return re.findall(r"[A-Za-z_]+", expression)
 
 
-def test_the_schema_is_version_1_13_1() -> None:
-    assert SCHEMA_VERSION == "1.13.1"
-    assert HOST_SCHEMA.version == "1.13.1"
-    assert HostSchema.model_validate_json(published.PUBLISHED.read_text()).version == "1.13.1"
+def test_the_schema_is_version_1_14_0() -> None:
+    assert SCHEMA_VERSION == "1.14.0"
+    assert HOST_SCHEMA.version == "1.14.0"
+    assert HostSchema.model_validate_json(published.PUBLISHED.read_text()).version == "1.14.0"
 
 
 def test_only_documents_open_outside_the_sandbox() -> None:

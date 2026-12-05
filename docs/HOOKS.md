@@ -577,9 +577,40 @@ echo '{"continue": true}'
 
 ---
 
-## Workflows and workspace trust
+## Workflows
 
 Workflows are `.mjs` scripts in `.igni/workflows/` (the project's, committed) and `~/.igni/workflows/` (yours, in every project), plus any your organisation's group policy ships. A project's `.igni/workflows/` wins a name it shares with the other two. `.claude/workflows/` is still read as a fallback (below `.igni/workflows/`), and igni logs once that it is deprecated: move the files to `.igni/workflows/`. Listing them runs each file once to read its `meta` export, so a project's workflows are neither discovered nor run until the folder is trusted; yours and the organisation's still are. See [Workspace trust](CONFIGURATION.md#workspace-trust).
+
+The organisation's workflows are read from the group pack's cache
+(`<data_dir>/group-policy/workflows/`) at every look, so `list_workflows`
+shows them and `run_workflow` runs them, including a pack that arrived after
+igni started.
+
+**Node.js.** A workflow runs in a Node.js process: the binary `IGNI_NODE`
+names when it is a file (the desktop app sets it to its own copy), else
+`node` from `PATH`. With neither, `run_workflow` is refused before the
+workflow is looked up, with a message saying Node.js is missing and where to
+get it.
+
+**The script.** A workflow exports `meta` (`name`, `description`,
+`whenToUse`, `phases`) and calls the globals `phase(title)`,
+`agent(prompt, opts)`, `parallel(thunks)`, `pipeline(steps)` and
+`log(text)`; `args` holds the run's input. `agent()` returns a promise of the
+answer and throws, with the reason, when the call fails.
+
+| `agent()` option | Default | What it does |
+|---|---|---|
+| `label` | `"agent"` | The name the workflow view shows for the call |
+| `phase` | the current phase | The phase the call is shown under |
+| `timeoutSeconds` | `600` | The call fails after this long; `0` means no limit |
+| `agent` | none | Runs that agent from the pool directly, built as `spawn_agent` builds it (its own prompt, tools, model and hooks), with the prompt as its task. The prompt must then be text. An unknown name fails with the list of agents there are |
+| `schema` | none | A JSON Schema the answer must follow. It goes to the provider as native structured output, the answer is checked against it, and the call returns the parsed object. A model connection with no native structured output fails the call before the model is asked: igni adds no JSON instructions to the prompt. An answer that does not match fails with where it broke |
+| `context` | `"fresh"` when `agent` is set, else `"shared"` | `"shared"`: the call continues the conversation every shared call of this workflow run has; `"fresh"`: the call starts a conversation of its own |
+
+Each finished call's `agent_completed` event carries `result` (the answer as
+text, JSON for a non-text answer, cut at 240 characters), `result_length` and
+`result_truncated`, so the app's workflow view can show what each agent
+answered. A failed or timed-out call carries its `error` instead.
 
 ## Extensions
 

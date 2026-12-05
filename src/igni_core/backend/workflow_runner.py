@@ -9,6 +9,7 @@ admits the resulting :class:`WorkflowRun` to a
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -58,11 +59,18 @@ class WorkflowRunner:
 
     @classmethod
     def for_project(
-        cls, *, project_dir: Path, push: PushNotificationBridge, gate: RunGate
+        cls,
+        *,
+        project_dir: Path,
+        push: PushNotificationBridge,
+        gate: RunGate,
+        group_dir: Callable[[], Path | None] | None = None,
     ) -> WorkflowRunner:
         runtime = WorkflowRuntime(runtime_path=RUNTIME_PATH, cwd=project_dir)
         return cls(
-            discovery=WorkflowDiscovery.for_project(project_dir, runtime=runtime),
+            discovery=WorkflowDiscovery.for_project(
+                project_dir, group_dir=group_dir, runtime=runtime
+            ),
             runtime=runtime,
             push=push,
             registry=WorkflowRunRegistry(tasks=BackgroundTasks.shared()),

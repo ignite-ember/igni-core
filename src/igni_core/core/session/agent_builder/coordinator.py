@@ -106,6 +106,7 @@ class MainAgentBuilder:
                 ),
                 broadcast=s.broadcast,
                 supervisor=s.supervisor,
+                reads_anywhere=lambda: s.tool_hook_factory.in_bypass,
             ),
             sources=ToolSourceDeps(
                 plugin_loader=s.plugin_loader,

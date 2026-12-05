@@ -48,6 +48,11 @@ class GroupPackHydrator:
         # to the current event loop; constructed on first async use.
         self._hydration_lock: asyncio.Lock | None = None
 
+    @property
+    def portal(self) -> PortalClient:
+        """The igni server client it asks."""
+        return self._portal
+
     def use_portal(self, portal: PortalClient) -> None:
         """Ask ``portal`` from now on — the user chose another server."""
         self._portal = portal

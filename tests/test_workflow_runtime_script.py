@@ -404,12 +404,35 @@ async def test_an_agent_call_emits_its_events_and_resolves_with_the_response(
         "label": "greeter",
         "phase": None,
         "timeout_seconds": 600,
+        "agent": None,
+        "schema": {"a": 1, "b": 2},
+        "context": None,
     }
     assert completed["status"] == "completed"
     assert completed["result"] == "echo:say hi"
     assert completed["result_length"] == len("echo:say hi")
     assert completed["result_truncated"] is False
     assert node.events[-1]["payload"]["result"] == "echo:say hi"
+
+
+async def test_an_agent_call_names_its_agent_and_context_to_the_backend(
+    tmp_path: Path,
+) -> None:
+    node, code, _ = await run(
+        tmp_path,
+        "return await agent('Analyse IGN-1', {agent: 'qa-ticket-analyst', context: 'shared'})\n",
+        on_event=answer,
+    )
+
+    assert code == 0
+    started = node.of("agent_started")[0]["payload"]
+    request = node.of("agent_request")[0]["payload"]
+    assert started["agent"] == "qa-ticket-analyst"
+    assert (request["agent"], request["context"], request["schema"]) == (
+        "qa-ticket-analyst",
+        "shared",
+        None,
+    )
 
 
 async def test_the_result_is_cut_at_240_characters_and_says_how_long_it_was(

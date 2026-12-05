@@ -18,7 +18,6 @@ import contextlib
 import json
 import logging
 import os
-import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -26,6 +25,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from igni_core.core.paths import CONFIG_DIR
+from igni_core.core.workspace_trust.file_lock import TrustFileLock
 from igni_core.core.workspace_trust.identity import WorkspaceIdentity
 
 logger = logging.getLogger(__name__)
@@ -58,12 +58,14 @@ class WorkspaceTrustStore:
     Every read goes to disk: ``igni trust`` in a terminal and the desktop's
     backend are different processes, and a revocation in one must reach the
     other on its next decision. The file is small and read a handful of times
-    per session start.
+    per session start. Every change is read, made and written under
+    :class:`TrustFileLock`, so two processes answering at once both keep
+    their answer.
     """
 
     def __init__(self, path: Path | None = None) -> None:
         self._explicit_path = path
-        self._lock = threading.Lock()
+        self._lock = TrustFileLock()
 
     @property
     def path(self) -> Path:
@@ -77,7 +79,7 @@ class WorkspaceTrustStore:
         return None
 
     def set(self, identity: WorkspaceIdentity, state: TrustState) -> None:
-        with self._lock:
+        with self._lock.hold(self.path):
             data = self._load()
             kept = [e for e in data.workspaces if e.path != identity.path]
             kept.append(
@@ -93,7 +95,7 @@ class WorkspaceTrustStore:
 
     def forget(self, identity: WorkspaceIdentity) -> bool:
         """Drop every decision recorded for ``identity.path``. True if one existed."""
-        with self._lock:
+        with self._lock.hold(self.path):
             data = self._load()
             kept = [e for e in data.workspaces if e.path != identity.path]
             if len(kept) == len(data.workspaces):

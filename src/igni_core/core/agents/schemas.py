@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import IntEnum
 from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
@@ -82,6 +83,8 @@ class AgentDefinition(BaseModel):
     tags: list[str] = Field(default_factory=list)
     can_orchestrate: bool = True
     mcp_servers: list[str] = Field(default_factory=list)
+    #: ``mcp_servers: none``: the agent gets no MCP server at all.
+    no_mcp_servers: bool = False
     max_turns: int | None = None
     temperature: float | None = None
     # Per-agent output token cap. ``None`` = use provider default.
@@ -323,6 +326,9 @@ class AgentBuildContext(BaseModel):
     # Where every agent the pool builds writes one audit entry per tool
     # call (``core/hooks/tool_audit_hook.py``); ``None`` writes none.
     tool_audit: ToolAudit | None = None
+    # Asked per read by the document reader: whether the session is in Auto,
+    # where a read may leave the project. ``None`` keeps reads inside it.
+    reads_anywhere: Callable[[], bool] | None = None
 
 
 __all__ = [

@@ -20,11 +20,18 @@ import sys
 import pytest
 
 from igni_core.contracts.wire_schema import EmptyWireContractError, WireSchemaPublisher
+from igni_core.extensions.host import definition
+from igni_core.extensions.host.spec import signal
 
 _ROOT = pathlib.Path(__file__).resolve().parent.parent
 _DUMP = _ROOT / "scripts/dump_wire_schema.py"
 _EXPORT = _ROOT / "scripts/export_contracts.py"
-_DOCS = ["docs/host-schema.json", "docs/rpc-contract.json", "docs/wire-schema.json"]
+_DOCS = [
+    "docs/host-schema.json",
+    "docs/host-schema.shape.json",
+    "docs/rpc-contract.json",
+    "docs/wire-schema.json",
+]
 
 
 @pytest.fixture
@@ -79,22 +86,23 @@ class TestDumpWireSchema:
 
 
 class TestExportContracts:
-    def test_it_writes_the_three_published_files_and_says_so(self, docs_restored, tmp_path):
+    def test_it_writes_the_four_published_files_and_says_so(self, docs_restored, tmp_path):
         result = _run(_EXPORT, tmp_path)
 
         assert result.returncode == 0, result.stderr
         lines = result.stdout.strip().splitlines()
-        assert len(lines) == 3, lines
+        assert len(lines) == 4, lines
         assert lines[0] == f"wrote {_ROOT / 'docs/host-schema.json'}"
+        assert lines[1] == f"wrote {_ROOT / 'docs/host-schema.shape.json'}"
         rpc = json.loads((_ROOT / "docs/rpc-contract.json").read_text())
-        assert lines[1] == (
+        assert lines[2] == (
             f"wrote {_ROOT / 'docs/rpc-contract.json'} "
             f"({len(rpc['methods'])} methods, {len(rpc['messages'])} messages)"
         )
         assert re.fullmatch(
             re.escape(f"wrote {_ROOT / 'docs/wire-schema.json'} ")
             + r"\(\d+ messages, \d+ rpc payloads\)",
-            lines[2],
+            lines[3],
         )
 
     def test_the_files_it_writes_are_the_committed_ones(self, docs_restored, tmp_path):
@@ -105,7 +113,33 @@ class TestExportContracts:
         for name in _DOCS:
             assert (_ROOT / name).read_bytes() == docs_restored[name], name
 
-    def test_an_empty_wire_contract_stops_it_after_the_first_two_files(
+    def test_a_member_added_under_the_same_version_is_refused_and_writes_nothing(
+        self, monkeypatch, capsys, docs_restored
+    ):
+        root = definition.HOST_SCHEMA.objects[0]
+        grown = root.model_copy(
+            update={"signals": (*root.signals, signal("pinged", "str", "A ping."))}
+        )
+        objects = (grown, *definition.HOST_SCHEMA.objects[1:])
+        monkeypatch.setattr(
+            definition,
+            "HOST_SCHEMA",
+            definition.HOST_SCHEMA.model_copy(update={"objects": objects}),
+        )
+
+        with pytest.raises(SystemExit) as exit_info:
+            runpy.run_path(str(_EXPORT), run_name="__main__")
+
+        assert exit_info.value.code == (
+            f"the host schema added members since {definition.SCHEMA_VERSION} (member:pinged) "
+            f"and is still {definition.SCHEMA_VERSION}: that is a minor version. "
+            "Bump SCHEMA_VERSION in definition.py first."
+        )
+        assert "wrote" not in capsys.readouterr().out
+        for name in _DOCS:
+            assert (_ROOT / name).read_bytes() == docs_restored[name], name
+
+    def test_an_empty_wire_contract_stops_it_after_the_first_three_files(
         self, monkeypatch, capsys, docs_restored
     ):
         _refuse_an_empty_contract(monkeypatch)
@@ -117,5 +151,6 @@ class TestExportContracts:
         out = capsys.readouterr().out.splitlines()
         assert [line.split(" (")[0].split("/")[-1] for line in out] == [
             "host-schema.json",
+            "host-schema.shape.json",
             "rpc-contract.json",
         ]

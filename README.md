@@ -120,7 +120,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.17**, and it is this repository's build: the `igni_core` module,
+**v1.0.18**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service, and the Homebrew formula
 installs the same package. The old name, `ignite-ember`, is retired: its
 releases are yanked from PyPI and there is no formula or command by it.
@@ -325,12 +325,23 @@ Apache 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 The VS Code and JetBrains extensions are no longer shipped or supported;
 release notes below that mention them are history.
 
-### Unreleased
+Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
+(`v<version>.md`); what is merged but not yet released is in
+[docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
+are the highlights an upgrade has to know about.
 
-- **A change an admin makes to a person's group reaches igni at once.** igni server's notification stream now sends a `policy` event when the person is moved to another group, taken out of one, or their group is deleted, and when their group's mode changes. igni fetches the group pack the moment it arrives, rather than at its next poll, so the desktop app switches between the computer and the cloud within seconds. The account-only backend the desktop runs while igni runs in the cloud follows the stream for this event too, and fetches the pack again after every reconnect.
-- **The `ignite-ember` name and command are retired.** The package is `igni-core` and the command is `igni`; nothing is published or installed under the old name any more. Every `ignite-ember` release on PyPI is yanked, the `ignite-ember` console script is gone from the package, and the Homebrew tap has a single formula, `igni-core` — `ignite-ember/tap/ignite-ember` no longer resolves. Install with `pip install igni-core`, `uv tool install igni-core` or `brew install ignite-ember/tap/igni-core`; a script that runs `ignite-ember` has to run `igni`.
-- **On Linux, `ripgrep` installs from a wheel on Ubuntu 22.04, Debian 12 and RHEL 9 too.** igni-core required `ripgrep~=15.1.0`, whose only Linux wheel is `manylinux_2_39` (glibc 2.39, Ubuntu 24.04 and later); on an older glibc, `pip install igni-core` and the desktop app's first-launch install fell to the sdist and had to compile it with Rust. Linux x86_64 now pins `ripgrep==14.1.0`, whose `manylinux_2_17` wheel runs on any glibc since 2.17; macOS arm64 keeps 15.1. An `rg` on `PATH` is still used first.
-- **`pip install igni-core` works where PyPI's `ripgrep` has no wheel.** The `ripgrep` package is required only on macOS arm64 and Linux x86_64, the platforms it ships wheels for; its sdist needs Rust, so on Linux arm64 and Intel macOS the install used to fail. An `rg` on `PATH` is always used first; the package's binary is found even when the venv is not on `PATH` (a `uv tool` install, the desktop app) and is put on the agent shell's `PATH` after the user's own. With no `rg` at all, code search falls back to a slower walk and the log says how to install ripgrep (`brew install ripgrep`, `sudo apt install ripgrep`).
+### v1.0.15 → v1.0.18
+
+- **A model's output limit is the one igni server reports** (1.0.15, changed in 1.0.18). A cloud model is built with the server's `max_output_tokens`; with none, an OpenAI-compatible or Gemini request sends no limit, and an `anthropic` entry sends 8192 and logs once that the connection should set one. There is no table of limits by model name any more: set `max_tokens` on a registry entry, or the connection's limit on igni server, to change it. See [Registry Entry Fields](docs/CONFIGURATION.md#registry-entry-fields).
+- **In Auto, `read_document` reads a file outside the project** (1.0.18), as shell reads already did. Keys, credential stores and igni's own settings stay refused in every mode; Ask, Strict, accept-edits and plan keep reads inside the project.
+- **Workflows run on the Node.js `IGNI_NODE` names** (1.0.16), else on `node` from `PATH`. With neither, a run is refused with a message saying Node.js is missing and where to get it, where before every workflow looked as if it did not exist.
+
+### v1.0.5 → v1.0.14
+
+- **A change an admin makes to a person's group reaches igni at once** (1.0.14). igni server's notification stream now sends a `policy` event when the person is moved to another group, taken out of one, or their group is deleted, and when their group's mode changes. igni fetches the group pack the moment it arrives, rather than at its next poll, so the desktop app switches between the computer and the cloud within seconds. The account-only backend the desktop runs while igni runs in the cloud follows the stream for this event too, and fetches the pack again after every reconnect.
+- **The `ignite-ember` name and command are retired** (1.0.5). The package is `igni-core` and the command is `igni`; nothing is published or installed under the old name any more. Every `ignite-ember` release on PyPI is yanked, the `ignite-ember` console script is gone from the package, and the Homebrew tap has a single formula, `igni-core` — `ignite-ember/tap/ignite-ember` no longer resolves. Install with `pip install igni-core`, `uv tool install igni-core` or `brew install ignite-ember/tap/igni-core`; a script that runs `ignite-ember` has to run `igni`.
+- **On Linux, `ripgrep` installs from a wheel on Ubuntu 22.04, Debian 12 and RHEL 9 too** (1.0.6). igni-core required `ripgrep~=15.1.0`, whose only Linux wheel is `manylinux_2_39` (glibc 2.39, Ubuntu 24.04 and later); on an older glibc, `pip install igni-core` and the desktop app's first-launch install fell to the sdist and had to compile it with Rust. Linux x86_64 now pins `ripgrep==14.1.0`, whose `manylinux_2_17` wheel runs on any glibc since 2.17; macOS arm64 keeps 15.1. An `rg` on `PATH` is still used first.
+- **`pip install igni-core` works where PyPI's `ripgrep` has no wheel** (1.0.5). The `ripgrep` package is required only on macOS arm64 and Linux x86_64, the platforms it ships wheels for; its sdist needs Rust, so on Linux arm64 and Intel macOS the install used to fail. An `rg` on `PATH` is always used first; the package's binary is found even when the venv is not on `PATH` (a `uv tool` install, the desktop app) and is put on the agent shell's `PATH` after the user's own. With no `rg` at all, code search falls back to a slower walk and the log says how to install ripgrep (`brew install ripgrep`, `sudo apt install ripgrep`).
 
 ### The split release (v1.0.3 → v1.0.4)
 

@@ -94,6 +94,17 @@ what it would drop, the next resume reads again.
   node agent forces that cold boot at the next suspend; nothing is lost,
   since durable state is in PostgreSQL and on the volume.
 
+### Secrets for the agents' shell commands
+
+An admin sets named secrets on a group, an app or a VM profile, and an app sets them per space. igni server merges them for the producer (VM profile, then group, then app, then space, a later one winning a name) and answers them on `GET /v1/me/secrets`. A person's session on their own computer gets none.
+
+igni in the VM asks with every group pack look (session start, new dialogue, poll) and holds the set in memory (`core/shell_secrets`):
+- The agent's shell commands get them as environment variables. `os.environ` never holds them, so MCP servers, hooks and the decisions service don't inherit them.
+- Every tool result, and every line a shell command prints, has each value (4 characters or longer) replaced by `[secret:NAME]` before the model, the hooks, the process watcher or the process log see it.
+- They are never written to the session, the logs or the audit.
+
+Masking catches a value printed as it is, but not one an agent transforms (base64-encoded, split up). Secrets protect against accidental exposure, not against an agent that tries to leak them.
+
 ### Elastic memory: a ceiling, a normal size, real usage only
 
 - **The ceiling is fixed at boot** and never exceeded: Firecracker fixes
@@ -768,6 +779,23 @@ written to `activity.json` (`credential`). A client that connects later
 is sent the state last pushed, to it alone, as it attaches. The node agent no longer
 writes or refreshes tokens; `IGNI_ACCESS_TOKEN` (fixed for the process)
 remains for a VM started without the guest contract.
+
+**A sign-in igni server did not answer** (a network error, a timeout, a
+5xx) is tried again with the session the gateway handed over, after 5, 15,
+30, 60 and 120 s, the state's message saying so; after the last try the VM
+needs a sign-in and the person is asked again. A refusal (`invalid_grant`,
+or any other 4xx but 408 and 429) is never retried and asks for a sign-in
+at once. A new sign-in replaces one waiting, a credential that became good
+meanwhile ends the tries, and the same session sent again while a retry
+waits keeps that retry's schedule.
+
+**The first turn and the models.** A VM's models come only from igni
+server, after its first sign-in, so a message that arrives before the list
+does waits for it, up to 15 s (`switch_model` waits the same way), then
+runs; with no list in time it fails with "No model configured" as before.
+The model a person picks is kept in the workspace's database, since no
+config file is read here, and is the default again after a restart while
+the server still serves it.
 
 **A person's scheduled runs and the credential** (`igni_cloud/guest/scheduled_runs.py`,
 `igni_core/core/scheduler/signals.py`). A scheduled run calls the model

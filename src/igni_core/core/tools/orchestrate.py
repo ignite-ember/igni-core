@@ -31,6 +31,7 @@ Sibling modules own the rest:
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -209,13 +210,14 @@ class OrchestrateTools(Toolkit):
             nested_toolkit_factory=_build_nested_toolkit,
         )
 
-    def _spawn_context(self, task: str) -> SpawnContext:
+    def spawn_context(self, task: str, card_id: str = "") -> SpawnContext:
         """What one spawn needs from this toolkit."""
         return SpawnContext(
             scope=self.scope,
             wiring=self.wiring,
             deps=self.spawn_deps(),
             task=task,
+            card_id=card_id,
         )
 
     # ── Tool methods (Agno-facing) ────────────────────────────────
@@ -255,18 +257,23 @@ class OrchestrateTools(Toolkit):
         lets an approval the spawned agent asks for outlive the backend
         (:mod:`igni_core.core.tools.spawn_context`).
         """
+        # The card is the call's: a continuation after a restart goes on with it.
+        card_id = uuid.uuid4().hex[:8]
         parent = ParentCall.from_run_context(
             run_context,
             agent=agent,
             tool_name="spawn_agent",
             tool_args={"task": task, "agent_name": agent_name, "isolation": isolation},
+            card_id=card_id,
         )
         with SpawnCalls.entered(parent):
-            return await self._spawn_one(task, agent_name, isolation)
+            return await self._spawn_one(task, agent_name, isolation, card_id=card_id)
 
-    async def _spawn_one(self, task: str, agent_name: str, isolation: str = "") -> str:
+    async def _spawn_one(
+        self, task: str, agent_name: str, isolation: str = "", *, card_id: str = ""
+    ) -> str:
         runner = AgentSpawn(
-            context=self._spawn_context(task),
+            context=self.spawn_context(task, card_id),
             agent_name=agent_name,
             isolation=isolation,
         )
@@ -293,20 +300,22 @@ class OrchestrateTools(Toolkit):
         names = [n.strip() for n in agent_names.split(",") if n.strip()]
         # Single-name teams collapse to a plain spawn — preserved
         # behaviour from the pre-refactor code.
+        card_id = uuid.uuid4().hex[:8]
         parent = ParentCall.from_run_context(
             run_context,
             agent=agent,
             tool_name="spawn_team",
             tool_args={"task": task, "agent_names": agent_names, "mode": mode},
+            card_id=card_id,
         )
         with SpawnCalls.entered(parent):
             if len(names) == 1:
-                return await self._spawn_one(task, names[0])
-            return await self._spawn_team(task, names, mode)
+                return await self._spawn_one(task, names[0], card_id=card_id)
+            return await self._spawn_team(task, names, mode, card_id=card_id)
 
-    async def _spawn_team(self, task: str, names: list[str], mode: str) -> str:
+    async def _spawn_team(self, task: str, names: list[str], mode: str, *, card_id: str) -> str:
         runner = TeamSpawn(
-            context=self._spawn_context(task),
+            context=self.spawn_context(task, card_id),
             names=names,
             mode=mode,
         )

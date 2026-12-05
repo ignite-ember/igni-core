@@ -19,6 +19,7 @@ from igni_core.backend.schemas_extensions import (
     PageTokenReply,
     SetExtensionSettingsArgs,
 )
+from igni_core.extensions.host.definition import SCHEMA_VERSION
 from igni_core.extensions.impact import SwitchedOff
 from igni_core.extensions.manifest import ExtensionManifest
 from igni_core.extensions.registry import ExtensionState, InstalledExtension
@@ -97,6 +98,10 @@ class TestWhatIsCopiedFromTheManifest:
         assert summary.origin == "http://127.0.0.1:9"
         assert summary.allow == ["ext.acme.notes.*"]
         assert summary.host == ["chat.read", "ui"]
+
+    def test_it_names_the_host_schema_this_backend_serves(self):
+        summary = ExtensionSummary.of(InstalledExtension(manifest=manifest()), None)
+        assert summary.host_schema_version == SCHEMA_VERSION
 
     def test_a_named_extension_shows_its_name(self):
         named = rich().model_copy(update={"name": "Notes Pro"})

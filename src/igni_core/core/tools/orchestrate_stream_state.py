@@ -65,6 +65,8 @@ class StreamState(BaseModel):
     #: stream ends — the streamed RunCompletedEvent already carries
     #: the full content, so we hold it as a fallback.
     completed_content: str = ""
+    #: The run's own text as it streamed, across a pause and its continuation.
+    streamed_answer: str = ""
     #: True once this stream has said the run was done.
     agent_completed_emitted: bool = False
     #: Why the run ended without finishing (cancelled, or paused with
@@ -105,6 +107,11 @@ class StreamState(BaseModel):
             if ev_session_id:
                 self.current_session_id = ev_session_id
         return newly_run
+
+    def record_text(self, chunk: object) -> None:
+        """Keep a piece of text the run itself streamed."""
+        if isinstance(chunk, str):
+            self.streamed_answer += chunk
 
     def record_completion(self, content: str | None, metrics: object = None) -> None:
         """Keep the streamed ``RunCompletedEvent.content`` as a

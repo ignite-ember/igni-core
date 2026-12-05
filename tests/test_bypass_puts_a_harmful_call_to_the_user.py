@@ -109,6 +109,8 @@ def test_writing_outside_the_project_is_flagged(project):
 
 
 class FakeJudge:
+    model = "typed-decisions"
+
     def __init__(self, probability=0.1, question="destructive", error=None):
         self.probability, self.question, self.error, self.calls = probability, question, error, 0
 
@@ -372,6 +374,8 @@ from igni_core.protocol import messages as msg  # noqa: E402
 
 
 class NoJudge:
+    model = "typed-decisions"
+
     async def score(self, text):
         return HarmScore(probability=0.0, question="destructive")
 

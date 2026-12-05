@@ -63,7 +63,7 @@ class SpawnRunner:
             # Stable per-spawn id — stamped on every orchestrate event
             # emitted for this spawn so the FE routes them all into
             # the same team-progress card.
-            card_id=uuid.uuid4().hex[:8],
+            card_id=context.card_id or uuid.uuid4().hex[:8],
         )
         self._spawn_timeout = context.scope.settings.orchestration.sub_team_timeout
 

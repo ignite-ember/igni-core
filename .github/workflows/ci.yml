@@ -157,7 +157,7 @@ jobs:
           uv venv /tmp/igni-sdks
           uv pip install --python /tmp/igni-sdks/bin/python \
             ./.siblings/igni-sdk/packages/igni-extension ./.siblings/igni-sdk/packages/igni-service \
-            pytest anyio httpx
+            pytest anyio httpx "opentelemetry-api<1.46"
 
       # Line and branch coverage over the core. Each shard measures its
       # part; the ``test`` job combines them and applies the floor. The

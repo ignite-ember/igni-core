@@ -364,3 +364,30 @@ class TestTheTokenComesFromTheSignedInSession:
         assert result.changed is True
         assert result.error is None
         sync.hydrate.assert_awaited_once_with("t", force=True)
+
+
+class TestAPackThatFailedToLoad:
+    """A reload that failed is tried again, even when the server answers 304."""
+
+    @pytest.mark.asyncio
+    async def test_the_next_poll_reloads_again_though_nothing_changed(self, tmp_path: Path):
+        sync = _controller(tmp_path)
+        sync._hydrator = MagicMock(hydrate=AsyncMock(side_effect=[True, False, False]))
+        sync._session.reload_group_agents = MagicMock(side_effect=[False, True])
+
+        assert await sync.hydrate("t") is True  # landed, but could not be loaded
+        assert await sync.hydrate("t") is True  # unchanged on the server; loaded now
+        assert await sync.hydrate("t") is False  # nothing owed, nothing new
+
+        assert sync._session.reload_group_agents.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_a_pack_that_loads_is_not_reloaded_on_an_unchanged_answer(self, tmp_path: Path):
+        sync = _controller(tmp_path)
+        sync._hydrator = MagicMock(hydrate=AsyncMock(side_effect=[True, False]))
+        sync._session.reload_group_agents = MagicMock(return_value=True)
+
+        await sync.hydrate("t")
+        await sync.hydrate("t")
+
+        assert sync._session.reload_group_agents.call_count == 1

@@ -139,11 +139,10 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
     async def _handle(self, event: Any) -> Any:
         """Drive progress reporting and HITL bridging.
 
-        We don't try to reassemble the model's text from streaming
-        events — Agno already accumulates that into the run's content
-        when the run ends. We just watch the stream for tool-call
-        lifecycle (for activity log lines), HITL pauses (for the
-        bridge), and content deltas (for the live progress preview).
+        The stream is watched for tool-call lifecycle (for activity log
+        lines), HITL pauses (for the bridge), and content deltas (for the
+        live progress preview and the answer: a continued run's stored
+        copy holds only what it wrote after the pause).
 
         Returns a follow-up async iterator when we resumed the run
         after a pause; otherwise ``None``.
@@ -458,8 +457,8 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
         self._emit(event_out)
 
     async def _on_run_content(self, event: agent_events.RunContentEvent) -> None:
-        # Live progress preview only — final content comes from the
-        # run's stored output after the stream ends.
+        # The live preview, and the run's text for its answer.
+        self.state.record_text(event.content)
         chunk = event.content or ""
         preview = self.state.append_content_delta(chunk)
         if preview is None:

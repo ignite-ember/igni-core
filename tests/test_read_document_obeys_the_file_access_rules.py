@@ -386,6 +386,8 @@ def test_a_read_only_session_runs_it():
 
 
 class _Judge:
+    model = "typed-decisions"
+
     def __init__(self) -> None:
         self.texts: list[str] = []
 
