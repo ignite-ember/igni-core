@@ -28,7 +28,7 @@ The actual tool list registered on the main team at session boot:
 | `Edit` | `IgniEditTools` (custom) | Targeted string-replacement editing. Kept dedicated because `sed` is fragile. |
 | `Schedule` | `ScheduleTools` (custom) | Schedule tasks for later or recurring execution. |
 | `NotebookEdit` | `NotebookTools` (custom) | Read and edit Jupyter notebook cells. |
-| `ReadDocument` | `ReadDocumentTools` (custom) | Read a PDF, Office, OpenDocument, RTF, EPUB, email, notebook, iWork, CSV or TSV file inside the project as text. |
+| `ReadDocument` | `ReadDocumentTools` (custom) | Read a PDF, Office, OpenDocument, RTF, EPUB, email, notebook, iWork, CSV or TSV file as text (inside the project; anywhere in Auto mode); a vision model also sees PNG, JPEG, GIF and WebP images. |
 | `WebSearch` | `DuckDuckGoTools` | Web search (when `permissions.web_search != "deny"`). Comes with igni-core: its `agno[ddg]` dependency brings the `ddgs` package the toolkit uses. |
 | `WebFetch` | `WebTools` (custom) | Fetch and extract URL content (when `permissions.web_fetch != "deny"`). |
 | `Orchestrate` | `OrchestrateTools` (custom) | Spawn sub-teams from the agent pool. |
@@ -213,8 +213,25 @@ note tells the model to propose writing a small reader for the format, with
 its dependencies installed outside igni (a project virtual environment, for
 example), and to ask the user first and install nothing until they agree.
 
-**Access.** Only files inside the project (`base_dir`, which a worktree
-spawn moves to its worktree) are read; links are followed before the check.
+**Images, for a model that can see.** When the calling agent's model is
+flagged `vision: true` (a registry entry's `vision`, or igni server's
+`multimodal` flag for a cloud model), a PNG, JPEG, GIF or WebP file is
+returned as the image itself, labelled `[Image read from <path> (W×H px):]`:
+inside the tool result for an `anthropic` model, and in the message after
+the tool results for an `openai_like` one (Chat Completions takes no image
+in a tool message). An image over 5 MB or 8000 px on a side is refused with
+the too-large note. A vision model's copy of the tool description gains one
+sentence saying images are read too. For a model without vision, igni's own
+included, the tool's name, description and parameters are unchanged, and an
+image path gets the "Could not read" note.
+
+**Access.** Files inside the project (`base_dir`, which a worktree spawn
+moves to its worktree) are read; links are followed before the check. In
+Auto mode (`bypassPermissions`, `--auto-approve`) a file outside the project
+is read too, decided per read from the session's mode at that moment; every
+other mode — Ask, Strict, accept-edits, plan and `--read-only` — keeps reads
+inside the project. The tool's own parameter text still says "Only files
+inside the project are read": that is model-facing text, which is frozen.
 A folder is refused unless it is an iWork bundle (`.numbers`, `.pages`,
 `.key`), and a bundle's preview is read only if it stays inside the bundle
 once links are followed.
@@ -411,15 +428,37 @@ Enables agents to schedule tasks for later or recurring execution. All agents wi
 - One-shot: `"in 30 minutes"`, `"at 5pm"`, `"tomorrow"`, `"2026-12-25 14:00"`
 - Recurring: `"daily"`, `"daily at 9am"`, `"hourly"`, `"every 2 hours"`, `"weekly"`
 
+A clock time keeps the time of day it names and is placed at its next
+occurrence: `"at 9am"` typed at 14:30 is tomorrow at 9:00, typed at 8:00 it
+is today. A date written out is read as written. A task's time is a wall
+time in its own IANA time zone (the person's, from the window's
+`set_time_zone`, else the machine's), so daily and weekly tasks keep their
+time across a DST change.
+
+**Each run is a session of its own.** Every firing opens a new chat, titled
+with the task's name and fire time, and runs the prompt there as a normal
+streamed turn: you can watch it live and read it afterwards, and it never
+touches the chat you have open. A run that pauses on an approval waits in its
+session; answering it finishes the run, and one nobody answers gives up after
+`scheduler.approval_wait_hours` (24) and says so there. A task keeps the
+sessions of its last `scheduler.keep_runs` (30) runs.
+
+**Each task has a run mode:** Ask (`default`), Auto (`bypassPermissions`) or
+Strict (`dontAsk`), held at fire time to what the organisation allows. The
+agent's tool and `/schedule` always create Ask; only the person, in igni's
+window, changes it (`set_scheduled_task_mode`).
+
 **Configuration:**
 ```yaml
 scheduler:
-  poll_interval: 30       # seconds between checking for due tasks
-  task_timeout: 300       # max seconds per task (5 min default)
-  max_concurrent: 1       # bounded concurrency (sequential by default)
+  poll_interval: 30         # seconds between checking for due tasks
+  task_timeout: 300         # max seconds a run may work before it stops or pauses (5 min default)
+  max_concurrent: 1         # bounded concurrency (sequential by default)
+  approval_wait_hours: 24   # how long a run paused on an approval waits before it gives up
+  keep_runs: 30             # a task keeps the sessions of its last N runs
 ```
 
-Scheduled tasks run in the background via `SchedulerRunner` with bounded concurrency (`asyncio.Semaphore`) and per-task timeout (`asyncio.wait_for`). A `SchedulerEvent` reaches the client when a task completes or fails.
+Scheduled tasks run in the background via `SchedulerRunner` with bounded concurrency (`asyncio.Semaphore`) and per-task timeout (`asyncio.wait_for`). The `scheduler_started` and `scheduler_completed` pushes carry the run's `session_id`, `run_id`, `fired_at` and `outcome`; `get_scheduled_task_runs` lists a task's runs. In a cloud workspace, a person's due runs wait for the VM's sign-in instead of failing ([CLOUD.md](CLOUD.md)).
 
 ---
 

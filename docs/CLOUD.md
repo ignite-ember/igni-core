@@ -780,6 +780,23 @@ is sent the state last pushed, to it alone, as it attaches. The node agent no lo
 writes or refreshes tokens; `IGNI_ACCESS_TOKEN` (fixed for the process)
 remains for a VM started without the guest contract.
 
+**A sign-in igni server did not answer** (a network error, a timeout, a
+5xx) is tried again with the session the gateway handed over, after 5, 15,
+30, 60 and 120 s, the state's message saying so; after the last try the VM
+needs a sign-in and the person is asked again. A refusal (`invalid_grant`,
+or any other 4xx but 408 and 429) is never retried and asks for a sign-in
+at once. A new sign-in replaces one waiting, a credential that became good
+meanwhile ends the tries, and the same session sent again while a retry
+waits keeps that retry's schedule.
+
+**The first turn and the models.** A VM's models come only from igni
+server, after its first sign-in, so a message that arrives before the list
+does waits for it, up to 15 s (`switch_model` waits the same way), then
+runs; with no list in time it fails with "No model configured" as before.
+The model a person picks is kept in the workspace's database, since no
+config file is read here, and is the default again after a restart while
+the server still serves it.
+
 **A person's scheduled runs and the credential** (`igni_cloud/guest/scheduled_runs.py`,
 `igni_core/core/scheduler/signals.py`). A scheduled run calls the model
 with the VM's token, so without a credential it could only fail with

@@ -101,7 +101,8 @@ You are an expert code analyst...
 | `mcp_servers` | list or `none` | no | MCP servers this agent can access (by name from `.mcp.json`); empty means all, `none` means none |
 | `max_turns` | int | no | Maximum conversation turns. Default: unlimited |
 | `temperature` | float | no | Model temperature. Default: model default |
-| `can_orchestrate` | bool | no | **Advisory only today.** Parsed and shown in the agents panel, but nothing gates on it: `OrchestrateTools` is built once for the main agent, and a spawned agent never receives it, so no sub-agent can orchestrate regardless of this value. Default: `true` |
+| `max_tokens` | int | no | Output-token limit for this agent's model, over the registry entry's. Default: the entry's (see [Registry Entry Fields](CONFIGURATION.md#registry-entry-fields)) |
+| `can_orchestrate` | bool | no | Whether this agent, when started with `spawn_agent`, gets its own `spawn_agent` / `spawn_team` one level down, up to `orchestration.max_nesting_depth` ([Recursive Nesting](#recursive-nesting-agents-that-build-teams)). Default: `true` |
 
 ### Tool Names
 
@@ -424,6 +425,38 @@ orchestration:
   max_total_agents: 50
   sub_team_timeout: 300
 ```
+
+### When a spawn asks, fails or is cut off
+
+- **Approvals.** A spawned agent or team member that needs an approval
+  pauses, and its question reaches the person like the main agent's. A
+  team whose members pause together sends one approval request carrying
+  all their questions. While anything waits on a person, the turn's clock
+  (`limits.max_turn_seconds`) and the spawn's own `sub_team_timeout` stop,
+  and its parents' with it; they restart only when the last overlapping
+  wait ends, so time spent answering never cuts a spawn off.
+- **Switching to Auto.** Changing the permission mode settles every
+  approval already waiting under the new mode, the main agent's and every
+  sub-agent's: what the mode allows is confirmed and the run goes on, as if
+  the person had answered; what it refuses or would still ask about stays.
+  A question asking for the person's input, and a safety check's question,
+  are never touched, and Bypass's last check still judges each call as it
+  runs.
+- **Failures.** A spawn whose run was cancelled, or that ended still
+  paused, is a failed spawn, not an answer: the parent gets the
+  "Error running sub-agent" result, the card ends as an error, and the
+  spawn's audit entry records it. A team member whose run failed — streamed
+  or not, a provider refusing the request included — is reported the same
+  way, its card started and ended as an error with the reason.
+- **Broadcast teams** answer with the leader's text and each member's
+  answer under the header a `spawn_agent` result uses.
+- **Cut off and restarts.** A spawn cut off by a cancel, the turn's clock
+  or its own timeout closes its card with the reason. A spawn or team that
+  paused answers with everything it streamed, before and after the pause;
+  one continued after igni restarted keeps its card and what it wrote
+  before the pause, and one the backend lost while continuing answers with
+  what its stored run holds, followed by the interrupted note. Nothing is
+  run again.
 
 ### Example: Editor That Orchestrates
 
