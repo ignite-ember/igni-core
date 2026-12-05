@@ -258,7 +258,7 @@ async def send(model: Any, system: str, tools: list[dict[str, Any]], messages: l
 async def run_mode(
     args: argparse.Namespace, root: Path, *, conversation: bool, name: str
 ) -> ModeResult:
-    model = build_model(args, args.api_key_env, conversation=conversation)
+    model = build_model(args, args.variable_name, conversation=conversation)
     system = f"Session {uuid.uuid4().hex}.\n{SYSTEM_PROMPT}"
     tools = tool_definitions()
     result = ModeResult(name=name, ttl=args.ttl)
@@ -295,7 +295,10 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
         help="e.g. https://api.anthropic.com, or a Foundry .../anthropic",
     )
     parser.add_argument(
-        "--api-key-env", required=True, help="the environment variable that holds the key"
+        "--api-key-env",
+        dest="variable_name",
+        required=True,
+        help="the environment variable that holds the key",
     )
     parser.add_argument(
         "--model", required=True, help="the model id, or the Foundry deployment name"
@@ -318,8 +321,8 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
 
 async def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
-    if not os.environ.get(args.api_key_env):
-        print(f"{args.api_key_env} is not set: export the key there first.", file=sys.stderr)
+    if not os.environ.get(args.variable_name):
+        print(f"{args.variable_name} is not set: export the key there first.", file=sys.stderr)
         return 2
     root = Path(tempfile.mkdtemp(prefix="igni-cache-"))
     try:
