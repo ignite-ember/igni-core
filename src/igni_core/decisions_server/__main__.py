@@ -20,7 +20,9 @@ per loaded checkpoint each; ``--approvals-only``
 alone and refuses extensions' calls, for a pool that serves approvals.
 
 The secret callers must send is ``IGNI_DECISIONS_SECRET``; it refuses
-to start without one. Told to stop, in-flight calls get
+to start without one. ``OTEL_EXPORTER_OTLP_ENDPOINT`` names the
+operator's collector for its traces, metrics and logs
+(:class:`~igni_core.decisions_server.telemetry.DecisionsTelemetry`). Told to stop, in-flight calls get
 :attr:`DecisionsServer.GRACE_S` and the process ends: a model still
 loading never holds it open.
 """
@@ -43,6 +45,7 @@ from igni_core.core.activity import background
 from igni_core.decisions_server.app import DecisionsApp
 from igni_core.decisions_server.model import APPROVALS_ONLY_ENV
 from igni_core.decisions_server.pool import LayaPool
+from igni_core.decisions_server.telemetry import DecisionsTelemetry
 
 SECRET_ENV = "IGNI_DECISIONS_SECRET"  # noqa: S105 — an environment variable's name, not a secret
 
@@ -110,6 +113,8 @@ class DecisionsServer:
         finally:
             if idle is not None:
                 idle.cancel()
+            if self._app.telemetry is not None:
+                self._app.telemetry.flush()
             if exit_after:
                 self._exit()
 
@@ -175,7 +180,9 @@ def main(
     if not secret:
         raise click.UsageError(f"{SECRET_ENV} must be set")
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
-    app = DecisionsApp(LayaPool(workers, approvals_only=approvals_only), secret)
+    model = LayaPool(workers, approvals_only=approvals_only)
+    telemetry = DecisionsTelemetry.from_environment(lambda: model.loaded)
+    app = DecisionsApp(model, secret, telemetry=telemetry)
     server = DecisionsServer(app, idle_seconds=idle_seconds)
     sock = socket.create_server((host, port))
     if ready_file is not None:

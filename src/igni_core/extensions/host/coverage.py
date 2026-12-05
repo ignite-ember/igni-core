@@ -137,6 +137,12 @@ NOT_REACHABLE: tuple[Unreachable, ...] = (
         what="A scheduled task's runs (`get_scheduled_task_runs`)",
         why="Not modelled yet: each run is a session of the project, which an extension reaches through `host.sessions`; the list itself is the Scheduled tasks page's.",
     ),
+    Unreachable(
+        key="telemetry",
+        what="The window's own spans (`telemetry_export`)",
+        why="A window's timings of what a person waits for, for the organisation's collector; an "
+        "extension's process exports its own, to the same collector (`OTEL_*`).",
+    ),
 )
 
 _ROWS = {row.key for row in NOT_REACHABLE}
@@ -272,6 +278,7 @@ RPC_UNREACHABLE: dict[RpcMethod, str] = {
     RpcMethod.SET_SCHEDULED_TASK_MODE: "run_mode",
     RpcMethod.SET_TIME_ZONE: "time_zone",
     RpcMethod.GET_SCHEDULED_TASK_RUNS: "run_log",
+    RpcMethod.TELEMETRY_EXPORT: "telemetry",
 }
 
 
@@ -346,10 +353,11 @@ BROADCASTS: dict[str, str] = {
 
 #: The value objects that travel *inside* a broadcast rather than as
 #: one, by class name. ``TaskSnapshot`` rides ``task_state_updated``,
-#: ``SessionListEntry`` rides ``session_list_result``.
+#: ``SessionListEntry`` rides ``session_list_result``, ``TelemetryStatus`` ``status_update``.
 BROADCAST_PARTS: dict[str, str] = {
     "TaskSnapshot": "tasks.snapshot",
     "SessionListEntry": "sessions.list",
+    "TelemetryStatus": "chat.status",
 }
 
 

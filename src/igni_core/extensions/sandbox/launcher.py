@@ -73,6 +73,7 @@ from igni_core.extensions.sandbox.proxy import (
     stop_relays,
 )
 from igni_core.extensions.sandbox.settings import SandboxSettings
+from igni_core.otlp.handoff import CollectorHandoff
 
 logger = logging.getLogger(__name__)
 
@@ -298,6 +299,7 @@ class ExtensionSandbox:
             development=development,
             network=self._network,
             run_dir=run_dir,
+            collector=CollectorHandoff.current(),
         )
         plan.home_dir.mkdir(parents=True, exist_ok=True)
         if plan.withheld:

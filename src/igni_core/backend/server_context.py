@@ -45,6 +45,7 @@ from igni_core.backend.schemas_context import (
 from igni_core.core.config.group_policy.meta import PackMetaStore
 from igni_core.core.config.group_policy.pack import PackTheme
 from igni_core.core.config.models import ModelRegistry
+from igni_core.core.observability import OtelRuntime
 from igni_core.core.session.persistence.run_history import RunHistory
 from igni_core.core.session.schemas import ContextBreakdown
 from igni_core.core.session.token_estimate import TokenEstimate
@@ -110,6 +111,7 @@ class ContextController:
             max_context=self._settings.models.max_context_window,
             permission_mode=self._session.permission_mode_value,
             theme=(theme.model_dump() or None) if theme is not None else None,
+            telemetry=msg.TelemetryStatus(enabled=OtelRuntime.current() is not None),
         )
 
     def _group_theme(self) -> PackTheme | None:

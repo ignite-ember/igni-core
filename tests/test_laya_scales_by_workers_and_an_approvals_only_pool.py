@@ -244,8 +244,8 @@ class TestTheCommandLine:
         monkeypatch.setattr(entry.DecisionsServer, "serve", lambda self, sock: sock.close())
         original = entry.DecisionsApp
 
-        def record(model, secret):
-            apps.append(original(model, secret))
+        def record(model, secret, **kwargs):
+            apps.append(original(model, secret, **kwargs))
             return apps[-1]
 
         monkeypatch.setattr(entry, "DecisionsApp", record)

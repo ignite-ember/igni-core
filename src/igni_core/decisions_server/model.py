@@ -41,6 +41,7 @@ import itertools
 import logging
 import os
 import threading
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,7 @@ from igni_core.core.decisions.schemas import (
     ModelUnavailable,
     Priority,
 )
+from igni_core.decisions_server.call_timing import CallTiming
 from igni_core.decisions_server.multilingual import ENGLISH, MultilingualCheckpoint
 
 logger = logging.getLogger(__name__)
@@ -155,8 +157,8 @@ class LayaModel:
         """Laya's answer from one checkpoint."""
         if self.approvals_only and model != APPROVALS:
             raise self._approvals_only(model)
-        router = self.load()
-        with self.gate.hold(priority):
+        router = self._timed_load()
+        with self._timed_hold(priority):
             try:
                 return LayaResult.model_validate(
                     router.predict(state, questions.wire(), model=model)
@@ -168,12 +170,12 @@ class LayaModel:
         """Laya's answer per context, from its general checkpoints, behind the approvals."""
         if self.approvals_only:
             raise self._approvals_only("its general checkpoints")
-        router = self.load()
+        router = self._timed_load()
         questions = LayaQuestions.of(request.questions)
         batch = [
             LayaBatchItem(state=context, questions=questions).wire() for context in request.contexts
         ]
-        with self.gate.hold(Priority.EXTENSION):
+        with self._timed_hold(Priority.EXTENSION):
             try:
                 batch = self.multilingual.route(router, batch)
                 return [LayaResult.model_validate(r) for r in router.predict_batch(batch)]
@@ -183,6 +185,29 @@ class LayaModel:
                 raise DecisionsUnavailable(f"Laya could not answer: {exc}") from exc
             except Exception as exc:  # noqa: BLE001 — a checkpoint loads on first use
                 raise self._unavailable(exc) from exc
+
+    def _timed_load(self) -> Any:
+        """:meth:`load`, its time counted for this call."""
+        started = time.perf_counter()
+        try:
+            return self.load()
+        finally:
+            if (timing := CallTiming.current()) is not None:
+                timing.loading_s += time.perf_counter() - started
+
+    @contextlib.contextmanager
+    def _timed_hold(self, priority: Priority) -> Iterator[None]:
+        """The gate, with the wait for it and the time holding it counted for this call."""
+        timing = CallTiming.current()
+        asked = time.perf_counter()
+        with self.gate.hold(priority):
+            held = time.perf_counter()
+            try:
+                yield
+            finally:
+                if timing is not None:
+                    timing.queued_s += held - asked
+                    timing.inference_s += time.perf_counter() - held
 
     @staticmethod
     def _approvals_only(asked: str) -> ModelUnavailable:

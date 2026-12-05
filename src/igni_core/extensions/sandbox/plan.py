@@ -15,8 +15,9 @@ from:
 * **files it may write** — its data directory, its run's temp directory
   (also its ``HOME``), and the workspace only when the grant is
   ``write``.
-* **hosts it may reach** — through the proxy only: its own service and
-  its ``permissions.egress``, narrowed to the network's own hosts when
+* **hosts it may reach** — through the proxy only: its own service, its
+  ``permissions.egress``, and the organisation's OpenTelemetry collector
+  while igni exports to one, narrowed to the network's own hosts when
   air-gapped.
 * **loopback ports** igni serves it on — the host channel and the token
   endpoint — which a process in a network namespace (Linux) or an
@@ -34,6 +35,7 @@ from urllib.parse import urlsplit
 from igni_core.core.network_policy import NetworkPolicy
 from igni_core.extensions.manifest import ExtensionManifest, Workspace
 from igni_core.extensions.sandbox.proxy import HostAllowList
+from igni_core.otlp.endpoint import OtlpEndpoint
 
 #: Glob characters: a ``workspacePaths`` entry is granted up to the first.
 _GLOB = frozenset("*?[")
@@ -106,10 +108,11 @@ class SandboxPlan:
         development: bool,
         network: NetworkPolicy,
         run_dir: Path,
+        collector: OtlpEndpoint | None = None,
     ) -> SandboxPlan:
         plan = cls(extension_id=manifest.id, run_dir=run_dir)
         plan._grant_files(manifest, command, env, cwd, bundle, data_dir, project_dir)
-        plan._grant_hosts(manifest, service_url, development, network)
+        plan._grant_hosts(manifest, service_url, development, network, collector)
         plan._note_loopback(env, service_url)
         return plan
 
@@ -202,6 +205,7 @@ class SandboxPlan:
         service_url: str | None,
         development: bool,
         network: NetworkPolicy,
+        collector: OtlpEndpoint | None = None,
     ) -> None:
         entries: list[str] = []
         if service_url:
@@ -218,6 +222,8 @@ class SandboxPlan:
             elif host and parts.scheme == "http":
                 self.plain_http_service = service_url.strip()
         entries += list(manifest.permissions.egress)
+        if collector is not None and (granted := self.collector_entry(collector)):
+            entries.append(granted)
         for entry in entries:
             pair = HostAllowList.parse(entry)
             if pair is None:
@@ -227,6 +233,21 @@ class SandboxPlan:
                 self.withheld.append(entry)
                 continue
             self.hosts.add(host, port)
+
+    @staticmethod
+    def collector_entry(collector: OtlpEndpoint) -> str | None:
+        """``host:port`` of the collector igni exports to, the scheme's port when it names none."""
+        parts = urlsplit(collector.endpoint.strip())
+        try:
+            port = parts.port
+        except ValueError:
+            return None
+        host = parts.hostname
+        if not host or parts.scheme not in ("http", "https"):
+            return None
+        default = 443 if parts.scheme == "https" else 80
+        bracketed = f"[{host}]" if ":" in host else host
+        return f"{bracketed}:{port or default}"
 
     def _note_loopback(self, env: dict[str, str], service_url: str | None) -> None:
         ports: list[int] = []

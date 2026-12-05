@@ -378,6 +378,18 @@ class CommandResult(Message):
     )
 
 
+class TelemetryStatus(BaseModel):
+    """Whether the organisation collects telemetry, for a window that times its own work."""
+
+    enabled: bool = Field(
+        description=(
+            "True when igni exports to the organisation's own OpenTelemetry collector: a window "
+            "may then hand igni its spans (`telemetry_export`) and send `traceparent` on its "
+            "messages."
+        )
+    )
+
+
 class StatusUpdate(Message):
     """The session's current state, for a status bar: token use, model, account and permission mode."""
 
@@ -433,6 +445,13 @@ class StatusUpdate(Message):
         description=(
             "Brand colour overrides from the signed-in account's group, keyed by theme token. "
             "Null for igni's own palette."
+        ),
+    )
+    telemetry: TelemetryStatus | None = Field(
+        default=None,
+        description=(
+            "Whether the organisation collects telemetry. Null from an igni that does not say, "
+            "which a window reads as off."
         ),
     )
 
@@ -572,6 +591,7 @@ class RunPaused(RunScopedMessage):
 
 
 __all__ = [
+    "TelemetryStatus",
     "ContentDelta",
     "ToolStarted",
     "ToolCompleted",

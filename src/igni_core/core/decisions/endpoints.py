@@ -38,6 +38,7 @@ from igni_core.core.decisions.kill_on_close import KillOnClose
 from igni_core.core.decisions.no_decisions import NoDecisions
 from igni_core.core.decisions.schemas import DecisionsUnavailable
 from igni_core.core.layer import layers
+from igni_core.otlp.handoff import CollectorHandoff
 
 URL_ENV = "IGNI_DECISIONS_URL"
 TOKEN_ENV = "IGNI_DECISIONS_TOKEN"  # noqa: S105 — an environment variable's name, not a secret
@@ -139,7 +140,8 @@ class LocalDecisions:
         home = self._home = Path(tempfile.mkdtemp(prefix="igni-decisions-"))
         ready = home / "port"
         log = (home / "service.log").open("ab")
-        env = dict(os.environ, **{SECRET_ENV: self._secret})
+        # Its collector is this backend's, or none.
+        env = dict(CollectorHandoff.child_environment(os.environ), **{SECRET_ENV: self._secret})
         command = [
             sys.executable,
             "-m",

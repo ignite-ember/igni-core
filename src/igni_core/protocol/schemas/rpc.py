@@ -34,7 +34,7 @@ from typing import Any, ClassVar, Literal, Self
 from pydantic import Field, model_validator
 
 from igni_core.protocol.json_value import WireJson
-from igni_core.protocol.schemas.envelope import Direction, Message
+from igni_core.protocol.schemas.envelope import Direction, Message, TracedMessage
 
 
 class RpcErrorCode(StrEnum):
@@ -72,7 +72,7 @@ _ERROR_DOCS: dict[RpcErrorCode, str] = {
 }
 
 
-class RPCRequest(Message):
+class RPCRequest(TracedMessage):
     """A call to one of igni's methods. igni answers with an ``rpc_response`` carrying the same ``id``."""
 
     type: Literal["rpc_request"] = "rpc_request"

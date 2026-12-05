@@ -31,6 +31,7 @@
       "id",
       "session_id",
       "text",
+      "traceparent",
       "type"
     ],
     "command_result": [
@@ -95,6 +96,7 @@
       "event_seq",
       "id",
       "session_id",
+      "traceparent",
       "type"
     ],
     "info": [
@@ -176,6 +178,7 @@
       "id",
       "method",
       "session_id",
+      "traceparent",
       "type"
     ],
     "rpc_response": [
@@ -283,6 +286,7 @@
       "output_tokens",
       "permission_mode",
       "session_id",
+      "telemetry",
       "theme",
       "type"
     ],
@@ -384,6 +388,7 @@
       "id",
       "session_id",
       "text",
+      "traceparent",
       "type"
     ],
     "user_message_received": [

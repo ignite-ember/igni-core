@@ -817,6 +817,12 @@
           "title": "Text",
           "type": "string"
         },
+        "traceparent": {
+          "default": "",
+          "description": "The W3C trace context of the action this message is part of, when the organisation collects telemetry; igni continues that trace. Empty otherwise.",
+          "title": "Traceparent",
+          "type": "string"
+        },
         "type": {
           "const": "command",
           "default": "command",
@@ -2550,6 +2556,12 @@
           "default": "",
           "description": "The session the message is for (sent to igni) or from (sent by igni). Empty: the default session, or none in particular.",
           "title": "Session Id",
+          "type": "string"
+        },
+        "traceparent": {
+          "default": "",
+          "description": "The W3C trace context of the action this message is part of, when the organisation collects telemetry; igni continues that trace. Empty otherwise.",
+          "title": "Traceparent",
           "type": "string"
         },
         "type": {
@@ -4349,6 +4361,326 @@
       ],
       "title": "OrchestrateEventPayload"
     },
+    "OtlpAnyValue": {
+      "description": "One attribute value: a string, a flag, an integer (as a decimal string) or a number.",
+      "properties": {
+        "boolValue": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A flag.",
+          "title": "Boolvalue"
+        },
+        "doubleValue": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A number.",
+          "title": "Doublevalue"
+        },
+        "intValue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An integer, as a decimal string.",
+          "title": "Intvalue"
+        },
+        "stringValue": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A string value.",
+          "title": "Stringvalue"
+        }
+      },
+      "title": "OtlpAnyValue",
+      "type": "object"
+    },
+    "OtlpEvent": {
+      "description": "Something that happened during a span.",
+      "properties": {
+        "attributes": {
+          "default": [],
+          "description": "The event's attributes.",
+          "items": {
+            "$ref": "#/defs/OtlpKeyValue"
+          },
+          "maxItems": 64,
+          "title": "Attributes",
+          "type": "array"
+        },
+        "name": {
+          "description": "What happened.",
+          "maxLength": 256,
+          "title": "Name",
+          "type": "string"
+        },
+        "timeUnixNano": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "0",
+          "description": "When, in nanoseconds since the epoch.",
+          "title": "Timeunixnano"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "OtlpEvent",
+      "type": "object"
+    },
+    "OtlpKeyValue": {
+      "description": "One attribute.",
+      "properties": {
+        "key": {
+          "description": "The attribute's name.",
+          "maxLength": 128,
+          "title": "Key",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/defs/OtlpAnyValue",
+          "default": {
+            "boolValue": null,
+            "doubleValue": null,
+            "intValue": null,
+            "stringValue": null
+          },
+          "description": "Its value."
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "OtlpKeyValue",
+      "type": "object"
+    },
+    "OtlpResource": {
+      "description": "What recorded the spans: the window's `service.name` and its host.",
+      "properties": {
+        "attributes": {
+          "default": [],
+          "description": "The resource's attributes.",
+          "items": {
+            "$ref": "#/defs/OtlpKeyValue"
+          },
+          "maxItems": 32,
+          "title": "Attributes",
+          "type": "array"
+        }
+      },
+      "title": "OtlpResource",
+      "type": "object"
+    },
+    "OtlpResourceSpans": {
+      "description": "The spans of one resource.",
+      "properties": {
+        "resource": {
+          "$ref": "#/defs/OtlpResource",
+          "default": {
+            "attributes": []
+          },
+          "description": "What recorded them."
+        },
+        "scopeSpans": {
+          "default": [],
+          "description": "The spans, by scope.",
+          "items": {
+            "$ref": "#/defs/OtlpScopeSpans"
+          },
+          "maxItems": 8,
+          "title": "Scopespans",
+          "type": "array"
+        }
+      },
+      "title": "OtlpResourceSpans",
+      "type": "object"
+    },
+    "OtlpScope": {
+      "description": "The instrumentation scope the spans were recorded under.",
+      "properties": {
+        "name": {
+          "default": "",
+          "description": "The scope's name.",
+          "maxLength": 128,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "title": "OtlpScope",
+      "type": "object"
+    },
+    "OtlpScopeSpans": {
+      "description": "The spans of one instrumentation scope.",
+      "properties": {
+        "scope": {
+          "$ref": "#/defs/OtlpScope",
+          "default": {
+            "name": ""
+          },
+          "description": "The scope."
+        },
+        "spans": {
+          "default": [],
+          "description": "Its spans.",
+          "items": {
+            "$ref": "#/defs/OtlpSpan"
+          },
+          "maxItems": 512,
+          "title": "Spans",
+          "type": "array"
+        }
+      },
+      "title": "OtlpScopeSpans",
+      "type": "object"
+    },
+    "OtlpSpan": {
+      "description": "One span of the window's.",
+      "properties": {
+        "attributes": {
+          "default": [],
+          "description": "The span's attributes.",
+          "items": {
+            "$ref": "#/defs/OtlpKeyValue"
+          },
+          "maxItems": 128,
+          "title": "Attributes",
+          "type": "array"
+        },
+        "endTimeUnixNano": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "description": "When it ended, in nanoseconds.",
+          "title": "Endtimeunixnano"
+        },
+        "events": {
+          "default": [],
+          "description": "What happened during it.",
+          "items": {
+            "$ref": "#/defs/OtlpEvent"
+          },
+          "maxItems": 64,
+          "title": "Events",
+          "type": "array"
+        },
+        "kind": {
+          "default": 1,
+          "description": "1 internal, 2 server, 3 client.",
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Kind",
+          "type": "integer"
+        },
+        "name": {
+          "description": "What the span times.",
+          "maxLength": 256,
+          "title": "Name",
+          "type": "string"
+        },
+        "parentSpanId": {
+          "default": "",
+          "description": "Its parent span; empty for a root.",
+          "pattern": "^([0-9a-f]{16})?$",
+          "title": "Parentspanid",
+          "type": "string"
+        },
+        "spanId": {
+          "description": "The span, 16 hex digits.",
+          "pattern": "^[0-9a-f]{16}$",
+          "title": "Spanid",
+          "type": "string"
+        },
+        "startTimeUnixNano": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "description": "When it started, in nanoseconds.",
+          "title": "Starttimeunixnano"
+        },
+        "status": {
+          "$ref": "#/defs/OtlpStatus",
+          "default": {
+            "code": 0
+          },
+          "description": "How it ended."
+        },
+        "traceId": {
+          "description": "The trace, 32 hex digits.",
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Traceid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "traceId",
+        "spanId",
+        "name",
+        "startTimeUnixNano",
+        "endTimeUnixNano"
+      ],
+      "title": "OtlpSpan",
+      "type": "object"
+    },
+    "OtlpStatus": {
+      "description": "How a span ended: 0 unset, 1 ok, 2 error. Its message is never read.",
+      "properties": {
+        "code": {
+          "default": 0,
+          "description": "0 unset, 1 ok, 2 error.",
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Code",
+          "type": "integer"
+        }
+      },
+      "title": "OtlpStatus",
+      "type": "object"
+    },
     "OutputStyleChangedEventPayload": {
       "additionalProperties": false,
       "description": "The session's output style changed.\n\nLets a client update whatever shows the active style without\npolling.",
@@ -5959,6 +6291,12 @@
           "default": "",
           "description": "The session the message is for (sent to igni) or from (sent by igni). Empty: the default session, or none in particular.",
           "title": "Session Id",
+          "type": "string"
+        },
+        "traceparent": {
+          "default": "",
+          "description": "The W3C trace context of the action this message is part of, when the organisation collects telemetry; igni continues that trace. Empty otherwise.",
+          "title": "Traceparent",
           "type": "string"
         },
         "type": {
@@ -8495,6 +8833,18 @@
           "title": "Session Id",
           "type": "string"
         },
+        "telemetry": {
+          "anyOf": [
+            {
+              "$ref": "#/defs/TelemetryStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether the organisation collects telemetry. Null from an igni that does not say, which a window reads as off."
+        },
         "theme": {
           "anyOf": [
             {
@@ -9038,6 +9388,66 @@
         }
       },
       "title": "TeamTurn",
+      "type": "object"
+    },
+    "TelemetryExportArgs": {
+      "additionalProperties": false,
+      "description": "An OTLP/JSON `ExportTraceServiceRequest`: the window's spans, by resource and scope.",
+      "properties": {
+        "resourceSpans": {
+          "default": [],
+          "description": "The spans, as OTLP's JSON encoding writes them.",
+          "items": {
+            "$ref": "#/defs/OtlpResourceSpans"
+          },
+          "maxItems": 8,
+          "title": "Resourcespans",
+          "type": "array"
+        }
+      },
+      "title": "TelemetryExportArgs",
+      "type": "object"
+    },
+    "TelemetryExportResult": {
+      "description": "What igni did with a batch of the window's spans.",
+      "properties": {
+        "accepted": {
+          "default": 0,
+          "description": "Spans handed to igni's exporter.",
+          "title": "Accepted",
+          "type": "integer"
+        },
+        "dropped": {
+          "default": 0,
+          "description": "Spans not exported: telemetry is off, the batch was over its limits, or the window sent too many too fast.",
+          "title": "Dropped",
+          "type": "integer"
+        },
+        "exporting": {
+          "description": "Whether igni exports to the organisation's collector; false drops every span.",
+          "title": "Exporting",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "exporting"
+      ],
+      "title": "TelemetryExportResult",
+      "type": "object"
+    },
+    "TelemetryStatus": {
+      "description": "Whether the organisation collects telemetry, for a window that times its own work.",
+      "properties": {
+        "enabled": {
+          "description": "True when igni exports to the organisation's own OpenTelemetry collector: a window may then hand igni its spans (`telemetry_export`) and send `traceparent` on its messages.",
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "title": "TelemetryStatus",
       "type": "object"
     },
     "TerminalAck": {
@@ -10264,6 +10674,12 @@
           "default": "",
           "description": "The message.",
           "title": "Text",
+          "type": "string"
+        },
+        "traceparent": {
+          "default": "",
+          "description": "The W3C trace context of the action this message is part of, when the organisation collects telemetry; igni continues that trace. Empty otherwise.",
+          "title": "Traceparent",
           "type": "string"
         },
         "type": {
@@ -14398,6 +14814,25 @@
       "streams": [],
       "summary": "Make the session this request is routed to continue another stored session.",
       "timeout_seconds": 30
+    },
+    "telemetry_export": {
+      "access": "client",
+      "area": "telemetry",
+      "args": {
+        "$ref": "#/defs/TelemetryExportArgs"
+      },
+      "correlate": null,
+      "doc": "Export a batch of the window's spans through igni's own pipeline.\n\nTakes an OTLP/JSON `ExportTraceServiceRequest` (`resourceSpans`).\nThe window sends one only while `status_update.telemetry.enabled`\nsays the organisation collects telemetry; igni exports the spans with\nits own exporter and the collector's credentials, so the window never\nreaches the collector. Each span keeps its names, ids, timings and\noutcome: string values are redacted and cut, and without\n`capture_content` only the attributes igni's own spans keep are\nexported. Returns `exporting` (false drops everything), and how\nmany spans were `accepted` and `dropped` \u2014 a batch over 512\nspans, or past 3000 spans a minute, is dropped whole.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/TelemetryExportResult"
+      },
+      "scope": "igni",
+      "streams": [],
+      "summary": "Export a batch of the window's spans through igni's own pipeline.",
+      "timeout_seconds": 10
     },
     "terminal_attach": {
       "access": "window",

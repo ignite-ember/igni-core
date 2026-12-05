@@ -14,14 +14,14 @@ from typing import ClassVar, Literal
 
 from pydantic import Field
 
-from igni_core.protocol.schemas.envelope import Direction, Message
+from igni_core.protocol.schemas.envelope import Direction, Message, TracedMessage
 
 # HITLAction / HITLChoice are referenced by docstrings only —
 # the wire uses raw ``str`` for forward-compat. Producers import
 # the enums directly from :mod:`.enums` for typed dispatch.
 
 
-class UserMessage(Message):
+class UserMessage(TracedMessage):
     """The person sends a chat message, starting a run.
 
     A run waiting on an approval ends with it, and its approvals are
@@ -127,7 +127,7 @@ class HITLDecision(Message):
     )
 
 
-class HITLResponseBatch(Message):
+class HITLResponseBatch(TracedMessage):
     """The person's answers to every approval request of one pause, sent
     together: a request left out is taken as rejected."""
 
@@ -138,7 +138,7 @@ class HITLResponseBatch(Message):
     )
 
 
-class Command(Message):
+class Command(TracedMessage):
     """A slash command the person typed. igni answers with a ``command_result``."""
 
     type: Literal["command"] = "command"

@@ -58,6 +58,7 @@ from igni_core.protocol.schemas.be_events import (
     TaskSnapshot,
     TaskStateUpdated,
     TaskUpdated,
+    TelemetryStatus,
     ToolCompleted,
     ToolError,
     ToolStarted,
@@ -73,7 +74,7 @@ from igni_core.protocol.schemas.enums import (
     SchedulerEventType,
     SentimentKind,
 )
-from igni_core.protocol.schemas.envelope import Message, RunHeader, RunScopedMessage
+from igni_core.protocol.schemas.envelope import Message, RunHeader, RunScopedMessage, TracedMessage
 from igni_core.protocol.schemas.fe_actions import (
     Cancel,
     CancelLogin,
@@ -134,8 +135,31 @@ from igni_core.protocol.schemas.push_payloads import (
     UserSentimentPayload,
 )
 from igni_core.protocol.schemas.rpc import RpcErrorCode, RPCRequest, RPCResponse
+from igni_core.protocol.schemas.telemetry import (
+    OtlpAnyValue,
+    OtlpEvent,
+    OtlpKeyValue,
+    OtlpResource,
+    OtlpResourceSpans,
+    OtlpScope,
+    OtlpScopeSpans,
+    OtlpSpan,
+    OtlpStatus,
+    TelemetryExportResult,
+)
 
 __all__ = [
+    "OtlpAnyValue",
+    "OtlpEvent",
+    "OtlpKeyValue",
+    "OtlpResource",
+    "OtlpResourceSpans",
+    "OtlpScope",
+    "OtlpScopeSpans",
+    "OtlpSpan",
+    "OtlpStatus",
+    "TelemetryExportResult",
+    "TracedMessage",
     # Envelope + shared value objects
     "Message",
     "RunHeader",
@@ -167,6 +191,7 @@ __all__ = [
     "SessionListEntry",
     "SessionListResult",
     "StatusUpdate",
+    "TelemetryStatus",
     "StreamingDone",
     "TaskCreated",
     "TaskIteration",
