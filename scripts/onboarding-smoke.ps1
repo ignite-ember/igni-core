@@ -277,6 +277,14 @@ if (-not $Ready) {
 $Elapsed = [int]((Get-Date) - $StepStart).TotalSeconds
 Write-Host "  backend ready on ws://127.0.0.1:$WsPort (${Elapsed}s)"
 
+# Still up one poll after it said ready, as in onboarding-smoke.sh: a backend
+# that prints the line and falls over is not a running backend.
+Start-Sleep -Seconds 1
+if ($BeProc.HasExited) {
+    Write-Host "x backend died after ready signal" -ForegroundColor Red
+    throw "backend died after ready"
+}
+
 # Clean shutdown — Windows doesn't have a clean SIGTERM analogue
 # for ``Start-Process``-spawned processes, so we go straight to
 # ``Stop-Process``. The BE's atexit handlers run via Python's
