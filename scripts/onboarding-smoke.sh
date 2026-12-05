@@ -256,14 +256,24 @@ BE_PID=$!
 READY_TIMEOUT="${SMOKE_READY_TIMEOUT:-60}"
 READY=false
 for _ in $(seq 1 "$READY_TIMEOUT"); do
+    # Alive first, then the line: a backend writes its ready line before it can
+    # exit, so one found dead here has already written everything it will. The
+    # other order misnamed a backend that printed ready and died between the two
+    # checks as one that never signalled ready.
+    ALIVE=true
+    kill -0 "$BE_PID" 2>/dev/null || ALIVE=false
     if grep -q '"status":\s*"ready"' "$BE_STDOUT" 2>/dev/null; then
+        if [[ "$ALIVE" != true ]]; then
+            echo "✗ backend died after ready signal" >&2
+            exit 1
+        fi
         STEP_TIME=$(($(date +%s) - STEP_START))
         WS_PORT=$(grep -o '"ws_port":\s*[0-9]\+' "$BE_STDOUT" | head -1 | grep -o '[0-9]\+')
         echo "  backend ready on ws://127.0.0.1:$WS_PORT (${STEP_TIME}s)"
         READY=true
         break
     fi
-    if ! kill -0 "$BE_PID" 2>/dev/null; then
+    if [[ "$ALIVE" != true ]]; then
         echo "✗ backend exited before signalling ready" >&2
         echo "--- stdout ---" >&2
         cat "$BE_STDOUT" >&2
@@ -291,6 +301,9 @@ if [[ "$READY" != true ]]; then
     exit 1
 fi
 
+# Still up one poll after it said ready: a backend that prints the line and
+# falls over is not a running backend.
+sleep 1
 if ! kill -0 "$BE_PID" 2>/dev/null; then
     echo "✗ backend died after ready signal" >&2
     exit 1

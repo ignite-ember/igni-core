@@ -30,6 +30,12 @@ DECLARED_GATES: dict[str, str] = {
         "packages/ — so the test skips without one. CI's test job builds "
         "one and sets it, and under CI the test fails rather than skip."
     ),
+    "IGNI_PWSH": (
+        "A command that runs PowerShell, for the test that runs step 6 of "
+        "scripts/onboarding-smoke.ps1. Without it the test uses `pwsh` on PATH "
+        "and skips when there is none; Linux CI has no PowerShell, and the "
+        "whole script runs on Windows in release-readiness.yml instead."
+    ),
     "IGNI_SDK_DIR": (
         "Where igni-sdk is checked out (tests/siblings.py). The tests that drive "
         "a real extension built with the SDK, or read its example extensions, "

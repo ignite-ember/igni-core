@@ -72,8 +72,22 @@ case "$BACKEND" in
         echo '{"status": "ready", "ws_port": 4242}'
         while :; do sleep 0.2; done ;;
     dies-after-ready) echo '{"status": "ready", "ws_port": 4242}'; exit 0 ;;
+    dies-during-the-check) sleep 0.2; echo '{"status": "ready", "ws_port": 4242}'; exit 0 ;;
     exits-early) echo "boot failed on stdout"; echo "boom on stderr" >&2; exit 3 ;;
 esac
+"""
+
+
+# grep, which with SLOW_READY_CHECK set answers the ready check only after the
+# backend has had time to print and exit: the interleaving that once named a
+# backend that died after its ready line as one that never printed it.
+GREP = """#!/usr/bin/env bash
+if [[ -n "$SLOW_READY_CHECK" && "$*" == *'"status"'* ]]; then
+    /usr/bin/grep "$@"; code=$?
+    sleep 0.6
+    exit $code
+fi
+exec /usr/bin/grep "$@"
 """
 
 
@@ -99,7 +113,7 @@ def smoke(tmp_path):
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for name, body in (("curl", CURL), ("uname", UNAME), ("uv", UV)):
+    for name, body in (("curl", CURL), ("uname", UNAME), ("uv", UV), ("grep", GREP)):
         (bin_dir / name).write_text(body)
         (bin_dir / name).chmod(0o755)
     (tmp_path / "python-stub").write_text(PYTHON)
@@ -344,6 +358,14 @@ class TestTheBackend:
         assert "backend died after ready signal" in r.err
         assert "Onboarding smoke passed" not in r.out
         assert r.log_dir.exists()
+
+    def test_a_backend_that_dies_while_its_ready_line_is_checked_died_after_ready(self, smoke):
+        """It printed the line and exited between the script's two checks."""
+        r = smoke(backend="dies-during-the-check", SLOW_READY_CHECK="1")
+
+        assert r.code == 1
+        assert "backend died after ready signal" in r.err
+        assert "exited before signalling ready" not in r.err
 
     def test_a_backend_that_stops_on_sigterm_is_gone_when_the_script_ends(self, smoke, tmp_path):
         started = time.monotonic()
