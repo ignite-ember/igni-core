@@ -1035,6 +1035,13 @@ span the organisation and producer (`igni.org.id`, `igni.producer.id`). Three
 metrics: `igni.agent.runs` (with `igni.agent.run.duration`), `igni.llm.tokens`
 by direction, and `igni.tool.calls` by outcome (`ok`, `error`, `denied`).
 
+`igni.llm.tokens`' directions (`igni.token.direction`) are `input`, `output`,
+and the prompt cache's `cache_read` and `cache_write`. Each is the provider's
+own figure: Anthropic's `input` leaves out the tokens the cache read and wrote,
+so a Claude prompt is `input` + `cache_read` + `cache_write`; an
+OpenAI-compatible or Gemini provider's `input` already includes its
+`cache_read`, and it reports no `cache_write`.
+
 **What is not, unless `capture_content: true`:** prompts, responses, file
 content, tool arguments and results, error messages and stack traces, and full
 URLs. Spans keep only an allow-listed set of attributes; anything else the

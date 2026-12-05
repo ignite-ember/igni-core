@@ -8,10 +8,15 @@ signed in) — and counts each finished span into three metrics:
 
 * ``igni.agent.runs`` — runs, by agent or team and outcome, with
   ``igni.agent.run.duration`` beside it;
-* ``igni.llm.tokens`` — tokens, by model and direction (``input`` /
-  ``output``);
+* ``igni.llm.tokens`` — tokens, by model and direction (``input``,
+  ``output``, and the prompt cache's ``cache_read`` and ``cache_write``);
 * ``igni.tool.calls`` — tool calls, by tool, outcome and permission
   decision.
+
+Each direction is the provider's own figure. Anthropic's input leaves out
+the tokens its cache read and wrote, so a Claude prompt is ``input`` plus
+``cache_read`` plus ``cache_write``; an OpenAI-compatible or Gemini
+provider's input already holds its cache reads, and it reports no writes.
 
 An outcome is ``ok`` or ``error`` from the span's status, and a tool call
 igni's permission pipeline refused is ``denied`` (its span carries
@@ -41,6 +46,8 @@ class SpanAttribute:
     MODEL: ClassVar[str] = "llm.model_name"
     PROMPT_TOKENS: ClassVar[str] = "llm.token_count.prompt"
     COMPLETION_TOKENS: ClassVar[str] = "llm.token_count.completion"
+    CACHE_READ_TOKENS: ClassVar[str] = "llm.token_count.prompt_details.cache_read"
+    CACHE_WRITE_TOKENS: ClassVar[str] = "llm.token_count.prompt_details.cache_write"
     TOOL_NAME: ClassVar[str] = "tool.name"
     ORG: ClassVar[str] = "igni.org.id"
     PRODUCER: ClassVar[str] = "igni.producer.id"
@@ -94,6 +101,8 @@ class RunSpanProcessor(SpanProcessor):
             for direction, key in (
                 ("input", SpanAttribute.PROMPT_TOKENS),
                 ("output", SpanAttribute.COMPLETION_TOKENS),
+                ("cache_read", SpanAttribute.CACHE_READ_TOKENS),
+                ("cache_write", SpanAttribute.CACHE_WRITE_TOKENS),
             ):
                 count = attributes.get(key)
                 if isinstance(count, int) and count > 0:
