@@ -93,9 +93,9 @@ of its own.
 - **Air-gapped operation.** One switch, `air_gapped: true`, stops every
   outbound connection igni makes on its own. [Running air-gapped](#running-air-gapped).
 - **Auditability.** A JSON-lines audit log on the machine
-  (`~/.igni/audit.log`), OpenTelemetry traces and metrics to your own
-  collector (each agent run, model call and tool call, with igni's
-  permission decision; prompts and code left out by default), and the
+  (`~/.igni/audit.log`), OpenTelemetry traces, metrics and logs to your own
+  collector and to no other (each agent run, model call and tool call, with
+  igni's permission decision; prompts and code left out by default), and the
   organisation's append-only audit trail in igni server.
   [OpenTelemetry](docs/CONFIGURATION.md#opentelemetry).
 - **Verifiable releases.** Every release carries SHA-256 checksums,

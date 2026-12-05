@@ -219,6 +219,8 @@ Heavy, read-only things run **once per node**, not once per producer.
 | Embedders, if any producer-side feature needs one | proposed, same pattern |
 | Inference | unchanged: igni server's proxy |
 
+**Telemetry.** A VM's igni exports to the collector its group policy names in `telemetry.otlp`, by the same rules as a desktop's ([CONFIGURATION.md](CONFIGURATION.md#opentelemetry)): none named, nothing exported, and a guest image without igni-core's `otel` extra exports nothing and logs why. Its calls to igni server, the decisions relay among them, carry the run's `traceparent`, and a decisions service that exports continues it, so a turn is one trace from the VM to Laya.
+
 ### Memory per producer
 
 Measured on Linux arm64 (backend plus three extension processes, after

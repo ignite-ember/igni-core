@@ -519,6 +519,7 @@ Audit logs are useful for:
 - Environment variables keep secrets out of config files
 - Tool filtering limits which agents access which MCP tools
 - Each MCP server runs in its own process (isolation)
+- While igni exports telemetry, a tool call's `_meta` carries the run's `traceparent` (the trace and span ids and the sampled flag, nothing of the call); with nothing exported it carries none
 
 ### 8. Hooks Security
 
@@ -829,7 +830,7 @@ true` turns every one of these off ([CONFIGURATION.md](CONFIGURATION.md),
 | Anthropic's plugin marketplace (github.com) | **Off** | `plugins.default_marketplace: true`, or `/plugin marketplace add`, on request |
 | Plugin, extension and MCP installs and updates | On request | Only what you install, from where you name |
 | Agno's run telemetry | Off | Never on unless `AGNO_TELEMETRY=true` is set, and overruled when air-gapped |
-| OpenTelemetry export | Off | Only to a collector an administrator names |
+| OpenTelemetry export | Off | Only to a collector an administrator names; igni's window, its extensions and its decisions service send to that collector or to none, and prompts, code and tool arguments stay out unless `capture_content` is on ([CONFIGURATION.md](CONFIGURATION.md#opentelemetry)) |
 
 **The web asks, and that is decided, not provisional.** In the normal modes a
 web search or URL fetch waits for a person's yes (`--strict` denies it unless a
