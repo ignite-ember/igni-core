@@ -986,8 +986,8 @@ the first time a decision needs it, and `english` answers until it is there.
 
 ## OpenTelemetry
 
-igni can send traces and metrics to **your own** OpenTelemetry collector, over
-OTLP. It is off by default and there is **no default endpoint**: with none
+igni can send traces, metrics and logs to **your own** OpenTelemetry collector,
+over OTLP. It is off by default and there is **no default endpoint**: with none
 configured nothing is exported, and the OpenTelemetry SDK is not set up at all.
 It needs the `otel` extra (`pip install -e '.[otel]'`); without it a
 configured endpoint is ignored with a warning.
@@ -1041,6 +1041,71 @@ URLs. Spans keep only an allow-listed set of attributes; anything else the
 instrumentation records is dropped before export. With `capture_content: true`
 spans are exported as recorded — prompts, code and tool arguments included —
 so set it only for a collector that may hold your source.
+
+**Logs.** igni's own log records — every `igni_core` module's, INFO and up,
+the lines its log file keeps; not DEBUG, and not other libraries' — go to the
+same collector, each with the trace and span it was written in, so Grafana
+links a log line to its turn. Each record's message is redacted before it is
+exported: bearer and basic credentials, JWTs, API keys (`sk-…`, `AKIA…`,
+`ghp_…`, `xox…-`, `AIza…`, `glpat-…`), `password=` / `token=` / `api_key=` /
+`secret=` style values, and every URL cut to its scheme, host and port (no
+path, query string or user). A message is cut at 8,192 characters. Attributes
+are named, never copied from the record: `code.function.name`,
+`code.line.number`, `code.file.path`, and an exception's `exception.type` —
+its message and stack trace only with `capture_content: true`, redacted.
+
+**The window's spans.** While igni exports, its status says so
+(`status_update.telemetry.enabled`), and the igni app times what a person
+waits for — a run to its first event and its end, each RPC, a command, an
+approval, the page's load, an uncaught error by its type. The app hands
+those spans to igni (`telemetry_export`, OTLP/JSON) and igni exports them
+with its own pipeline, credentials and rules: the window never reaches the
+collector. igni takes at most 512 spans a batch and 3,000 a minute, redacts
+and cuts every string value to 256 characters, exports them as the window's
+(`service.name` `igni-app`, `igni.app.host`) with igni's deployment
+environment, and scrubs them like its own spans without `capture_content`.
+The app's messages carry the span's `traceparent`, and igni continues it:
+the run's spans, and a server span per RPC (`rpc <method>`, with
+`rpc.system`, `rpc.method` and the error code as `error.type`), are children
+of the window's — and through igni's httpx calls, igni server's are too.
+
+**Extensions.** An extension's process igni starts is given the same
+collector — `OTEL_EXPORTER_OTLP_ENDPOINT`, `…_PROTOCOL`, `…_HEADERS`, the
+`…_CERTIFICATE` / `…_CLIENT_KEY` / `…_CLIENT_CERTIFICATE` / `…_COMPRESSION` /
+`…_TIMEOUT` igni itself was started with, `IGNI_OTEL_CAPTURE_CONTENT` when
+`capture_content` is on, and `OTEL_RESOURCE_ATTRIBUTES` with the manifest's
+`service.version` — and no `OTEL_SERVICE_NAME`: it reports as its extension
+id. While igni exports nothing, the process is told nothing, and a bundle
+cannot name a collector of its own. Its sandbox may reach the collector's
+host and port, and no other new host; under `air_gapped` only a collector
+inside the network.
+
+**The decisions service** (Laya, `python -m igni_core.decisions_server`)
+exports when `OTEL_EXPORTER_OTLP_ENDPOINT` names a collector in its own
+environment (it reads no settings), as `igni-decisions` unless
+`OTEL_SERVICE_NAME` says otherwise, with the `otel` extra installed
+(`igni-core[decisions,otel]`). The one a desktop backend starts is given the
+backend's collector, or none — never one the backend refused. Each
+`/v1/predict` and `/v1/decide` call is a server span (`POST /v1/predict`)
+continuing the caller's `traceparent`, so igni → igni server → Laya is one
+trace, with `igni.decisions.route`, `igni.decisions.checkpoint`,
+`igni.decisions.priority` (`approval` or `extension`),
+`igni.decisions.questions`, `igni.decisions.contexts`,
+`igni.decisions.truncated`, `igni.decisions.outcome` (`ok`, `unavailable`,
+`unauthorized`, `invalid`, `error`), `http.response.status_code`, and its
+`igni.decisions.queue_time_s`, `igni.decisions.inference_time_s` and
+`igni.decisions.load_time_s`. Metrics: `igni.decisions.duration`,
+`igni.decisions.queue.duration`, `igni.decisions.inference.duration`,
+`igni.decisions.model.load.duration` (histograms, seconds),
+`igni.decisions.questions`, `igni.decisions.active` and
+`igni.decisions.model.loaded`. Its WARNING-and-up log lines go too,
+redacted. Never exported: the contexts and questions asked, and Laya's
+answers.
+
+**Resource.** Every igni process reports `service.name`, `service.namespace`
+(`igni`), `service.version` and `service.instance.id`; a deployment
+environment named in `OTEL_RESOURCE_ATTRIBUTES` (`deployment.environment.name`,
+or the older `deployment.environment`) is reported under both names.
 
 This is not Agno's own telemetry. Agno posts a metadata event for every run to
 `os-api.agno.com` unless told not to; igni sets `AGNO_TELEMETRY=false` in every
