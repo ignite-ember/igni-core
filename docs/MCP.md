@@ -90,7 +90,7 @@ MCP Servers  2 connected / 3 total
 
 ## Tracing
 
-While igni exports to your OpenTelemetry collector ([Configuration](CONFIGURATION.md#opentelemetry)), each `tools/call` carries the run's W3C trace context in its `_meta` (`traceparent`, and `tracestate` when there is one). A server that traces can continue it, so its spans join the turn's trace. With nothing exported no trace context is sent.
+While igni exports to your OpenTelemetry collector ([Configuration](CONFIGURATION.md#opentelemetry)), each tool call igni sends to an MCP server carries the run's W3C trace context in its `_meta` (`traceparent`, and `tracestate` when there is one). A server that traces can continue it, so its spans join the turn's trace. With nothing exported no trace context is sent.
 
 ## Best Practices
 
