@@ -57,7 +57,7 @@ class ReadDocumentTools(Toolkit):
         Plain-text and code files are not for this tool: read them with the shell, as before. A long document is cut, and the cut says which part to ask for next.
 
         Args:
-            path: The document's path, absolute or relative to the project. Only files inside the project are read.
+            path: The document's path, absolute or relative to the project.
             part: Which part to read, as a range: "21-40", "21-" (to the end) or "21". It counts pages in a PDF (or an Apple file's preview), slides in a deck, sheets in a workbook, rows in a CSV or TSV, chapters in an EPUB, cells in a notebook, and paragraphs in a Word, OpenDocument or RTF document or an email's body. For rows of one sheet, write the sheet's name first: "Sales!501-". Leave it empty to read from the start.
         """
         return await asyncio.to_thread(self._read, path, part, self._sees_images(agent, team))
