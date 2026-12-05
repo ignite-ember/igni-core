@@ -57,7 +57,8 @@ class ApproverTokens(Protocol):
 
 
 #: Calls only igni's window makes: each loosens a rule the agent is held to,
-#: speaks as a page, changes whom igni acts for, or is the person's own shell.
+#: speaks as a page, changes whom igni acts for, is the person's own shell, or
+#: hands the organisation's collector spans (``telemetry_export``).
 WINDOW_ONLY_RPCS: frozenset[str] = frozenset(
     {
         RpcMethod.SAVE_PERMISSION_RULE,
@@ -88,6 +89,7 @@ WINDOW_ONLY_RPCS: frozenset[str] = frozenset(
         RpcMethod.TERMINAL_CLOSE,
         RpcMethod.TERMINAL_LIST,
         RpcMethod.TERMINAL_ATTACH,
+        RpcMethod.TELEMETRY_EXPORT,
         RpcMethod.SHUTDOWN,
     }
 )

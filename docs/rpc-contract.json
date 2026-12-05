@@ -14816,7 +14816,7 @@
       "timeout_seconds": 30
     },
     "telemetry_export": {
-      "access": "client",
+      "access": "window",
       "area": "telemetry",
       "args": {
         "$ref": "#/defs/TelemetryExportArgs"

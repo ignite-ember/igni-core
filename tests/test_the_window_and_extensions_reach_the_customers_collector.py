@@ -26,6 +26,7 @@ from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from igni_core.backend.message_admission import MessageAdmission, access_of
 from igni_core.backend.message_dispatcher import MessageDispatcher
 from igni_core.backend.rpc_binding import RpcArgsError
 from igni_core.backend.rpc_handlers.telemetry import TelemetryRpcHandler
@@ -42,7 +43,8 @@ from igni_core.otlp.endpoint import OtlpEndpoint
 from igni_core.otlp.handoff import CollectorHandoff
 from igni_core.otlp.sinks import OtelSinks
 from igni_core.protocol import messages as msg
-from igni_core.protocol.rpc import RpcMethod
+from igni_core.protocol.rpc import RpcAccess, RpcMethod
+from igni_core.protocol.schemas.envelope import Standing
 from tests.test_the_context_controller_reports_the_status_the_count_and_the_cut import (
     _controller,
 )
@@ -219,6 +221,30 @@ class TestTheWindowsSpans:
         exporting()
         with pytest.raises(RpcArgsError):
             export(batch(otlp_span(**bad)))
+
+
+class TestOnlyTheWindowHandsOverSpans:
+    """A program attached with the lockfile's token, or an approver, may not fill the collector."""
+
+    @staticmethod
+    def _from(standing: Standing) -> msg.RPCRequest:
+        request = msg.RPCRequest(id="t", method="telemetry_export", args=batch(otlp_span()))
+        request.mark_from("c-1", standing)
+        return request
+
+    def test_the_window_may(self) -> None:
+        admission = MessageAdmission(SimpleNamespace())  # type: ignore[arg-type]
+        assert admission.refusal(self._from(Standing.WINDOW)) is None
+
+    @pytest.mark.parametrize("standing", [Standing.PROGRAM, Standing.APPROVER])
+    def test_a_program_may_not(self, standing: Standing) -> None:
+        admission = MessageAdmission(SimpleNamespace())  # type: ignore[arg-type]
+        refused = admission.refusal(self._from(standing))
+        assert refused is not None
+        assert "only igni's window" in str(refused)
+
+    def test_the_contract_says_window(self) -> None:
+        assert access_of(RpcMethod.TELEMETRY_EXPORT) is RpcAccess.WINDOW
 
 
 # ── the window's trace ──────────────────────────────────────────────
