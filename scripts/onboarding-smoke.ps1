@@ -243,9 +243,16 @@ $ReadyTimeout = if ($env:SMOKE_READY_TIMEOUT) { [int]$env:SMOKE_READY_TIMEOUT } 
 $Ready = $false
 $WsPort = $null
 for ($i = 0; $i -lt $ReadyTimeout; $i++) {
+    # Exited first, then the line, as in onboarding-smoke.sh: one found exited has
+    # written all it will, so a ready line then means it died after signalling.
+    $Exited = $BeProc.HasExited
     if (Test-Path $BeStdout) {
         $content = Get-Content $BeStdout -Raw -ErrorAction SilentlyContinue
         if ($content -match '"status":\s*"ready"') {
+            if ($Exited) {
+                Write-Host "x backend died after ready signal" -ForegroundColor Red
+                throw "backend died after ready"
+            }
             if ($content -match '"ws_port":\s*(\d+)') {
                 $WsPort = $Matches[1]
             }
@@ -253,7 +260,7 @@ for ($i = 0; $i -lt $ReadyTimeout; $i++) {
             break
         }
     }
-    if ($BeProc.HasExited) {
+    if ($Exited) {
         Write-Host "x backend exited before signalling ready" -ForegroundColor Red
         if (Test-Path $BeStdout) { Write-Host "--- stdout ---"; Get-Content $BeStdout }
         if (Test-Path $BeStderr) { Write-Host "--- stderr ---"; Get-Content $BeStderr }
