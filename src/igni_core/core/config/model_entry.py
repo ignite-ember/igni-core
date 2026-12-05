@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict
 
+from igni_core.core.config.prompt_cache import PromptCacheTtl
 from igni_core.core.paths import DEFAULT_DATA_DIR
 from igni_core.protocol.json_value import JSON_OBJECT_EXTRA, WireJson
 
@@ -87,9 +88,14 @@ class ModelRegistryEntry(BaseModel):
     thinking: dict[str, WireJson] | None = None
     #: ``output_config.effort`` (``low`` .. ``max``). ``anthropic`` only.
     effort: str | None = None
-    #: ``cache_control`` on the system prompt and the tool list, so a
-    #: turn re-reads them from Anthropic's prompt cache. ``anthropic`` only.
+    #: ``cache_control`` on the system prompt, the tool list and the
+    #: conversation, so each request re-reads them from Anthropic's prompt
+    #: cache. ``anthropic`` only.
     prompt_caching: bool = True
+    #: How long a cached prompt lives: ``5m``, or ``1h`` at twice the
+    #: write price, for replies that come more than five minutes apart.
+    #: ``anthropic`` only.
+    prompt_cache_ttl: PromptCacheTtl = "5m"
 
     # ── Context-window hint ────────────────────────────────────────
 
@@ -286,6 +292,7 @@ class ModelRegistryEntry(BaseModel):
         server_url: str | None = None,
         vision: bool = False,
         max_tokens: int | None = None,
+        prompt_cache_ttl: PromptCacheTtl = "5m",
     ) -> ModelRegistryEntry:
         """Build the canonical entry shape for a cloud-discovered model.
 
@@ -307,7 +314,8 @@ class ModelRegistryEntry(BaseModel):
         404 for such a model.
 
         ``vision`` is the catalogue's ``multimodal`` flag for the model,
-        ``max_tokens`` its ``max_output_tokens``.
+        ``max_tokens`` its ``max_output_tokens``, ``prompt_cache_ttl`` its
+        own.
         """
         if api == "anthropic" and server_url:
             provider, url = "anthropic", server_url
@@ -321,6 +329,7 @@ class ModelRegistryEntry(BaseModel):
                 "api_key": CLOUD_TOKEN_SENTINEL,
                 "vision": vision,
                 "max_tokens": max_tokens,
+                "prompt_cache_ttl": prompt_cache_ttl,
                 "source": "cloud",
             }
         )

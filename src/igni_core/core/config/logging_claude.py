@@ -19,6 +19,11 @@ between, so there is nothing to interleave.
 Like :class:`LoggingModel`, it reads how each reply ended
 (``reply_ending.py``): a ``stop_reason`` of ``max_tokens``, a ``refusal``,
 or none at all is a :class:`ModelReplyCut`, not a finished empty answer.
+
+With ``cache_messages`` the client it hands Agno puts rolling prompt-cache
+breakpoints on the conversation (``prompt_cache.py``), beside Agno's own on
+the system prompt and the tools, all at one TTL: an hour with
+``extended_cache_time``, else five minutes.
 """
 
 from __future__ import annotations
@@ -27,10 +32,12 @@ from typing import Any
 
 import httpx2
 from agno.models.anthropic import Claude
-from anthropic import AsyncAnthropic
+from anthropic import Anthropic, AsyncAnthropic
 
 from igni_core.core.config.llm_call_logger import LlmCallLogger
 from igni_core.core.config.message_sanitizer import MessageSanitizer
+from igni_core.core.config.prompt_cache import PromptCacheBreakpoints
+from igni_core.core.config.prompt_cache_client import PromptCacheClient
 from igni_core.core.config.provider_wait import ProviderWaitRetries
 from igni_core.core.config.reply_ending import ANTHROPIC, ReplyCutRetries, ReplyEnding
 from igni_core.core.config.tool_names import ToolNameBoundary
@@ -47,10 +54,12 @@ class LoggingClaude(ToolNameBoundary, ProviderWaitRetries, ReplyCutRetries, Clau
         logger: LlmCallLogger,
         sanitizer: MessageSanitizer | None = None,
         vision: bool = False,
+        cache_messages: bool = False,
         **claude_kwargs: Any,
     ) -> None:
         super().__init__(**claude_kwargs)
         self.vision = vision
+        self.cache_messages = cache_messages
         self._llm_logger = logger
         self._sanitizer = sanitizer or MessageSanitizer()
 
@@ -123,7 +132,7 @@ class LoggingClaude(ToolNameBoundary, ProviderWaitRetries, ReplyCutRetries, Clau
     # ── The client ────────────────────────────────────────────────
 
     def get_async_client(self) -> AsyncAnthropic:
-        """Agno's, but handing the SDK the builder's ``httpx2`` client.
+        """Agno's, but handing the SDK the builder's ``httpx2`` client, and marking the conversation.
 
         Agno 2.6 passes ``http_client`` on only when it is an
         ``httpx.AsyncClient``, and otherwise logs a warning and lets the
@@ -131,13 +140,33 @@ class LoggingClaude(ToolNameBoundary, ProviderWaitRetries, ReplyCutRetries, Clau
         auth or igni server's token. SDK 2 takes only an ``httpx2``
         client, so that check would drop every client igni builds.
         """
-        if self.async_client and not self.async_client.is_closed():
-            return self.async_client
-        params = self._get_client_params()
-        if isinstance(self.http_client, httpx2.AsyncClient):
-            params["http_client"] = self.http_client
-        self.async_client = AsyncAnthropic(**params)
-        return self.async_client
+        if not (self.async_client and not self.async_client.is_closed()):
+            params = self._get_client_params()
+            if isinstance(self.http_client, httpx2.AsyncClient):
+                params["http_client"] = self.http_client
+            self.async_client = AsyncAnthropic(**params)
+        return self._cached(self.async_client)
+
+    def get_client(self) -> Anthropic:
+        """Agno's, marking the conversation."""
+        return self._cached(super().get_client())
+
+    # ── The prompt cache ──────────────────────────────────────────
+
+    def _apply_cache_tools(self, request_kwargs: dict[str, Any]) -> None:
+        """Agno's, at the system prompt's TTL: a 5m tool breakpoint ahead of a 1h system one is a 400."""
+        tools = request_kwargs.get("tools")
+        if self.cache_tools and tools:
+            tools[-1]["cache_control"] = self._breakpoints().control()
+
+    def _breakpoints(self) -> PromptCacheBreakpoints:
+        return PromptCacheBreakpoints("1h" if self.extended_cache_time else "5m")
+
+    def _cached(self, client: Any) -> Any:
+        """*client*, wrapped to mark the conversation when this model caches it."""
+        if not self.cache_messages:
+            return client
+        return PromptCacheClient(client, self._breakpoints())
 
     # ── Private helpers ───────────────────────────────────────────
 

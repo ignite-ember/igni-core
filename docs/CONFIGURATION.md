@@ -208,7 +208,8 @@ There are three providers:
 - **`url`** is optional. Without it requests go to `https://api.anthropic.com`; with it they go to your gateway instead. Give the base URL — the SDK adds `/v1/messages` itself, and a trailing `/v1` is dropped if you write one.
 - **Keys** resolve exactly as for `openai_like` (`api_key`, `api_key_env`, `api_key_cmd`, `cloud_token`), and the key is sent as `x-api-key`. With `cloud_token`, igni server's current token also goes as `Authorization: Bearer`, read at each request.
 - **Nothing is taken from the machine's environment.** The Anthropic SDK would otherwise read `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and an `ant` CLI profile; igni passes the endpoint and the key explicitly, so the registry entry is the whole story. To use `ANTHROPIC_API_KEY`, say so: `api_key_env: ANTHROPIC_API_KEY`.
-- **Prompt caching** is on by default: the system prompt and the tool list carry `cache_control`, so each turn re-reads them from the cache. `prompt_caching: false` turns it off.
+- **Prompt caching** is on by default. The tool list, the system prompt and the conversation carry `cache_control`: the conversation on its last block, where each request writes it, and on the block the request before ended on, where it reads it back. Each step of a turn, a tool call and its result, reads everything before it from the cache and writes only what it added — in a replayed coding session about 88% of the prompt is read from the cache, against 47% with only the system prompt and tools marked. Breakpoints the request already carries are left alone, and there are never more than Anthropic's four. `prompt_caching: false` turns it all off.
+- **`prompt_cache_ttl`** is how long a cached prompt lives: `5m` (the default) or `1h`. An hour costs twice as much to write as five minutes and pays only when replies come more than five minutes apart; every breakpoint takes the same TTL. A cloud model takes the one igni server names for it.
 - **Thinking** is off unless the model does it by default. `thinking` is passed to the API unchanged — `{type: adaptive}` on current models (Opus 4.6 and later), `{type: enabled, budget_tokens: N}` only on older ones that still take it. `effort` (`low`, `medium`, `high`, `xhigh`, `max`) sets `output_config.effort`.
 - **`temperature` is not sent.** The API version igni's SDK speaks (`2026-10-21`) has no sampling parameters and answers `temperature`, `top_p` or `top_k` with a 400 at any value, so a row that sets `temperature` logs a warning and goes without it.
 - **`max_tokens`**, when unset, is igni server's `max_output_tokens` for a cloud model; with none from either, the Messages API (which requires one) gets 8192 (`ANTHROPIC_FALLBACK_MAX_TOKENS`), and igni logs once that the connection, or the entry, should set the real one.
@@ -231,7 +232,8 @@ There are three providers:
 | `timeout` | int | no | Request timeout in seconds. Default 60 |
 | `thinking` | object | no | `anthropic` only. The Messages API `thinking` object, sent as written (e.g. `{type: adaptive}`) |
 | `effort` | string | no | `anthropic` only. `output_config.effort`: `low`, `medium`, `high`, `xhigh` or `max` |
-| `prompt_caching` | bool | no | `anthropic` only. `cache_control` on the system prompt and tools. Default `true` |
+| `prompt_caching` | bool | no | `anthropic` only. `cache_control` on the tools, the system prompt and the conversation. Default `true` |
+| `prompt_cache_ttl` | string | no | `anthropic` only. `5m` or `1h`: how long a cached prompt lives. Default `5m`; a cloud model takes igni server's |
 
 **When a provider asks igni to wait.** A model call that fails with a
 retryable error is tried again. When the provider says how long to wait —
