@@ -202,16 +202,20 @@ class AgentBuilder:
 
         agent_mcp: dict[str, Any] = {}
         if ctx.mcp_clients and not definition.no_mcp_servers:
+            # By name, not in the order the servers happened to connect: the
+            # instructions name them, and a prompt that changes with connect
+            # order is never read back from the model's prompt cache.
+            connected = dict(sorted(ctx.mcp_clients.items()))
             # Empty ``mcp_servers`` means "include everything"
             # (backward-compat); a populated list is a whitelist.
             if definition.mcp_servers:
                 agent_mcp = {
                     name: client
-                    for name, client in ctx.mcp_clients.items()
+                    for name, client in connected.items()
                     if name in definition.mcp_servers
                 }
             else:
-                agent_mcp = ctx.mcp_clients
+                agent_mcp = connected
             # Some servers are offered only to the agents their own
             # extension ships — declared by the extension, checked
             # here by where this agent's file lives. See
