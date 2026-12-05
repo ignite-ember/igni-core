@@ -36,6 +36,7 @@ from igni_core.backend.rpc_result import RpcResult
 from igni_core.backend.schemas_history import AssistantTurn
 from igni_core.backend.schemas_sessions import DispatchedBackend, TransportLike
 from igni_core.core.activity import BusyKind, background
+from igni_core.core.observability.message_trace import MessageTrace
 from igni_core.core.sentiment.judge import SentimentJudge
 from igni_core.extensions.host.attachments import ChatAttachments
 from igni_core.extensions.registry import ExtensionRefused
@@ -92,13 +93,17 @@ class MessageDispatcher:
         req_id = message.id or ""
         match message:
             case msg.UserMessage():
-                await self._on_user_message(message, req_id)
+                # The run continues the window's trace (``MessageTrace``).
+                with MessageTrace.continued(message.traceparent):
+                    await self._on_user_message(message, req_id)
             case msg.HITLResponse():
                 await self._on_hitl_response(message, req_id)
             case msg.HITLResponseBatch():
-                await self._on_hitl_response_batch(message, req_id)
+                with MessageTrace.continued(message.traceparent):
+                    await self._on_hitl_response_batch(message, req_id)
             case msg.Command():
-                await self._on_command(message, req_id)
+                with MessageTrace.continued(message.traceparent):
+                    await self._on_command(message, req_id)
             case msg.SessionList():
                 await self._on_session_list(req_id)
             case msg.SessionSwitch():
@@ -116,7 +121,8 @@ class MessageDispatcher:
             case msg.CancelLogin():
                 await self._on_cancel_login()
             case msg.RPCRequest():
-                await self._on_rpc_request(message, req_id)
+                with MessageTrace.rpc(message.method, message.traceparent):
+                    await self._on_rpc_request(message, req_id)
             case _:
                 logger.warning("Unknown FE message type: %s", type(message).__name__)
 
@@ -592,5 +598,7 @@ class MessageDispatcher:
         terminal's) has no ``from_client``, and its answer goes out as
         before.
         """
+        if isinstance(response, msg.RPCResponse) and response.error:
+            MessageTrace.failed(response.code or "")
         response.address_to(request.from_client)
         await self._transport.send(response)

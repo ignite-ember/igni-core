@@ -75,6 +75,13 @@ class SpanContentPolicy:
             "url.scheme",
             "network.protocol.version",
             "error.type",
+            # A call to igni, by method (a window's RPC, and igni's own span for it).
+            "rpc.system",
+            "rpc.method",
+            # Where a window's uncaught error was thrown: the script's file name, line, column.
+            "code.filepath",
+            "code.lineno",
+            "code.column",
             # An exception event, by type.
             "exception.type",
         }

@@ -179,6 +179,18 @@ class RunHeader(BaseModel):
         )
 
 
+class TracedMessage(Message):
+    """A request a window may time: it carries the window's trace, so igni's work continues it."""
+
+    traceparent: str = Field(
+        default="",
+        description=(
+            "The W3C trace context of the action this message is part of, when the "
+            "organisation collects telemetry; igni continues that trace. Empty otherwise."
+        ),
+    )
+
+
 class RunScopedMessage(Message):
     """Base for every run-scoped event.
 
@@ -207,4 +219,4 @@ class RunScopedMessage(Message):
         return RunHeader(run_id=self.run_id, parent_run_id=self.parent_run_id)
 
 
-__all__ = ["Direction", "Message", "RunHeader", "RunScopedMessage"]
+__all__ = ["Direction", "Message", "RunHeader", "RunScopedMessage", "TracedMessage"]

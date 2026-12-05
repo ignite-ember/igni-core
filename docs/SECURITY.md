@@ -675,6 +675,9 @@ It is refused, before any handler runs:
   it is the person's own shell. Even the window reaches only the terminals
   of the chat it names on the call, and their output is sent only to the
   windows that opened or reattached them, never to every connection.
+- handing igni spans for the organisation's collector (`telemetry_export`):
+  only the window's own timings go there; a program exports its own, if
+  at all, with the `OTEL_*` variables.
 
 An approver may do none of these either, except answer approvals, and only
 for that once: an answer that would save a permission rule (`always`,

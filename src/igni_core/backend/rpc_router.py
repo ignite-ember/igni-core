@@ -49,6 +49,7 @@ from igni_core.backend.rpc_handlers import (
     SessionHistoryRpcHandler,
     SessionRpcHandler,
     SkillsRpcHandler,
+    TelemetryRpcHandler,
     WorkflowsRpcHandler,
     WorkspaceTrustRpcHandler,
 )
@@ -89,6 +90,7 @@ RPC_HANDLERS: tuple[type[RpcHandler], ...] = (
     PoolGuardRpcHandler,
     WorkflowsRpcHandler,
     WorkspaceTrustRpcHandler,
+    TelemetryRpcHandler,
 )
 
 

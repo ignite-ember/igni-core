@@ -29,7 +29,7 @@ from pydantic import TypeAdapter
 from igni_core.protocol import schemas
 from igni_core.protocol.registry import MessageRegistry
 from igni_core.protocol.schemas.be_events import ContentDelta
-from igni_core.protocol.schemas.envelope import Message, RunScopedMessage
+from igni_core.protocol.schemas.envelope import Message, RunScopedMessage, TracedMessage
 from igni_core.protocol.schemas.mirroring import Welcome
 from igni_core.protocol.schemas.wire import (
     WIRE_MESSAGE_TYPES,
@@ -46,7 +46,7 @@ def _message_classes_in_the_schemas_package() -> set[type[Message]]:
         for _name, cls in inspect.getmembers(module, inspect.isclass):
             if cls.__module__ != info.name:
                 continue
-            if issubclass(cls, Message) and cls not in (Message, RunScopedMessage):
+            if issubclass(cls, Message) and cls not in (Message, RunScopedMessage, TracedMessage):
                 found.add(cls)
     return found
 

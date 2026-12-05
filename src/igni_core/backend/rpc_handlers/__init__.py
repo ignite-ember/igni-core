@@ -30,6 +30,7 @@ from igni_core.backend.rpc_handlers.scheduler import SchedulerRpcHandler
 from igni_core.backend.rpc_handlers.session import SessionRpcHandler
 from igni_core.backend.rpc_handlers.session_history import SessionHistoryRpcHandler
 from igni_core.backend.rpc_handlers.skills import SkillsRpcHandler
+from igni_core.backend.rpc_handlers.telemetry import TelemetryRpcHandler
 from igni_core.backend.rpc_handlers.workflows import WorkflowsRpcHandler
 from igni_core.backend.rpc_handlers.workspace_trust import WorkspaceTrustRpcHandler
 
@@ -54,6 +55,7 @@ __all__ = [
     "SessionHistoryRpcHandler",
     "SessionRpcHandler",
     "SkillsRpcHandler",
+    "TelemetryRpcHandler",
     "WorkflowsRpcHandler",
     "WorkspaceTrustRpcHandler",
 ]

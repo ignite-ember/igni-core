@@ -120,6 +120,7 @@ The core loop: ask, stream, answer. Everything else is in service of this.
 | `get_processing` | Reconnecting mid-run: does the UI resume the spinner or look idle?. Sweep: **answers** (default run). | `answers` |
 | `toggle_verbose` | Toggling mid-run. Sweep: **answers** (`--mutating`). | `answers` |
 | `get_status` | Backend reachable but model unreachable — distinguishable?. | `verified` |
+| `telemetry_export` | The window's spans while the organisation collects telemetry: exported through igni's pipeline, bounded and scrubbed; dropped while nothing is exported (`tests/test_the_window_and_extensions_reach_the_customers_collector.py`). | `todo` |
 
 ## Tool calls & permissions
 

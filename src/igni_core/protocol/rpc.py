@@ -78,6 +78,8 @@ class RpcMethod(StrEnum):
     GET_SESSION_ID = "get_session_id"
     GET_RUN_TIMEOUT = "get_run_timeout"
     GET_STATUS = "get_status"
+    # The window's own spans, for the organisation's collector.
+    TELEMETRY_EXPORT = "telemetry_export"
     GET_PROCESSING = "get_processing"
     GET_CHAT_HISTORY = "get_chat_history"
     SEARCH_CHAT = "search_chat"

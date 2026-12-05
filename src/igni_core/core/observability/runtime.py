@@ -15,15 +15,21 @@ this module, and must still answer :meth:`OtelRuntime.note_permission`.
 from __future__ import annotations
 
 import logging
+import os
 from typing import ClassVar
 
 from igni_core.core.observability.target import OtlpTarget
+from igni_core.otlp.endpoint import OtlpEndpoint
+from igni_core.otlp.handoff import CollectorHandoff
+from igni_core.protocol.schemas.telemetry import OtlpResourceSpans, TelemetryExportResult
 
 try:
     from opentelemetry import trace as otel_trace
 
-    from igni_core.core.observability.pipeline import OtelPipeline, OtelSinks
+    from igni_core.core.observability.pipeline import OtelPipeline
     from igni_core.core.observability.run_spans import SpanAttribute
+    from igni_core.core.observability.window_spans import WindowSpans
+    from igni_core.otlp.sinks import OtelSinks
 
     OTEL_INSTALLED = True
 except ImportError:  # the ``otel`` extra is not installed
@@ -46,6 +52,7 @@ class OtelRuntime:
     """
 
     _pipeline: ClassVar[OtelPipeline | None] = None
+    _window: ClassVar[WindowSpans | None] = None
 
     @classmethod
     def start(cls, settings: object, *, sinks: OtelSinks | None = None) -> OtelStart:
@@ -70,8 +77,18 @@ class OtelRuntime:
         pipeline = OtelPipeline(target.config, sinks or OtelSinks.otlp(target.config))
         pipeline.instrument()
         cls._pipeline = pipeline
+        # The decisions service this backend starts exports here too, or nowhere.
+        CollectorHandoff.hand(
+            OtlpEndpoint(
+                endpoint=target.config.endpoint,
+                protocol=target.config.protocol,
+                headers=dict(target.config.headers),
+                capture_content=target.config.capture_content,
+                transport=OtlpEndpoint.transport_of(os.environ),
+            )
+        )
         logger.info(
-            "Exporting OpenTelemetry traces and metrics to %s (%s)%s.",
+            "Exporting OpenTelemetry traces, metrics and logs to %s (%s)%s.",
             target.config.endpoint,
             target.config.protocol,
             ", with content" if target.config.capture_content else "",
@@ -90,9 +107,25 @@ class OtelRuntime:
     @classmethod
     def stop(cls) -> None:
         """Export what is held and stop instrumenting. Safe to call when not started."""
-        pipeline, cls._pipeline = cls._pipeline, None
+        pipeline, cls._pipeline, cls._window = cls._pipeline, None, None
+        CollectorHandoff.hand(None)
         if pipeline is not None:
             pipeline.shutdown()
+
+    @classmethod
+    def export_window(cls, batch: list[OtlpResourceSpans]) -> TelemetryExportResult:
+        """A window's spans, exported through this process's pipeline; dropped while it has none."""
+        count = sum(len(scope.spans) for spans in batch for scope in spans.scopeSpans)
+        pipeline = cls._pipeline
+        if pipeline is None or not OTEL_INSTALLED:
+            return TelemetryExportResult(exporting=False, dropped=count)
+        if cls._window is None:
+            cls._window = WindowSpans()
+        if count > WindowSpans.MAX_SPANS or not cls._window.admit(count):
+            logger.debug("dropped a window's %d spans: over the batch or the minute's limit", count)
+            return TelemetryExportResult(exporting=True, dropped=count)
+        pipeline.export_spans(WindowSpans.read(batch, pipeline.resource))
+        return TelemetryExportResult(exporting=True, accepted=count)
 
     @classmethod
     def note_permission(cls, decision: str) -> None:

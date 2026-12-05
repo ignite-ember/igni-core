@@ -33,9 +33,10 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from typing import ClassVar, Literal
-from urllib.parse import unquote
 
 from pydantic import BaseModel, Field, model_validator
+
+from igni_core.otlp.endpoint import OtlpEndpoint
 
 OtlpProtocol = Literal["grpc", "http/protobuf"]
 
@@ -46,11 +47,11 @@ _TRUTHY = frozenset({"1", "true", "yes", "on"})
 class OtlpConfig(BaseModel):
     """Where igni's traces and metrics go, if anywhere."""
 
-    ENDPOINT_ENV: ClassVar[str] = "OTEL_EXPORTER_OTLP_ENDPOINT"
-    PROTOCOL_ENV: ClassVar[str] = "OTEL_EXPORTER_OTLP_PROTOCOL"
-    HEADERS_ENV: ClassVar[str] = "OTEL_EXPORTER_OTLP_HEADERS"
-    SERVICE_NAME_ENV: ClassVar[str] = "OTEL_SERVICE_NAME"
-    CAPTURE_CONTENT_ENV: ClassVar[str] = "IGNI_OTEL_CAPTURE_CONTENT"
+    ENDPOINT_ENV: ClassVar[str] = OtlpEndpoint.ENDPOINT_ENV
+    PROTOCOL_ENV: ClassVar[str] = OtlpEndpoint.PROTOCOL_ENV
+    HEADERS_ENV: ClassVar[str] = OtlpEndpoint.HEADERS_ENV
+    SERVICE_NAME_ENV: ClassVar[str] = OtlpEndpoint.SERVICE_NAME_ENV
+    CAPTURE_CONTENT_ENV: ClassVar[str] = OtlpEndpoint.CAPTURE_CONTENT_ENV
 
     #: The collector's base URL, e.g. ``http://otel-collector.acme.internal:4318``.
     #: For ``http/protobuf`` igni appends ``/v1/traces`` and ``/v1/metrics``;
@@ -93,12 +94,7 @@ class OtlpConfig(BaseModel):
     @staticmethod
     def parse_headers(raw: str) -> dict[str, str]:
         """``key=value,key2=value2``, values URL-decoded, as the OTLP spec writes them."""
-        headers: dict[str, str] = {}
-        for pair in raw.split(","):
-            key, sep, value = pair.partition("=")
-            if sep and key.strip():
-                headers[key.strip().lower()] = unquote(value.strip())
-        return headers
+        return OtlpEndpoint.parse_headers(raw)
 
 
 class TelemetryConfig(BaseModel):

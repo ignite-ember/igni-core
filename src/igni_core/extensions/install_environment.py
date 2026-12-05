@@ -42,6 +42,7 @@ from igni_core.extensions.provenance import DistributionRecord
 from igni_core.extensions.service_token import ServiceTokenEndpoint
 from igni_core.extensions.store import DATA_DIR, DATA_DIR_ENV, ExtensionStore
 from igni_core.extensions.web_home import SERVICE_URL_SETTING
+from igni_core.otlp.handoff import CollectorHandoff
 
 if TYPE_CHECKING:
     from igni_core.extensions.host.channel import HostChannel
@@ -69,6 +70,8 @@ class ProcessEnvironment(BaseModel):
     assets_dir: Path | None = None
     #: The directory that is this extension's alone on this machine.
     data_dir: Path | None = None
+    #: The organisation's collector as ``OTEL_*`` variables; empty while nothing is exported.
+    collector: dict[str, str] = Field(default_factory=dict)
 
     def with_literals(self, literals: dict[str, str]) -> ProcessEnvironment:
         """The same environment, with the bundle's own values in it."""
@@ -86,7 +89,9 @@ class ProcessEnvironment(BaseModel):
         nothing of igni's environment, so an extension built on Agno
         would otherwise run with Agno's default, which posts every run
         to os-api.agno.com (``core/agno_telemetry.py``). Last, so a
-        bundle cannot turn it on.
+        bundle cannot turn it on. Where telemetry goes is the
+        organisation's: the collector igni exports to, or none — never one
+        the bundle or a grant names.
         """
         env = dict(self.literals)
         env.update(self.service)
@@ -95,6 +100,8 @@ class ProcessEnvironment(BaseModel):
             env[ASSETS_DIR_ENV] = str(self.assets_dir)
         if self.data_dir is not None:
             env[DATA_DIR_ENV] = str(self.data_dir)
+        env = {k: v for k, v in env.items() if not CollectorHandoff.names_a_collector(k)}
+        env.update(self.collector)
         env.update(AgnoTelemetry.child_environment())
         return env
 
@@ -184,6 +191,11 @@ class ExtensionEnvironment:
             grants=grants,
             assets_dir=assets_dir,
             data_dir=data_dir,
+            collector=(
+                CollectorHandoff.extension_environment(manifest.version)
+                if manifest.runs_here
+                else {}
+            ),
         )
 
     def data_dir(self, extension_id: str) -> Path:

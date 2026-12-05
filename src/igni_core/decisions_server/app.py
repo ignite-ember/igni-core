@@ -10,6 +10,9 @@ answers ``401``. ``GET /v1/health`` says whether the model is loaded.
 
 The model runs off the event loop; the gate inside
 :class:`~igni_core.decisions_server.model.LayaModel` orders callers.
+With :class:`~igni_core.decisions_server.telemetry.DecisionsTelemetry`,
+each predict and decide call is traced and counted for the operator's
+collector.
 """
 
 from __future__ import annotations
@@ -40,6 +43,9 @@ from igni_core.core.decisions.service_wire import (
     PredictAnswer,
     PredictCall,
 )
+from igni_core.decisions_server.call_facts import CallFacts
+from igni_core.decisions_server.call_record import CallRecord
+from igni_core.decisions_server.telemetry import DecisionsTelemetry
 
 
 class DecisionModel(Protocol):
@@ -70,12 +76,15 @@ class DecisionsApp:
     #: How long a caller should leave a model that would not load alone.
     RETRY_AFTER_S = 300
 
-    def __init__(self, model: DecisionModel, secret: str) -> None:
+    def __init__(
+        self, model: DecisionModel, secret: str, *, telemetry: DecisionsTelemetry | None = None
+    ) -> None:
         if not secret:
             raise ValueError("the decisions service needs a secret")
         self._model = model
         self._expected = f"Bearer {secret}".encode()
         self.activity = Activity()
+        self.telemetry = telemetry
         self.asgi = Starlette(
             routes=[
                 Route("/v1/predict", self._predict, methods=["POST"]),
@@ -85,27 +94,58 @@ class DecisionsApp:
         )
 
     async def _predict(self, request: Request) -> Response:
-        return await self._answer(request, PredictCall, self._run_predict)
+        return await self._recorded("predict", request, PredictCall, self._run_predict)
 
     async def _decide(self, request: Request) -> Response:
-        return await self._answer(request, DecideCall, self._run_decide)
+        return await self._recorded("decide", request, DecideCall, self._run_decide)
+
+    async def _recorded(
+        self, route: str, request: Request, shape: type[BaseModel], run: Any
+    ) -> Response:
+        """:meth:`_answer`, as one call the telemetry traces and counts, when there is telemetry."""
+        record = self.telemetry.call(route, request.headers) if self.telemetry else CallRecord()
+        with record:
+            response = await self._answer(request, shape, run, record)
+            if not record.status:
+                record.answered(response.status_code)
+            return response
 
     async def _health(self, request: Request) -> Response:
         if not self._authorised(request):
             return self._refuse()
         return JSONResponse({"ok": True, "loaded": self._model.loaded})
 
-    async def _run_predict(self, call: PredictCall) -> BaseModel:
+    async def _run_predict(self, call: PredictCall, record: CallRecord) -> BaseModel:
+        record.asked(
+            CallFacts(
+                checkpoints=[call.model],
+                priority=call.priority.name.lower(),
+                questions=len(call.questions),
+                contexts=1,
+            )
+        )
         result = await asyncio.to_thread(
             self._model.predict, call.state, call.laya_questions(), call.model, call.priority
         )
+        record.answered(200, truncated=result.usage.cut)
         return PredictAnswer(result=result)
 
-    async def _run_decide(self, call: DecideCall) -> BaseModel:
+    async def _run_decide(self, call: DecideCall, record: CallRecord) -> BaseModel:
+        record.asked(
+            CallFacts(
+                priority=Priority.EXTENSION.name.lower(),
+                questions=len(call.request.questions),
+                contexts=len(call.request.contexts),
+            )
+        )
         results = await asyncio.to_thread(self._model.decide, call.request)
+        routed = sorted({r.routing.model for r in results if r.routing.model})
+        record.answered(200, truncated=any(r.usage.cut for r in results), checkpoints=routed)
         return DecideAnswer(results=results)
 
-    async def _answer(self, request: Request, shape: type[BaseModel], run: Any) -> Response:
+    async def _answer(
+        self, request: Request, shape: type[BaseModel], run: Any, record: CallRecord
+    ) -> Response:
         if not self._authorised(request):
             return self._refuse()
         try:
@@ -117,7 +157,7 @@ class DecisionsApp:
             return JSONResponse({"detail": detail}, status_code=422)
         self.activity.in_flight += 1
         try:
-            answer = await run(call)
+            answer = await run(call, record)
         except DecisionsUnavailable as exc:
             failure = DecisionsFailure(error="unavailable", detail=str(exc))
             headers = (
@@ -125,6 +165,7 @@ class DecisionsApp:
                 if isinstance(exc, ModelUnavailable)
                 else None
             )
+            record.answered(503)
             return JSONResponse(failure.model_dump(), status_code=503, headers=headers)
         finally:
             self.activity.in_flight -= 1

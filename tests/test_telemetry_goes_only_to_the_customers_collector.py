@@ -43,6 +43,7 @@ from openai.types.chat.chat_completion_message_function_tool_call import (
 )
 from openinference.instrumentation.agno import AgnoInstrumentor
 from opentelemetry import trace as otel_trace
+from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceRequest
 from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import (
     ExportMetricsServiceRequest,
 )
@@ -64,9 +65,9 @@ from igni_core.core.config.schemas.telemetry import OtlpConfig, TelemetryConfig
 from igni_core.core.config.settings import Settings
 from igni_core.core.config.settings_loader import SettingsLoader
 from igni_core.core.observability import OtelRuntime, OtlpTarget
-from igni_core.core.observability.pipeline import OtelSinks
 from igni_core.core.paths import CONFIG_DIR
 from igni_core.core.session.core import Session
+from igni_core.otlp.sinks import OtelSinks
 from tests.egress_guard import EgressGuard, InternalNetwork
 from tests.test_igni_reaches_nothing_outside_the_network import StubModel
 
@@ -161,19 +162,31 @@ class ToolCallingModel(StubModel):
 # ── A collector on 127.0.0.1 ────────────────────────────────────────
 
 
+class ExportedLog(BaseModel):
+    body: str
+    trace_id: str
+    span_id: str
+    severity: str
+    attributes: dict[str, object]
+    scope: str
+
+
 class ExportedSpan(BaseModel):
     name: str
     trace_id: str
+    span_id: str = ""
+    parent_span_id: str = ""
     attributes: dict[str, object]
     status_message: str = ""
     events: list[dict[str, object]] = Field(default_factory=list)
 
 
 class OtlpCollector:
-    """Receives OTLP/HTTP protobuf on ``/v1/traces`` and ``/v1/metrics``."""
+    """Receives OTLP/HTTP protobuf on ``/v1/traces``, ``/v1/metrics`` and ``/v1/logs``."""
 
     def __init__(self) -> None:
         self.spans: list[ExportedSpan] = []
+        self.logs: list[ExportedLog] = []
         self.metrics: dict[str, list[tuple[dict[str, object], float]]] = {}
         self.headers: list[dict[str, str]] = []
         self.resource: dict[str, object] = {}
@@ -205,6 +218,8 @@ class OtlpCollector:
                         ExportedSpan(
                             name=span.name,
                             trace_id=span.trace_id.hex(),
+                            span_id=span.span_id.hex(),
+                            parent_span_id=span.parent_span_id.hex(),
                             attributes={a.key: _value(a.value) for a in span.attributes},
                             status_message=span.status.message,
                             events=[
@@ -225,6 +240,22 @@ class OtlpCollector:
                         value = getattr(point, "as_int", 0) or getattr(point, "count", 0)
                         self.metrics.setdefault(metric.name, []).append((labels, value))
 
+    def take_logs(self, body: bytes) -> None:
+        request = ExportLogsServiceRequest.FromString(body)
+        for resource_logs in request.resource_logs:
+            for scope in resource_logs.scope_logs:
+                for record in scope.log_records:
+                    self.logs.append(
+                        ExportedLog(
+                            body=str(_value(record.body)),
+                            trace_id=record.trace_id.hex(),
+                            span_id=record.span_id.hex(),
+                            severity=record.severity_text,
+                            attributes={a.key: _value(a.value) for a in record.attributes},
+                            scope=scope.scope.name,
+                        )
+                    )
+
     def of_kind(self, kind: str) -> list[ExportedSpan]:
         return [s for s in self.spans if s.attributes.get("openinference.span.kind") == kind]
 
@@ -242,6 +273,8 @@ class _CollectorHandler(BaseHTTPRequestHandler):
             collector.take_traces(body)
         elif self.path == "/v1/metrics":
             collector.take_metrics(body)
+        elif self.path == "/v1/logs":
+            collector.take_logs(body)
         else:
             self.send_error(404)
             return

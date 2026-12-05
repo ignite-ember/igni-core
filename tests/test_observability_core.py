@@ -34,8 +34,9 @@ from igni_core.core.db.scope import Tenant, tenancy
 from igni_core.core.observability import OTEL_INSTALLED, OtelRuntime, OtelStart, OtlpTarget
 from igni_core.core.observability import runtime as runtime_module
 from igni_core.core.observability.content import ContentScrubbingExporter, SpanContentPolicy
-from igni_core.core.observability.pipeline import OtelPipeline, OtelSinks
+from igni_core.core.observability.pipeline import OtelPipeline
 from igni_core.core.observability.run_spans import RunSpanProcessor, SpanAttribute
+from igni_core.otlp.sinks import OtelSinks
 
 _OTEL_VARIABLES = (
     "OTEL_EXPORTER_OTLP_ENDPOINT",
@@ -172,7 +173,7 @@ class TestThePackageIsNamedIgni:
             assert "igni" in (module.__doc__ or "").lower()
         assert package.OtelRuntime.__module__ == "igni_core.core.observability.runtime"
         assert OtlpTarget.__module__ == "igni_core.core.observability.target"
-        assert OtelSinks.__module__ == "igni_core.core.observability.pipeline"
+        assert OtelSinks.__module__ == "igni_core.otlp.sinks"
         assert RunSpanProcessor.__module__ == "igni_core.core.observability.run_spans"
         assert SpanContentPolicy.__module__ == "igni_core.core.observability.content"
 
