@@ -376,6 +376,8 @@ class AnthropicBuilder(ProviderClientBuilder):
             },
             "cache_system_prompt": entry.prompt_caching,
             "cache_tools": entry.prompt_caching,
+            "cache_messages": entry.prompt_caching,
+            "extended_cache_time": entry.prompt_caching and entry.prompt_cache_ttl == "1h",
             # What ``openai_like`` gets, on httpx2: the timeout on the
             # transport too, the busy lease, the key as ``X-Api-Key``, and
             # igni server's current token on each request where the key is

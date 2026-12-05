@@ -40,6 +40,7 @@ from igni_core.core.activity.http import busy_call
 from igni_core.core.auth.server_reachability import record_answered, record_unreachable
 from igni_core.core.config.endpoint import is_configured
 from igni_core.core.config.model_entry import ModelRegistryEntry
+from igni_core.core.config.prompt_cache import PromptCacheTtl
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,14 @@ class CloudModelEntry(BaseModel):
     """igni server's flag that the model accepts image input; an older server leaves it out, which is no vision."""
     max_output_tokens: int | None = None
     """The longest reply igni server lets the model write; an older server leaves it out."""
+    prompt_cache_ttl: PromptCacheTtl = "5m"
+    """How long its prompt cache lives; an older server, or a value this client does not know, is five minutes."""
+
+    @field_validator("prompt_cache_ttl", mode="before")
+    @classmethod
+    def _known_ttl_or_default(cls, value: object) -> str:
+        """A TTL this client does not know is the default, not a refused catalogue."""
+        return "1h" if value == "1h" else "5m"
 
     @field_validator("max_output_tokens", mode="before")
     @classmethod
@@ -243,6 +252,7 @@ class CloudModelCatalogClient:
                 server_url=self._api_url.rstrip("/"),
                 vision=cloud_entry.multimodal,
                 max_tokens=cloud_entry.max_output_tokens,
+                prompt_cache_ttl=cloud_entry.prompt_cache_ttl,
             )
             for cloud_entry in catalog.models
             if cloud_entry.model_id

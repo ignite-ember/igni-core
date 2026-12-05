@@ -32,7 +32,16 @@ LEAD = [Reply(thinking="ask all", tool_use=delegate()), Reply(thinking="sum up",
 
 
 def _wire(value: Any) -> str:
-    return json.dumps(value, sort_keys=True)
+    """*value* as sent, less ``cache_control``: the cache's breakpoint moves with each request, the history does not."""
+    return json.dumps(_unmarked(value), sort_keys=True)
+
+
+def _unmarked(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _unmarked(v) for k, v in value.items() if k != "cache_control"}
+    if isinstance(value, list):
+        return [_unmarked(v) for v in value]
+    return value
 
 
 async def _run() -> tuple[list[list[dict[str, Any]]], ShellLog]:
