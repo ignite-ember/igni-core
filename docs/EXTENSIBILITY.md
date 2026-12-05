@@ -891,7 +891,7 @@ Every call into a capability carries a **deadline** — the agent loop is never 
 - **Breaking** = removing or renaming a contribution, field or bridge call; changing its meaning; tightening validation on something previously accepted; changing isolation so existing UI stops working.
 - **Deprecation window: two minor releases or six months, whichever is longer** — set for a customer who upgrades twice a year after a change-advisory board.
 - **Additive changes are never breaking.**
-- **A mismatch fails loudly and legibly**, naming the version needed.
+- **A mismatch fails loudly and legibly**, naming the version needed. For the host object model, the SDK holds the version the host's `hello` says against the one it was generated from (igni-sdk 0.2.6 and later). A different major fails: connecting and every host call raise `SchemaMismatch` (Python) or `SchemaMismatchError` (TypeScript), naming both versions and which side to upgrade. An older host minor connects with a warning, and a member that host answers `not_found` for says which host schema it needs. A newer host minor connects; its new members are out of the SDK's reach, noted at debug level. A host that sends no version, or one that is not semver, is not checked (the latter with a warning).
 - **Installed capabilities and versions appear in the diagnostic bundle**, so L2 escalation starts from versions, not customer content.
 
 ### The UI half of the floor

@@ -237,3 +237,20 @@ an SDK cannot ignore. `schema_version` is the model's: semver under
 EXTENSIBILITY §8 — a minor adds members, a major changes or removes them
 with a deprecation window. Both generated SDKs carry the schema version
 they were generated from as `SCHEMA_VERSION`.
+
+The process's `hello` carries it as `schema_version`. A page's `hello`
+carries it as the optional `schemaVersion`; that message is the bridge's
+(`HelloMessage` in igni-sdk's `packages/extension-bridge/src/protocol.ts`)
+and the window sends it. An SDK holds the host's version against its own
+when it connects (igni-sdk 0.2.6 and later; Python in
+`HostConnection.connect`, TypeScript in the bridge's `connect()`):
+
+| The host's version | What the SDK does |
+|---|---|
+| another major | refuses: connecting and every host call raise `SchemaMismatch` (Python) or `SchemaMismatchError` (TypeScript), naming both versions and which side to upgrade |
+| an older minor | connects with a warning; a member that host answers `not_found` for says which host schema it needs |
+| a newer minor | connects; the new members are out of its reach, noted at debug level |
+| none sent | connects, unchecked |
+| not semver | connects with a warning, unchecked |
+
+An SDK for another language should do the same.
