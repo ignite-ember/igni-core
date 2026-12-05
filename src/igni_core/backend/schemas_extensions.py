@@ -17,6 +17,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from igni_core.extensions.host.definition import SCHEMA_VERSION as HOST_SCHEMA_VERSION
 from igni_core.extensions.manifest import (
     IndicatorContribution,
     MenuContribution,
@@ -147,6 +148,11 @@ class ExtensionSummary(BaseModel):
     host: list[str] = Field(
         default_factory=list,
         description="The host permissions it was granted, for display.",
+    )
+    host_schema_version: str = Field(
+        default=HOST_SCHEMA_VERSION,
+        description="The host object model's schema version this backend serves, which a client "
+        "passes to the extension's pages so their SDK can check it.",
     )
     web_url: str | None = Field(
         default=None, description="Its home on the web, when one is known; `null` otherwise."
