@@ -256,12 +256,11 @@ class TestProtocolSerialization:
     def test_all_message_types_have_type_field(self):
         """Every concrete message class should have a default type value.
 
-        Excludes the abstract intermediary :class:`RunScopedMessage`
-        (which every run-scoped concrete event inherits from) — it
-        deliberately has no ``type`` default because it's a mixin,
-        not a wire message.
+        Excludes the abstract intermediaries :class:`RunScopedMessage`
+        and :class:`TracedMessage`, which concrete messages inherit from;
+        they have no ``type`` default because they are not wire messages.
         """
-        abstract_bases = {msg.Message, msg.RunScopedMessage}
+        abstract_bases = {msg.Message, msg.RunScopedMessage, msg.TracedMessage}
         for name, cls in inspect.getmembers(msg, inspect.isclass):
             if issubclass(cls, msg.Message) and cls not in abstract_bases:
                 instance = cls()

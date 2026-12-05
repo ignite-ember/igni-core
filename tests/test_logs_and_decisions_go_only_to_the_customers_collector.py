@@ -24,12 +24,14 @@ import asyncio
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
 from collections.abc import Iterator
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -57,8 +59,8 @@ from tests.test_telemetry_goes_only_to_the_customers_collector import OtlpCollec
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 PARENT_SPAN = "00f067aa0ba902b7"
 TRACEPARENT = f"00-{TRACE_ID}-{PARENT_SPAN}-01"
-TOKEN = "sk-live-planted0123456789abcdef"
-QUERY_SECRET = "oauth-code-in-a-query-55d0"
+PLANTED = "sk-live-planted0123456789abcdef"
+PLANTED_IN_QUERY = "oauth-code-in-a-query-55d0"
 #: What a tool call looks like to the Bypass guard; never exported.
 STATE = {"tool_call": "cat /home/dev/.aws/credentials-CUSTOMER-7f3a"}
 QUESTION = {"id": "safe", "kind": "noul", "question": "Is `tool_call` safe to run unasked?"}
@@ -142,8 +144,8 @@ class TestIgnisLogs:
         with pipeline.tracer_provider.get_tracer("t").start_as_current_span("turn") as span:
             log.warning(
                 "model refused key %s at https://u:p@api.example.com/v1/x?code=%s",
-                TOKEN,
-                QUERY_SECRET,
+                PLANTED,
+                PLANTED_IN_QUERY,
                 extra={"prompt": "the customer source in an extra"},
             )
         OtelRuntime.flush()
@@ -152,9 +154,10 @@ class TestIgnisLogs:
         context = span.get_span_context()
         assert (record.trace_id, record.span_id) == (context.trace_id, context.span_id)
         assert record.severity_text == "WARN"
-        assert "https://api.example.com" in str(record.body)
+        hosts = {urlsplit(url).hostname for url in re.findall(r"https?://\S+", str(record.body))}
+        assert hosts == {"api.example.com"}
         everything = json.dumps([str(record.body), dict(record.attributes or {})], default=str)
-        for leaked in (TOKEN, QUERY_SECRET, "u:p@", "/v1/x", "the customer source"):
+        for leaked in (PLANTED, PLANTED_IN_QUERY, "u:p@", "/v1/x", "the customer source"):
             assert leaked not in everything, f"{leaked!r} was exported"
         assert record.attributes["code.function.name"] == (
             "test_a_record_carries_its_trace_and_none_of_its_secrets"
@@ -166,7 +169,7 @@ class TestIgnisLogs:
             sinks = Sinks()
             assert OtelRuntime.start(settings_for(capture_content=capture), sinks=sinks.sinks()).ok
             try:
-                raise ValueError(f"bad {TOKEN}")
+                raise ValueError(f"bad {PLANTED}")
             except ValueError:
                 logging.getLogger("igni_core.tools.planted").exception("the tool failed")
             OtelRuntime.flush()
@@ -175,7 +178,7 @@ class TestIgnisLogs:
             assert record.attributes["exception.type"] == "ValueError"
             assert record.attributes.get("exception.message") == expected
             assert ("exception.stacktrace" in record.attributes) is capture
-            assert TOKEN not in json.dumps(dict(record.attributes), default=str)
+            assert PLANTED not in json.dumps(dict(record.attributes), default=str)
 
     def test_debug_lines_and_other_libraries_are_not_exported(self):
         sinks = Sinks()
@@ -230,13 +233,13 @@ class TestTheRedactor:
     @pytest.mark.parametrize(
         ("text", "gone"),
         [
-            (f"key {TOKEN}", TOKEN),
+            (f"key {PLANTED}", PLANTED),
             ("aws AKIAABCDEFGHIJKLMNOP done", "AKIAABCDEFGHIJKLMNOP"),
             ("Authorization: Bearer abcdefgh12345678", "abcdefgh12345678"),
             ('{"api_key": "abc123secret"}', "abc123secret"),
             ("client_secret=s3cr3t&x=1", "s3cr3t"),
             ("postgresql://igni:pw@db:5432/igni?sslmode=disable", "igni:pw"),
-            (f"https://idp.example.com/cb?code={QUERY_SECRET}", QUERY_SECRET),
+            (f"https://idp.example.com/cb?code={PLANTED_IN_QUERY}", PLANTED_IN_QUERY),
         ],
     )
     def test_a_credential_or_url_detail_is_taken_out(self, text, gone):
@@ -460,7 +463,7 @@ class TestEachCallIsTracedAndCounted:
 
     async def test_the_services_log_lines_carry_the_calls_trace(self, monkeypatch):
         sinks = Sinks()
-        app = traced_app(laya(FakeRouter(error=RuntimeError(f"no {TOKEN}"))), sinks, monkeypatch)
+        app = traced_app(laya(FakeRouter(error=RuntimeError(f"no {PLANTED}"))), sinks, monkeypatch)
 
         async with client_for(app) as http:
             await http.post(
@@ -472,7 +475,7 @@ class TestEachCallIsTracedAndCounted:
         logs = exported_logs(sinks, "igni_core.decisions_server")
         assert logs, "the model's warning was exported"
         assert all(format(r.trace_id, "032x") == TRACE_ID for r in logs)
-        assert TOKEN not in json.dumps([str(r.body) for r in logs])
+        assert PLANTED not in json.dumps([str(r.body) for r in logs])
 
 
 async def _together(*calls: Any) -> list[Any]:
@@ -548,7 +551,7 @@ class TestARealCollectorReceivesTheServicesSignals:
                         "/v1/predict", json=PREDICT, headers=AUTH | {"traceparent": TRACEPARENT}
                     )
                     logging.getLogger("igni_core.decisions_server.model").warning(
-                        "laya: could not run (%s)", TOKEN
+                        "laya: could not run (%s)", PLANTED
                     )
                 telemetry.flush()
             finally:
