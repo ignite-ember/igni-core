@@ -113,15 +113,25 @@ async def test_read_waits_for_the_person_to_answer(rig):
 
 
 async def test_ctrl_c_interrupts_the_program_in_the_foreground(rig):
+    """Each keystroke waits for the state it acts on, never for the echo of what was typed.
+
+    Waiting for ``sleep 30`` to be echoed sent Ctrl+C while bash might not
+    yet have handed the terminal to it, and typing the next command at once
+    let its keys land before bash took the terminal back, where they could
+    be dropped (1 run in 20 under load). The program now says it is running,
+    and the next command waits for bash's prompt.
+    """
     terminal_id = await rig.open()
-    await rig.type(terminal_id, "sleep 30\r")
-    await rig.wire.wait_for_output(terminal_id, "sleep 30")
+    await rig.type(terminal_id, 'sh -c \'echo "RUN""NING"; exec sleep 30\'\r')
+    running = await rig.wire.wait_for_output(terminal_id, "RUNNING\r\n")
+    mark = len(running)
 
     await rig.type(terminal_id, "\x03")
+    await wait_until(lambda: "$ " in rig.wire.output(terminal_id)[mark:])
     await rig.type(terminal_id, 'echo "ST""ATUS=$?"\r')
 
-    output = await rig.wire.wait_for_output(terminal_id, "STATUS=", timeout=10)
-    assert "STATUS=130" in output
+    output = await rig.wire.wait_for_output(terminal_id, "STATUS=")
+    assert "STATUS=130" in output[mark:]
 
 
 async def test_closing_ends_the_shell_and_everything_it_started(rig):
