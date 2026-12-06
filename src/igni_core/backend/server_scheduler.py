@@ -31,6 +31,7 @@ from igni_core.backend.schemas_scheduler import (
 )
 from igni_core.core.activity import background
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.guardrails.person_message import PersonMessage
 from igni_core.core.hooks.events import HookEvent
 from igni_core.core.run_context import CURRENT_RUN_ID
 from igni_core.core.scheduler.launcher import ScheduledRunLauncher
@@ -133,9 +134,10 @@ class SchedulerController:
             team = self._session.main_team
             token = CURRENT_RUN_ID.set(run_id)
             try:
-                response = await team.arun(
-                    wrap_scheduled_prompt(description), stream=False, run_id=run_id or None
-                )
+                with PersonMessage.bound(description):
+                    response = await team.arun(
+                        wrap_scheduled_prompt(description), stream=False, run_id=run_id or None
+                    )
             finally:
                 CURRENT_RUN_ID.reset(token)
             outcome = TurnOutcome.from_run(response) if hasattr(response, "status") else None

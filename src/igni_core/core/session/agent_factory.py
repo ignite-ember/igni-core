@@ -16,7 +16,7 @@ was missing, via four ``except ImportError`` arms. None of them could
 ever run: the four classes are imported at module scope below, so an
 absent sub-package fails the *import of this module* long before any
 handler is reached, and the constructors they wrapped import nothing
-that can fail (``PIIDetectionGuardrail`` imports stdlib ``re``;
+that can fail (``PIIRefusalGuardrail`` imports stdlib ``re``;
 ``PromptInjectionGuardrail`` and ``ReasoningTools`` import nothing;
 ``OpenAIModerationGuardrail`` defers ``from openai import OpenAI`` to
 ``check()``, so a missing OpenAI SDK raises at request time, inside
@@ -30,11 +30,11 @@ from __future__ import annotations
 
 from agno.exceptions import CheckTrigger, InputCheckError
 from agno.guardrails.openai import OpenAIModerationGuardrail
-from agno.guardrails.pii import PIIDetectionGuardrail
 from agno.guardrails.prompt_injection import PromptInjectionGuardrail
 from agno.tools.reasoning import ReasoningTools
 
 from igni_core.core.config.settings import Settings
+from igni_core.core.guardrails.pii_refusal import PIIRefusalGuardrail
 
 
 def create_reasoning_tools(settings: Settings) -> ReasoningTools | None:
@@ -99,7 +99,7 @@ def create_guardrails(settings: Settings) -> list | None:
     cfg = settings.guardrails
 
     if cfg.pii_detection:
-        hooks.append(PIIDetectionGuardrail())
+        hooks.append(PIIRefusalGuardrail())
 
     if cfg.prompt_injection:
         hooks.append(PromptInjectionGuardrail())

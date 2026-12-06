@@ -4748,6 +4748,81 @@
       "title": "OutputStylesResult",
       "type": "object"
     },
+    "PIIFinding": {
+      "description": "One thing the PII guardrail found in a message: what kind and where, never its value.",
+      "properties": {
+        "column": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The column it starts at on that line, from 1. Null for `context`.",
+          "title": "Column"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where it ends in the person's text, in characters, exclusive. Null for `context`.",
+          "title": "End"
+        },
+        "kind": {
+          "default": "",
+          "description": "What was found: `email`, `phone`, `ssn` or `credit_card`. Other values may appear; treat them as unknown.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The line it starts on, from 1. Null for `context`.",
+          "title": "Line"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where it starts in the person's text, in characters from 0. Null for `context`.",
+          "title": "Start"
+        },
+        "where": {
+          "default": "message",
+          "description": "`message`: in the text the person sent, and the positions count in it. `context`: in text igni added to it (an attached or mentioned file, a hook's context); there are no positions.",
+          "enum": [
+            "message",
+            "context"
+          ],
+          "title": "Where",
+          "type": "string"
+        }
+      },
+      "title": "PIIFinding",
+      "type": "object"
+    },
     "Page": {
       "description": "One level of a window's page stack.",
       "properties": {
@@ -6804,6 +6879,12 @@
     "RunError": {
       "description": "The run failed and has stopped.",
       "properties": {
+        "code": {
+          "default": "",
+          "description": "Why the run stopped, when a guardrail refused the person's message before any model call: `pii_detected`, `prompt_injection` or `input_not_allowed` (moderation). Empty for every other failure, a provider's among them. Other values may appear; treat them as unknown.",
+          "title": "Code",
+          "type": "string"
+        },
         "error": {
           "default": "",
           "description": "What went wrong, as a human-readable message.",
@@ -6815,6 +6896,15 @@
           "description": "The message's place in its stream, counting from 1; a client drops a message whose (id, event_seq) it has seen. 0 on messages sent to igni.",
           "title": "Event Seq",
           "type": "integer"
+        },
+        "findings": {
+          "default": [],
+          "description": "With `code` `pii_detected`: each thing the guardrail found, its kind and place, never its value. Empty otherwise.",
+          "items": {
+            "$ref": "#/defs/PIIFinding"
+          },
+          "title": "Findings",
+          "type": "array"
         },
         "id": {
           "default": "",

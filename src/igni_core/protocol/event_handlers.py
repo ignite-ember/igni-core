@@ -299,12 +299,20 @@ class StreamingDoneHandler(EventHandler):
 
 
 class RunErrorHandler(EventHandler):
-    """Run-level error."""
+    """Run-level error; a guardrail's refusal carries its check as ``code``."""
 
     event_types = RUN_ERROR_EVENTS
 
     def build(self, event: Any) -> msg.Message | None:
-        return msg.RunError(error=str(getattr(event, "content", "Unknown error")))
+        refused = getattr(event, "error_type", None) == "input_check_error"
+        code = str(getattr(event, "error_id", "") or "") if refused else ""
+        extra = getattr(event, "additional_data", None)
+        found = extra.get("findings") if refused and isinstance(extra, dict) else None
+        return msg.RunError(
+            error=str(getattr(event, "content", "Unknown error")),
+            code=code,
+            findings=[msg.PIIFinding.model_validate(f) for f in found or []],
+        )
 
 
 class ReasoningStartedHandler(EventHandler):

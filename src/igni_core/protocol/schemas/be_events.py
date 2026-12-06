@@ -163,12 +163,63 @@ class StreamingDone(RunScopedMessage):
     direction: ClassVar[Direction] = Direction.TO_CLIENT
 
 
+class PIIFinding(BaseModel):
+    """One thing the PII guardrail found in a message: what kind and where, never its value."""
+
+    kind: str = Field(
+        default="",
+        description=(
+            "What was found: `email`, `phone`, `ssn` or `credit_card`. Other values may "
+            "appear; treat them as unknown."
+        ),
+    )
+    where: Literal["message", "context"] = Field(
+        default="message",
+        description=(
+            "`message`: in the text the person sent, and the positions count in it. "
+            "`context`: in text igni added to it (an attached or mentioned file, a hook's "
+            "context); there are no positions."
+        ),
+    )
+    start: int | None = Field(
+        default=None,
+        description="Where it starts in the person's text, in characters from 0. Null for `context`.",
+    )
+    end: int | None = Field(
+        default=None,
+        description="Where it ends in the person's text, in characters, exclusive. Null for `context`.",
+    )
+    line: int | None = Field(
+        default=None, description="The line it starts on, from 1. Null for `context`."
+    )
+    column: int | None = Field(
+        default=None,
+        description="The column it starts at on that line, from 1. Null for `context`.",
+    )
+
+
 class RunError(Message):
     """The run failed and has stopped."""
 
     type: Literal["run_error"] = "run_error"
     direction: ClassVar[Direction] = Direction.TO_CLIENT
     error: str = Field(default="", description="What went wrong, as a human-readable message.")
+    code: str = Field(
+        default="",
+        description=(
+            "Why the run stopped, when a guardrail refused the person's message before any "
+            "model call: `pii_detected`, `prompt_injection` or `input_not_allowed` "
+            "(moderation). Empty for every other failure, a provider's among them. Other "
+            "values may appear; treat them as unknown."
+        ),
+    )
+    findings: list[PIIFinding] = Field(
+        default_factory=list,
+        description=(
+            "With `code` `pii_detected`: each thing the guardrail found, its kind and place, "
+            "never its value. Empty otherwise."
+        ),
+    )
 
 
 class ReasoningStarted(RunScopedMessage):

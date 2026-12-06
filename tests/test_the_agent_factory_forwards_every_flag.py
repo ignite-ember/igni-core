@@ -15,6 +15,7 @@ from agno.tools.reasoning import ReasoningTools
 
 from igni_core.core.config.schemas import GuardrailsConfig, ReasoningConfig
 from igni_core.core.config.settings import Settings
+from igni_core.core.guardrails.pii_refusal import PIIRefusalGuardrail
 from igni_core.core.session.agent_factory import (
     FailClosedModerationGuardrail,
     create_guardrails,
@@ -51,7 +52,8 @@ def test_each_guardrail_flag_alone_builds_exactly_its_hook() -> None:
     (injection,) = _guardrails(prompt_injection=True)
     (moderation,) = _guardrails(moderation=True)
 
-    assert type(pii) is PIIDetectionGuardrail
+    assert type(pii) is PIIRefusalGuardrail
+    assert isinstance(pii, PIIDetectionGuardrail)
     assert type(injection) is PromptInjectionGuardrail
     assert type(moderation) is FailClosedModerationGuardrail
     assert isinstance(moderation, OpenAIModerationGuardrail)
@@ -61,7 +63,7 @@ def test_every_guardrail_runs_in_the_order_pii_injection_moderation() -> None:
     hooks = _guardrails(pii_detection=True, prompt_injection=True, moderation=True)
 
     assert [type(h) for h in hooks or []] == [
-        PIIDetectionGuardrail,
+        PIIRefusalGuardrail,
         PromptInjectionGuardrail,
         FailClosedModerationGuardrail,
     ]

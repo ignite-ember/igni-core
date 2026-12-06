@@ -553,7 +553,7 @@ Built-in safety guardrails run as Agno pre-hooks on the person's message, before
 
 | Guardrail | What It Checks | When It Triggers |
 |---|---|---|
-| **PII Detection** (on by default) | The person's message, for personally identifiable information (emails, phone numbers, SSNs, credit cards) | Refuses the message before any model call |
+| **PII Detection** (on by default) | The person's message, for personally identifiable information (emails, phone numbers, SSNs, credit cards). Names reserved for examples pass: addresses at `example`, `example.com`, `example.net`, `example.org`, `.test`, `.invalid`, `.localhost` and their subdomains (RFC 2606, RFC 6761), and the fictional 555-0100 to 555-0199 numbers | Refuses the message before any model call, naming each kind it found and where (never the value): see [PII refusals](CONFIGURATION.md#pii-refusals) |
 | **Prompt Injection** | The person's message, for injection attempts (e.g., "ignore previous instructions"). Tool output is **not** checked by this guardrail — igni wraps untrusted tool output in its own untrusted block instead | Refuses the message before any model call |
 | **Moderation** | The person's message, via OpenAI's moderation API (needs `OPENAI_API_KEY` and the `openai` package) | Refuses a flagged message; refuses every message while it cannot reach the API, rather than let one through unmoderated |
 
