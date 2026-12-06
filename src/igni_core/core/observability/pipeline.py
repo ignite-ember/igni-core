@@ -44,6 +44,8 @@ class OtelPipeline:
     LOG_LEVEL: ClassVar[int] = logging.INFO
 
     def __init__(self, config: OtlpConfig, sinks: OtelSinks) -> None:
+        #: The collector settings this pipeline exports with.
+        self.config = config
         resource = IgniResource.build(service_name=config.service_name, version=__version__)
         self._meter_provider = MeterProvider(
             resource=resource, metric_readers=[sinks.metric_reader]

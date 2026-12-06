@@ -1155,7 +1155,8 @@ go too, redacted. Never exported: the contexts and questions asked, and
 Laya's answers.
 
 **Resource.** Every igni process reports `service.name`, `service.namespace`
-(`igni`), `service.version` and `service.instance.id`; a deployment
+(`igni`), `service.version` and `service.instance.id` (a random id for each
+process, never the host's name); a deployment
 environment named in `OTEL_RESOURCE_ATTRIBUTES` (`deployment.environment.name`,
 or the older `deployment.environment`) is reported under both names.
 
