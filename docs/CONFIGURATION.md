@@ -989,8 +989,9 @@ the first time a decision needs it, and `english` answers until it is there.
 igni can send traces, metrics and logs to **your own** OpenTelemetry collector,
 over OTLP. It is off by default and there is **no default endpoint**: with none
 configured nothing is exported, and the OpenTelemetry SDK is not set up at all.
-It needs the `otel` extra (`pip install -e '.[otel]'`); without it a
-configured endpoint is ignored with a warning.
+It needs the `otel` extra (`pip install 'igni-core[otel]'`; the desktop app
+installs `igni-core[decisions,otel]`); without it a configured endpoint is
+ignored with a warning.
 
 ```yaml
 # The managed-settings file, or a group policy's settings — not ~/.igni/config.yaml
@@ -1024,6 +1025,13 @@ and fills only what the organisation left unset:
 — or nothing is exported and a warning says why. The endpoint must be an
 `http://` or `https://` URL.
 
+**How it is sent.** With `http/protobuf` igni posts to the endpoint's
+`/v1/traces`, `/v1/metrics` and `/v1/logs`; with `grpc` the endpoint is the
+collector's address, and an `http://` one is sent without TLS. Spans and log
+records go in batches, metrics every 60 seconds. The exporters read the
+standard `OTEL_EXPORTER_OTLP_CERTIFICATE`, `…_CLIENT_KEY`,
+`…_CLIENT_CERTIFICATE`, `…_COMPRESSION` and `…_TIMEOUT` variables.
+
 **What is exported.** Spans for each agent or team run, model call and tool
 call (OpenInference's Agno instrumentation), and for each httpx request igni
 makes — which carry the trace context (`traceparent`) to igni server, so one
@@ -1031,9 +1039,20 @@ trace follows a turn across the deployment. Span attributes: the agent or team
 name, the model id and provider, token counts, timings, the tool name, the
 outcome, igni's permission decision for a tool call
 (`igni.permission.decision`: `allow` or `deny`), the session id, and on a run
-span the organisation and producer (`igni.org.id`, `igni.producer.id`). Three
-metrics: `igni.agent.runs` (with `igni.agent.run.duration`), `igni.llm.tokens`
-by direction, and `igni.tool.calls` by outcome (`ok`, `error`, `denied`).
+span the organisation and producer (`igni.org.id`, `igni.producer.id`). A
+model-call span carries the token counts the provider reports
+(`llm.token_count.prompt`, `…completion`, `…total`), and the prompt cache's
+`llm.token_count.prompt_details.cache_read` and `…cache_write` when it reports
+them. A tool call to an MCP server carries the trace on too: the call's
+`_meta` holds its `traceparent` (and `tracestate`), so a server that traces
+joins the turn. Nothing is added while igni exports nothing. Four metrics:
+
+| Metric | Type, unit | Attributes |
+|---|---|---|
+| `igni.agent.runs` | counter, `{run}` | `agent.name`, `igni.outcome` (`ok`, `error`) |
+| `igni.agent.run.duration` | histogram, `s` | `agent.name`, `igni.outcome` |
+| `igni.llm.tokens` | counter, `{token}` | `llm.model_name`, `igni.token.direction` (`input`, `output`, `cache_read`, `cache_write`) |
+| `igni.tool.calls` | counter, `{call}` | `tool.name`, `igni.outcome` (`ok`, `error`, `denied`), `igni.permission.decision` |
 
 `igni.llm.tokens`' directions (`igni.token.direction`) are `input`, `output`,
 and the prompt cache's `cache_read` and `cache_write`. Each is the provider's
@@ -1041,6 +1060,14 @@ own figure: Anthropic's `input` leaves out the tokens the cache read and wrote,
 so a Claude prompt is `input` + `cache_read` + `cache_write`; an
 OpenAI-compatible or Gemini provider's `input` already includes its
 `cache_read`, and it reports no `cache_write`.
+
+**Sampling.** igni uses the OpenTelemetry SDK's default sampler,
+`parentbased_always_on`, and honours `OTEL_TRACES_SAMPLER` and
+`OTEL_TRACES_SAMPLER_ARG` for the traces it starts itself (the command line, a
+scheduled run). A run the igni app started continues the app's trace, which
+is always sampled, and the window's own spans are not sampled again. To cut
+the volume of a busy deployment, sample at the collector (its tail-sampling
+processor, for example) rather than in igni.
 
 **What is not, unless `capture_content: true`:** prompts, responses, file
 content, tool arguments and results, error messages and stack traces, and full
@@ -1053,10 +1080,13 @@ so set it only for a collector that may hold your source.
 the lines its log file keeps; not DEBUG, and not other libraries' — go to the
 same collector, each with the trace and span it was written in, so Grafana
 links a log line to its turn. Each record's message is redacted before it is
-exported: bearer and basic credentials, JWTs, API keys (`sk-…`, `AKIA…`,
-`ghp_…`, `xox…-`, `AIza…`, `glpat-…`), `password=` / `token=` / `api_key=` /
-`secret=` style values, and every URL cut to its scheme, host and port (no
-path, query string or user). A message is cut at 8,192 characters. Attributes
+exported: `Bearer`, `Basic` and `Token` credentials, JWTs, API keys (`sk-…`,
+`AKIA…` / `ASIA…`, `ghp_…` / `gho_…` / `ghu_…` / `ghs_…` / `ghr_…`,
+`github_pat_…`, `xox…-`, `AIza…`, `glpat-…`), the value of any `key=value` or
+`key: value` whose key names a password, secret, token, API or access key,
+private key, authorization, credential or cookie, and every URL cut to its
+scheme, host and port (no path, query string or user). Each is replaced by
+`[redacted]`. A message is cut at 8,192 characters. Attributes
 are named, never copied from the record: `code.function.name`,
 `code.line.number`, `code.file.path`, and an exception's `exception.type` —
 its message and stack trace only with `capture_content: true`, redacted.
@@ -1071,10 +1101,15 @@ collector. igni takes at most 512 spans a batch and 3,000 a minute, redacts
 and cuts every string value to 256 characters, exports them as the window's
 (`service.name` `igni-app`, `igni.app.host`) with igni's deployment
 environment, and scrubs them like its own spans without `capture_content`.
-The app's messages carry the span's `traceparent`, and igni continues it:
-the run's spans, and a server span per RPC (`rpc <method>`, with
-`rpc.system`, `rpc.method` and the error code as `error.type`), are children
-of the window's — and through igni's httpx calls, igni server's are too.
+The app's `user_message`, `command`, `hitl_response_batch` and `rpc_request`
+carry the span's `traceparent`, and igni continues it: the run's spans, and a
+server span per RPC (`rpc <method>`, with `rpc.system` `igni`, `rpc.method`
+and the error code as `error.type`), are children of the window's — and
+through igni's httpx calls, igni server's are too. `telemetry_export` itself
+gets no span. It answers `exporting` (false drops every span), `accepted` and
+`dropped`; a batch over either limit is dropped whole. Only igni's own window
+may call it: any other connection (an extension, an SDK client) is refused,
+and a program exports its own spans, if any, with the `OTEL_*` variables below.
 
 **Extensions.** An extension's process igni starts is given the same
 collector — `OTEL_EXPORTER_OTLP_ENDPOINT`, `…_PROTOCOL`, `…_HEADERS`, the
@@ -1101,13 +1136,23 @@ trace, with `igni.decisions.route`, `igni.decisions.checkpoint`,
 `igni.decisions.truncated`, `igni.decisions.outcome` (`ok`, `unavailable`,
 `unauthorized`, `invalid`, `error`), `http.response.status_code`, and its
 `igni.decisions.queue_time_s`, `igni.decisions.inference_time_s` and
-`igni.decisions.load_time_s`. Metrics: `igni.decisions.duration`,
-`igni.decisions.queue.duration`, `igni.decisions.inference.duration`,
-`igni.decisions.model.load.duration` (histograms, seconds),
-`igni.decisions.questions`, `igni.decisions.active` and
-`igni.decisions.model.loaded`. Its WARNING-and-up log lines go too,
-redacted. Never exported: the contexts and questions asked, and Laya's
-answers.
+`igni.decisions.load_time_s`. Any other status is its code as the outcome.
+Metrics, each with the route, outcome and status code as attributes, and the
+checkpoint and priority where the call has them:
+
+| Metric | Type, unit | What it counts |
+|---|---|---|
+| `igni.decisions.duration` | histogram, `s` | Time to answer a call |
+| `igni.decisions.queue.duration` | histogram, `s` | Time a call waited behind others for the model; approvals go first |
+| `igni.decisions.inference.duration` | histogram, `s` | Time the model spent answering |
+| `igni.decisions.model.load.duration` | histogram, `s` | Time a call waited for the model to load, recorded from 50 ms |
+| `igni.decisions.questions` | counter, `{question}` | Questions asked of the model, times the contexts they were asked about |
+| `igni.decisions.active` | up-down counter, `{call}` | Calls being answered or waiting now, by route only |
+| `igni.decisions.model.loaded` | gauge, `1` | 1 once the model is loaded, else 0 |
+
+The histograms' buckets run from 10 ms to 60 s. Its WARNING-and-up log lines
+go too, redacted. Never exported: the contexts and questions asked, and
+Laya's answers.
 
 **Resource.** Every igni process reports `service.name`, `service.namespace`
 (`igni`), `service.version` and `service.instance.id`; a deployment
@@ -1131,7 +1176,9 @@ Authentication is handled by `/login` — no API key environment variables neede
 organisation's workspace-trust policy ([Workspace trust](#workspace-trust)).
 
 `OTEL_EXPORTER_OTLP_ENDPOINT` and the other OTLP variables name your
-OpenTelemetry collector ([OpenTelemetry](#opentelemetry)). `AGNO_TELEMETRY` is
+OpenTelemetry collector, `OTEL_TRACES_SAMPLER` / `OTEL_TRACES_SAMPLER_ARG`
+sample the traces igni starts, and `OTEL_RESOURCE_ATTRIBUTES` names the
+deployment environment ([OpenTelemetry](#opentelemetry)). `AGNO_TELEMETRY` is
 `false` unless set; `true` sends Agno's own run telemetry to `os-api.agno.com`,
 and is overruled under air-gapped mode.
 
