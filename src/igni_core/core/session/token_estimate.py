@@ -30,6 +30,8 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
+from igni_core.core.session.system_prompt_placeholder import SystemPromptPlaceholder
+
 
 class TokenEstimate:
     """Token counts read off the server's own numbers, with a length estimate for the rest."""
@@ -43,7 +45,7 @@ class TokenEstimate:
     @classmethod
     def of(cls, messages: Sequence[Any], tools: Sequence[Any] | None = None) -> int:
         """The conversation's size: the last answer's measured context, plus the tail after it."""
-        measured_at = cls._last_measured(messages)
+        measured_at = cls.last_answer_at(messages)
         if measured_at is None:
             return cls.chars(messages) + cls.tool_chars(tools)
         answer = messages[measured_at]
@@ -59,7 +61,7 @@ class TokenEstimate:
         """
         if not messages:
             return None
-        measured_at = cls._last_measured(messages)
+        measured_at = cls.last_answer_at(messages)
         if measured_at is None:
             return None
         return cls._input(messages[measured_at])
@@ -95,7 +97,8 @@ class TokenEstimate:
     # ── reading agno's messages ───────────────────────────────────
 
     @classmethod
-    def _last_measured(cls, messages: Sequence[Any]) -> int | None:
+    def last_answer_at(cls, messages: Sequence[Any]) -> int | None:
+        """Where the last answer the server measured is in ``messages``, or None."""
         for i in range(len(messages) - 1, -1, -1):
             if getattr(messages[i], "role", None) == "assistant" and cls._input(messages[i]) > 0:
                 return i
@@ -112,6 +115,9 @@ class TokenEstimate:
 
     @staticmethod
     def _length(message: Any) -> int:
+        stored = SystemPromptPlaceholder.stored_chars(message)
+        if stored is not None:
+            return stored
         content = getattr(message, "compressed_content", None) or getattr(message, "content", None)
         if content is None:
             length = 0

@@ -295,6 +295,7 @@ class AgnoRunMessageView(BaseModel):
     tool_call_error: bool = False
     reasoning_content: str = ""
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
+    provider_data: dict[str, Any] | None = None
 
     @field_validator(
         "role",
