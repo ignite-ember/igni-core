@@ -120,7 +120,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.18**, and it is this repository's build: the `igni_core` module,
+**v1.0.19**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service, and the Homebrew formula
 installs the same package. The old name, `ignite-ember`, is retired: its
 releases are yanked from PyPI and there is no formula or command by it.
@@ -329,6 +329,11 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.19
+
+- **An `anthropic` model writes the conversation to the prompt cache** (1.0.19), not only the system prompt and the tools. Each step of a turn reads the conversation so far back from the cache; cache writes cost more than plain input and the reads cost far less. `prompt_caching: false` on a registry entry turns it off; `prompt_cache_ttl: 1h` keeps a cached prompt for an hour. See [Registry Entry Fields](docs/CONFIGURATION.md#registry-entry-fields).
+- **With an OpenTelemetry collector set, igni's logs go to it too** (1.0.19), redacted, beside its traces and metrics. See [OpenTelemetry](docs/CONFIGURATION.md#opentelemetry).
 
 ### v1.0.15 → v1.0.18
 
