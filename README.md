@@ -120,7 +120,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.19**, and it is this repository's build: the `igni_core` module,
+**v1.0.20**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service, and the Homebrew formula
 installs the same package. The old name, `ignite-ember`, is retired: its
 releases are yanked from PyPI and there is no formula or command by it.
@@ -329,6 +329,10 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.20
+
+- **A long chat no longer reads the whole chat on every turn** (1.0.20). A finished run is stored without its system prompt, the session list counts runs, and the context size is kept from the last answer; what the model is shown is unchanged. See [v1.0.20.md](docs/releases/v1.0.20.md).
 
 ### v1.0.19
 
