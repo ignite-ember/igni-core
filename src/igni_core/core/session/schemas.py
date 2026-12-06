@@ -191,14 +191,16 @@ class SessionListRow(BaseModel):
     scheduled_fired_at: str = ""
 
     @classmethod
-    def from_agno(cls, s: Any) -> SessionListRow:
+    def from_agno(cls, s: Any, run_count: int | None = None) -> SessionListRow:
         """Build one row from an Agno ``AgentSession``-like object.
 
         Defensive against the historic shape variance (rows written
         by earlier BE versions may have ``session_data``,
-        ``agent_data``, or ``summary`` set to ``None``).
+        ``agent_data``, or ``summary`` set to ``None``). ``run_count``
+        is the stored count when the session was read without its runs.
         """
-        run_count = len(s.runs) if s.runs else 0
+        if run_count is None:
+            run_count = len(s.runs) if s.runs else 0
         summary = ""
         if s.summary and hasattr(s.summary, "summary"):
             summary = s.summary.summary or ""
@@ -242,6 +244,25 @@ class SessionReadRow(BaseModel):
     #: When a message last went into the chat or a reply came out, in Unix
     #: milliseconds; ``0`` when igni has not seen one since it began keeping it.
     last_message_at: int = 0
+
+
+class SessionRunCount(BaseModel):
+    """How many runs a session has stored, as the session list shows it."""
+
+    session_id: str
+    runs: int = 0
+
+
+class ContextSize(BaseModel):
+    """A chat's size as ``count_context_tokens`` gives it, and the run it was read off.
+
+    No ``run_id``: read off the whole chat, good until any of its runs is written.
+    """
+
+    tokens: int
+    run_id: str = ""
+    created_at: int | None = None
+    run_index: int | None = None
 
 
 class LoadResult(BaseModel, Generic[_T]):

@@ -5,6 +5,14 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from igni_core.core.session.persistence import SessionPersistence
+from igni_core.core.session.schemas import SessionRunCount
+
+
+def _counted(runs: int) -> AsyncMock:
+    """A database's run count: ``runs`` for every session it is asked about."""
+    return AsyncMock(
+        side_effect=lambda ids: [SessionRunCount(session_id=i, runs=runs) for i in ids]
+    )
 
 
 class TestSessionPersistence:
@@ -33,9 +41,12 @@ class TestSessionPersistence:
 
         db = MagicMock()
         db.get_sessions = AsyncMock(return_value=[mock_session])
+        db.count_session_runs = _counted(2)
 
         p = SessionPersistence(db=db, session_id="current")
         result = await p.list_sessions(limit=10)
+
+        assert db.get_sessions.await_args.kwargs["include_runs"] is False, "counted, not read"
 
         assert len(result) == 1
         assert result[0].session_id == "s1"
@@ -57,6 +68,7 @@ class TestSessionPersistence:
 
         db = MagicMock()
         db.get_sessions = AsyncMock(return_value=([mock_session], 1))
+        db.count_session_runs = _counted(0)
 
         p = SessionPersistence(db=db, session_id="current")
         result = await p.list_sessions()
@@ -93,6 +105,7 @@ class TestSessionPersistence:
         ]
         db = MagicMock()
         db.get_sessions = AsyncMock(return_value=rows)
+        db.count_session_runs = _counted(1)
 
         p = SessionPersistence(db=db, session_id="current")
         result = await p.list_sessions()
@@ -118,6 +131,7 @@ class TestSessionPersistence:
 
         db = MagicMock()
         db.get_sessions = AsyncMock(return_value=[m])
+        db.count_session_runs = _counted(1)
 
         p = SessionPersistence(db=db, session_id="current")
         result = await p.list_sessions()
