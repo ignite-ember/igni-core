@@ -26,6 +26,7 @@ from igni_core.backend.schemas_history import (
     ToolTurn,
     UserTurn,
 )
+from igni_core.core.session.system_prompt_placeholder import SystemPromptPlaceholder
 from igni_core.protocol.tool_error_conventions import ToolResultErrorDetector
 from igni_core.protocol.tool_friendly_names import ToolFriendlyNames
 
@@ -145,7 +146,8 @@ class RunWalker:
         added as a constant to every input-token estimate. Not
         rendered as a turn."""
         if not self.system_chars:
-            self.system_chars = len(view.content_str)
+            stored = SystemPromptPlaceholder.stored_chars(view)
+            self.system_chars = stored if stored is not None else len(view.content_str)
 
     def _handle_tool(self, view: AgnoRunMessageView) -> None:
         """Tool-result message. Either emit a :class:`ToolTurn` OR,

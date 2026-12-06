@@ -25,6 +25,7 @@ from igni_core.core.session.agent_factory import (
     create_reasoning_tools,
 )
 from igni_core.core.session.compression import MeasuredCompression
+from igni_core.core.session.persistence.stored_runs import StoredRuns
 from igni_core.core.session.session_usage import SessionUsage
 from igni_core.core.skills.loader import SkillPool
 from igni_core.core.tools.orchestrate import OrchestrateTools
@@ -108,6 +109,7 @@ class AgentsBuilder:
     def build_main_team(self) -> None:
         """The main team — the agent the session talks to."""
         SessionUsage.install()
+        StoredRuns.install()
         session = self._session
         session.main_team = MainAgentBuilder(
             session,
