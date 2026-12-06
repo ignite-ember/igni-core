@@ -106,11 +106,7 @@ class SessionDataService:
         if self._db is None:
             return LoadResult(ok=True, value=None)
         try:
-            session = await self._db.get_session(
-                session_id=self._session_id,
-                session_type=SessionType.AGENT,
-                deserialize=True,
-            )
+            session = await self._row()
         except Exception as exc:
             logger.debug("session_data read failed on key=%r: %s", key, exc)
             return LoadResult(ok=False, value=None, error=str(exc))
@@ -157,11 +153,7 @@ class SessionDataService:
             return PersistResult(ok=True)
         try:
             async with self._lock:
-                session = await self._db.get_session(
-                    session_id=self._session_id,
-                    session_type=SessionType.AGENT,
-                    deserialize=True,
-                )
+                session = await self._row()
                 if session is None:
                     # Fresh session that's never been through Agno's
                     # run path yet. Create a minimal AgentSession so
@@ -186,3 +178,13 @@ class SessionDataService:
             logger.debug("session_data write failed on key=%r: %s", key, exc)
             return PersistResult(ok=False, error=str(exc))
         return PersistResult(ok=True)
+
+    async def _row(self) -> AgentSession | None:
+        """The session's row without its runs, which a ``session_data`` key never needs."""
+        assert self._db is not None
+        return await self._db.get_session(
+            session_id=self._session_id,
+            session_type=SessionType.AGENT,
+            deserialize=True,
+            runs_limit=0,
+        )
