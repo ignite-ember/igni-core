@@ -363,11 +363,12 @@ def _patch_db_class(db_class: Any) -> None:
     async def upsert_session(self: Any, session: Any, deserialize: bool = True) -> Any:
         """The session's row, with every run it holds counted once."""
         async with SessionLocks.for_session(session.session_id):
+            # The row alone: only its ``session_data`` is read.
             stored = await self.get_session(
                 session_id=session.session_id,
                 session_type=_session_type(session),
                 deserialize=False,
-                runs_limit=1,
+                runs_limit=0,
             )
             stored_data = (stored or {}).get("session_data") if isinstance(stored, dict) else None
             data = session.session_data

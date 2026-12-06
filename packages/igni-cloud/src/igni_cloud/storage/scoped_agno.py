@@ -23,6 +23,7 @@ schedules, approvals — are not scoped. igni does not write them.
 from __future__ import annotations
 
 import copy
+import json
 from typing import Any, ClassVar
 
 from agno.db.base import SessionType
@@ -34,6 +35,8 @@ from sqlalchemy import Table, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from igni_cloud.storage.agno_table_cache import AgnoTableCache, AgnoTableKey
+from igni_cloud.storage.cached_run_rows import CachedRunRows
+from igni_cloud.storage.run_rows_cache import RunRowsCache
 from igni_cloud.storage.scoped_session_ids import AgnoRow, AgnoRun, ScopedSessionIds
 from igni_core.core.db.scope import StorageScope
 from igni_core.core.session.persistence.run_counts import RunCounts
@@ -61,6 +64,7 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         session_table: str,
         memory_table: str,
         create_schema: bool = True,
+        run_rows: RunRowsCache | None = None,
     ) -> None:
         super().__init__(
             db_engine=db_engine,
@@ -71,6 +75,10 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         self._scoped_user_id = scope.agno_user_id
         self._session_ids = ScopedSessionIds(self._scoped_user_id)
         self._tables = tables
+        self._run_rows = CachedRunRows(
+            run_rows if run_rows is not None else RunRowsCache(),
+            database=db_engine.url.render_as_string(hide_password=True),
+        )
 
     @property
     def scoped_user_id(self) -> str:
@@ -110,14 +118,17 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
     # ── Sessions ──────────────────────────────────────────────────
 
     async def delete_session(self, session_id: str, user_id: str | None = None) -> bool:
-        return await super().delete_session(
+        deleted = await super().delete_session(
             self.stored_id(session_id), user_id=self._scoped_user_id
         )
+        await self._forget_runs([session_id])
+        return deleted
 
     async def delete_sessions(self, session_ids: list[str], user_id: str | None = None) -> None:
         await super().delete_sessions(
             [self.stored_id(s) for s in session_ids], user_id=self._scoped_user_id
         )
+        await self._forget_runs(session_ids)
 
     async def get_session(
         self,
@@ -295,6 +306,31 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         owned = await self._owned(run_ids)
         if owned:
             await super().delete_runs(owned)
+
+    # Agno reads every run of a chat at the start of each turn; the rows
+    # come from :class:`CachedRunRows`, which fetches only the changed ones.
+
+    async def _get_session_run_rows(
+        self, sess: Any, runs_table: Table, session_id: str
+    ) -> list[tuple[str, str]]:
+        rows = await self._run_rows.read(sess, runs_table, session_id)
+        return [(row.run_id, row.text) for row in rows]
+
+    async def _get_session_runs_data(
+        self, sess: Any, runs_table: Table, session_id: str, limit: int | None = None
+    ) -> list[dict[str, Any]]:
+        if limit is not None:
+            return await super()._get_session_runs_data(sess, runs_table, session_id, limit=limit)
+        rows = await self._run_rows.read(sess, runs_table, session_id)
+        return [json.loads(row.text) for row in rows]
+
+    async def _forget_runs(self, session_ids: list[str]) -> None:
+        """The deleted sessions' runs no longer kept."""
+        table = await self._get_table(table_type="runs")
+        if table is None:
+            return
+        for session_id in session_ids:
+            self._run_rows.forget(table, self.stored_id(session_id))
 
     async def _owned(self, run_ids: list[str]) -> list[str]:
         """Which of ``run_ids`` are this scope's: Agno's own run-id calls take no scope."""
