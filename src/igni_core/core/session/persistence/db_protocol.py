@@ -85,6 +85,7 @@ class AgnoSessionDb(Protocol):
         sort_by: str = "updated_at",
         sort_order: str = "desc",
         deserialize: bool = True,
+        include_runs: bool = True,
     ) -> Any:
         """List session rows (returns a list or ``(list, count)``
         tuple depending on the concrete backend)."""

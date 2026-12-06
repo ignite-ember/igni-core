@@ -36,6 +36,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from igni_cloud.storage.agno_table_cache import AgnoTableCache, AgnoTableKey
 from igni_cloud.storage.scoped_session_ids import AgnoRow, AgnoRun, ScopedSessionIds
 from igni_core.core.db.scope import StorageScope
+from igni_core.core.session.persistence.run_counts import RunCounts
+from igni_core.core.session.schemas import SessionRunCount
 
 
 class ScopedAsyncPostgresDb(AsyncPostgresDb):
@@ -251,6 +253,12 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         if isinstance(found, tuple):
             return self._session_ids.plain_rows_page(found)
         return [self._session_ids.plain_run(run) for run in found]
+
+    async def count_session_runs(self, session_ids: list[str]) -> list[SessionRunCount]:
+        """Each session's stored runs, this scope's only, counted rather than read."""
+        plain_of = {self.stored_id(s): s for s in session_ids}
+        counted = await RunCounts.query(self, list(plain_of), user_id=self._scoped_user_id)
+        return [SessionRunCount(session_id=plain_of[c.session_id], runs=c.runs) for c in counted]
 
     async def get_run(
         self, run_id: str, deserialize: bool | None = True

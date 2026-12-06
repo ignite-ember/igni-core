@@ -25,6 +25,7 @@ from agno.db.base import SessionType
 
 from igni_core.core.paths import MAIN_AGENT_IDS
 from igni_core.core.session.persistence.db_protocol import AgnoSessionDb
+from igni_core.core.session.persistence.run_counts import RunCounts
 from igni_core.core.session.schemas import LoadResult, SessionListRow
 
 logger = logging.getLogger(__name__)
@@ -57,12 +58,16 @@ class SessionListing:
                 sort_by="updated_at",
                 sort_order="desc",
                 deserialize=True,
+                # The runs are counted, not read: a list view never needs them.
+                include_runs=False,
             )
+            if isinstance(sessions, tuple):
+                sessions = sessions[0]
+            counted = await RunCounts.of(self._db, [s.session_id for s in sessions])
         except Exception as exc:
             logger.debug("Failed to list sessions: %s", exc)
             return LoadResult(ok=False, value=[], error=str(exc))
-        if isinstance(sessions, tuple):
-            sessions = sessions[0]
+        run_counts = {c.session_id: c.runs for c in counted}
         results: list[SessionListRow] = []
         for s in sessions:
             agent_id = getattr(s, "agent_id", "") or ""
@@ -72,5 +77,5 @@ class SessionListing:
             # lose access to historical chats.
             if agent_id and agent_id not in MAIN_AGENT_IDS:
                 continue
-            results.append(SessionListRow.from_agno(s))
+            results.append(SessionListRow.from_agno(s, run_count=run_counts.get(s.session_id, 0)))
         return LoadResult(ok=True, value=results)
