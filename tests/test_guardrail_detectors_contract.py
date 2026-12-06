@@ -106,8 +106,8 @@ class TestPIIFindings:
     @pytest.mark.parametrize(
         ("text", "finding"),
         [
-            ("write to a.b+tag@example.com now", "email: a.b+tag@example.com"),
-            ("write to a@mail.example.com now", "email: a@mail.example.com"),
+            ("write to a.b+tag@acme-corp.com now", "email: a.b+tag@acme-corp.com"),
+            ("write to a@mail.acme-corp.com now", "email: a@mail.acme-corp.com"),
             ("write to a@mail.example.co.uk.", "email: a@mail.example.co.uk"),
             ("call 555-123-4567", "phone: 555-123-4567"),
             ("call 555.123.4567", "phone: 555.123.4567"),

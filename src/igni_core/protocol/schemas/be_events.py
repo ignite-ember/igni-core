@@ -652,6 +652,7 @@ __all__ = [
     "RunCompleted",
     "StreamingDone",
     "RunError",
+    "PIIFinding",
     "ReasoningStarted",
     "HITLRequest",
     "TaskCreated",

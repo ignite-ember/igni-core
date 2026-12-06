@@ -68,7 +68,7 @@ def test_every_message_has_its_tag_and_goes_to_the_client():
 
 
 def test_every_exported_name_is_a_class_of_the_module_and_the_list_has_no_repeats():
-    assert len(be_events.__all__) == len(set(be_events.__all__)) == 26
+    assert len(be_events.__all__) == len(set(be_events.__all__)) == 27
     for cls in CLASSES:
         assert cls.__module__ == be_events.__name__
 
