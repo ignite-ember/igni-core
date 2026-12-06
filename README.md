@@ -330,6 +330,11 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
 
+### v1.0.19
+
+- **An `anthropic` model writes the conversation to the prompt cache** (1.0.19), not only the system prompt and the tools. Each step of a turn reads the conversation so far back from the cache; cache writes cost more than plain input and the reads cost far less. `prompt_caching: false` on a registry entry turns it off; `prompt_cache_ttl: 1h` keeps a cached prompt for an hour. See [Registry Entry Fields](docs/CONFIGURATION.md#registry-entry-fields).
+- **With an OpenTelemetry collector set, igni's logs go to it too** (1.0.19), redacted, beside its traces and metrics. See [OpenTelemetry](docs/CONFIGURATION.md#opentelemetry).
+
 ### v1.0.15 → v1.0.18
 
 - **A model's output limit is the one igni server reports** (1.0.15, changed in 1.0.18). A cloud model is built with the server's `max_output_tokens`; with none, an OpenAI-compatible or Gemini request sends no limit, and an `anthropic` entry sends 8192 and logs once that the connection should set one. There is no table of limits by model name any more: set `max_tokens` on a registry entry, or the connection's limit on igni server, to change it. See [Registry Entry Fields](docs/CONFIGURATION.md#registry-entry-fields).
