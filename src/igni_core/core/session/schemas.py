@@ -253,6 +253,18 @@ class SessionRunCount(BaseModel):
     runs: int = 0
 
 
+class ContextSize(BaseModel):
+    """A chat's size as ``count_context_tokens`` gives it, and the run it was read off.
+
+    No ``run_id``: read off the whole chat, good until any of its runs is written.
+    """
+
+    tokens: int
+    run_id: str = ""
+    created_at: int | None = None
+    run_index: int | None = None
+
+
 class LoadResult(BaseModel, Generic[_T]):
     """Pattern-3 envelope for the persistence stores' load path.
 

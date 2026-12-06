@@ -18,6 +18,7 @@ from typing import Any, ClassVar
 from agno.db.sqlite.async_sqlite import AsyncSqliteDb
 from agno.run.base import RunStatus
 
+from igni_core.core.session.persistence.context_sizes import ContextSizes
 from igni_core.core.session.system_prompt_placeholder import SystemPromptPlaceholder
 
 _DB_CLASSES: list[type] = [AsyncSqliteDb]
@@ -40,7 +41,7 @@ class StoredRuns:
 
     @classmethod
     def install(cls) -> None:
-        """Patch the run writes of Agno's databases, once per process."""
+        """Patch the run writes and deletes of Agno's databases, once per process."""
         if cls._installed:
             return
         for db_class in _DB_CLASSES:
@@ -81,8 +82,12 @@ class StoredRuns:
 
 
 def _patch_db_class(db_class: Any) -> None:
-    """One database's run writes store the slim run."""
+    """One database's run writes store the slim run and keep the chat's size."""
     upsert_run = db_class.upsert_run
+    delete_run = db_class.delete_run
+    delete_runs = db_class.delete_runs
+    delete_session = db_class.delete_session
+    delete_sessions = db_class.delete_sessions
 
     @functools.wraps(upsert_run)
     async def stored_upsert_run(
@@ -92,7 +97,7 @@ def _patch_db_class(db_class: Any) -> None:
         user_id: str | None = None,
         run_index: int | None = None,
     ) -> None:
-        """The run, stored slim."""
+        """The run, stored slim; the chat's size kept from it."""
         await upsert_run(
             self,
             StoredRuns.for_storage(run),
@@ -100,8 +105,35 @@ def _patch_db_class(db_class: Any) -> None:
             user_id=user_id,
             run_index=run_index,
         )
+        ContextSizes.saw_run(self, session_id, run, run_index)
+
+    @functools.wraps(delete_run)
+    async def stored_delete_run(self: Any, run_id: str) -> bool:
+        ContextSizes.forget_runs(self, [run_id])
+        return bool(await delete_run(self, run_id))
+
+    @functools.wraps(delete_runs)
+    async def stored_delete_runs(self: Any, run_ids: list[str]) -> None:
+        ContextSizes.forget_runs(self, list(run_ids))
+        await delete_runs(self, run_ids)
+
+    @functools.wraps(delete_session)
+    async def stored_delete_session(self: Any, session_id: str, user_id: str | None = None) -> bool:
+        ContextSizes.forget_sessions(self, [session_id])
+        return bool(await delete_session(self, session_id, user_id=user_id))
+
+    @functools.wraps(delete_sessions)
+    async def stored_delete_sessions(
+        self: Any, session_ids: list[str], user_id: str | None = None
+    ) -> None:
+        ContextSizes.forget_sessions(self, list(session_ids))
+        await delete_sessions(self, session_ids, user_id=user_id)
 
     db_class.upsert_run = stored_upsert_run
+    db_class.delete_run = stored_delete_run
+    db_class.delete_runs = stored_delete_runs
+    db_class.delete_session = stored_delete_session
+    db_class.delete_sessions = stored_delete_sessions
 
 
 __all__ = ["StoredRuns"]

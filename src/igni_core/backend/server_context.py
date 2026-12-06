@@ -46,6 +46,7 @@ from igni_core.core.config.group_policy.meta import PackMetaStore
 from igni_core.core.config.group_policy.pack import PackTheme
 from igni_core.core.config.models import ModelRegistry
 from igni_core.core.observability import OtelRuntime
+from igni_core.core.session.persistence.context_sizes import ContextSizes
 from igni_core.core.session.persistence.run_history import RunHistory
 from igni_core.core.session.schemas import ContextBreakdown
 from igni_core.core.session.token_estimate import TokenEstimate
@@ -136,7 +137,17 @@ class ContextController:
         return await self._session.compaction.context_breakdown()
 
     async def count_context_tokens(self) -> int:
-        """The conversation's size: the server's count at the last answer, plus the tail after it."""
+        """The conversation's size: the server's count at the last answer, plus the tail after it.
+
+        Kept as the chat's runs are written (:class:`ContextSizes`); the
+        chat is read only when no size is kept, and the size read is kept.
+        """
+        db = self._session.db
+        known = ContextSizes.get(db, self._session.session_id) if db is not None else None
+        if known is not None:
+            if known > 0:
+                self._session.context_budget.latch(known)
+            return known
         try:
             agno_session = await self._session.main_team.aget_session(
                 session_id=self._session.session_id,
@@ -146,8 +157,12 @@ class ContextController:
             logger.warning("count_context_tokens: session read failed; reporting 0", exc_info=True)
             return 0
         if agno_session is None:
+            if db is not None:
+                ContextSizes.keep_read(db, self._session.session_id, 0)
             return 0
         n = TokenEstimate.of(agno_session.get_messages())
+        if db is not None:
+            ContextSizes.keep_read(db, self._session.session_id, n)
         # Latch only when we actually measured something.
         if n > 0:
             self._session.context_budget.latch(n)

@@ -71,6 +71,8 @@ def _session(**over: object) -> SimpleNamespace:
         "context_budget": ContextBudget(window=1000),
         "permission_mode_value": "default",
         "main_team": SimpleNamespace(),
+        # No database to keep a size for: every count reads the chat.
+        "db": None,
     }
     base.update(over)
     return SimpleNamespace(**base)
