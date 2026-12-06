@@ -793,8 +793,18 @@ waits keeps that retry's schedule.
 
 **The first turn and the models.** A VM's models come only from igni
 server, after its first sign-in, so a message that arrives before the list
-does waits for it, up to 15 s (`switch_model` waits the same way), then
-runs; with no list in time it fails with "No model configured" as before.
+does waits for it, up to 15 s, then runs; with no list in time it fails
+with "No model configured" as before. `switch_model` waits the same way;
+with no list in time it fails with the `not_ready` code and says "the model
+list has not arrived from igni server yet; try again shortly" — nothing
+switched — instead of calling the model unknown against an empty list.
+After a restart the list can take longer than the wait: a sign-in igni
+server did not answer is retried after 5, 15, 30 and 60 s (above), and the
+models come with the one that succeeds. igni-client asks a `not_ready` call
+again by itself for up to a minute. igni still serves before it has its
+models, and the gateway's `ensured` does not wait for them: the sign-in
+that brings them may need the person's session, which reaches the VM only
+through a client the gateway lets connect.
 The model a person picks is kept in the workspace's database, since no
 config file is read here, and is the default again after a restart while
 the server still serves it.

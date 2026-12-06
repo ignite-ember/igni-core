@@ -31,6 +31,7 @@ from typing import Any
 
 from igni_core.backend.agent_framing import ExtensionMessage, PlanResearchHint
 from igni_core.backend.login_coordinator import LoginCoordinator
+from igni_core.backend.model_list_not_loaded import ModelListNotLoadedError
 from igni_core.backend.rpc_errors import code_of
 from igni_core.backend.rpc_result import RpcResult
 from igni_core.backend.schemas_history import AssistantTurn
@@ -459,7 +460,10 @@ class MessageDispatcher:
         await self._transport.send(result)
 
     async def _on_model_switch(self, message: msg.ModelSwitch, req_id: str) -> None:
-        result = await self._backend.switch_model(message.model_name)
+        try:
+            result: msg.Info | msg.Error = await self._backend.switch_model(message.model_name)
+        except ModelListNotLoadedError as exc:
+            result = msg.Error(text=str(exc))
         result = result.model_copy(update={"id": req_id})
         await self._transport.send(result)
 

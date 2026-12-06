@@ -53,6 +53,7 @@
       "type"
     ],
     "error": [
+      "code",
       "event_seq",
       "id",
       "session_id",

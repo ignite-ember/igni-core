@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from igni_core.backend.model_list_not_loaded import ModelListNotLoadedError
 from igni_core.backend.model_list_wait import ModelListWait
 from igni_core.protocol import messages as msg
 
@@ -35,8 +36,14 @@ class ModelSwitcher:
         self._models = ModelListWait(lambda: session.settings)
 
     async def switch_once_listed(self, model_name: str) -> msg.Info | msg.Error:
-        """:meth:`switch`, once igni server's model list has loaded (bounded)."""
-        await self._models.until_loaded()
+        """:meth:`switch`, once igni server's model list has loaded (bounded).
+
+        Raises :class:`ModelListNotLoadedError` when the list still has not
+        come at the end of the wait: the model is not unknown, the list is
+        not there yet, and the switch is refused without being tried.
+        """
+        if not await self._models.until_loaded():
+            raise ModelListNotLoadedError
         return self.switch(model_name)
 
     def switch(self, model_name: str) -> msg.Info | msg.Error:

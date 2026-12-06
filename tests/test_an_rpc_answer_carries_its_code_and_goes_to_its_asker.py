@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from igni_core.backend.message_dispatcher import MessageDispatcher
+from igni_core.backend.model_list_not_loaded import ModelListNotLoadedError
 from igni_core.extensions.registry import ExtensionRefused
 from igni_core.protocol import messages as msg
 from igni_core.protocol.schemas.rpc import RpcErrorCode
@@ -97,6 +98,7 @@ async def test_a_missing_argument_fails_with_invalid_and_names_the_method_and_ke
         (ValueError("no"), RpcErrorCode.REFUSED),
         (PermissionError("denied"), RpcErrorCode.REFUSED),
         (FileNotFoundError("gone"), RpcErrorCode.NOT_FOUND),
+        (ModelListNotLoadedError(), RpcErrorCode.NOT_READY),
         (RuntimeError("broke"), RpcErrorCode.FAILED),
     ],
 )
