@@ -96,6 +96,28 @@ class OtelRuntime:
         return OtelStart(ok=True, config=target.config)
 
     @classmethod
+    def follow(cls, settings: object, *, sinks: OtelSinks | None = None) -> OtelStart | None:
+        """Export as ``settings`` say now, when that differs from what this process does.
+
+        The organisation's group pack can land after the backend started (a
+        cloud VM's always does: its token comes with its person), so the
+        collector it names is applied when it lands, not only at start. None
+        when nothing changed.
+        """
+        target = OtlpTarget.resolve(settings)
+        wanted = target.config if target.ok else None
+        running = cls._pipeline.config if cls._pipeline is not None else None
+        if wanted == running:
+            return None
+        if wanted is None:
+            cls.stop()
+            logger.info(
+                "OpenTelemetry export stopped: the organisation's settings name no collector now."
+            )
+            return OtelStart(ok=False, reason=target.reason)
+        return cls.start(settings, sinks=sinks)
+
+    @classmethod
     def current(cls) -> OtelPipeline | None:
         return cls._pipeline
 

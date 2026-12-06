@@ -20,8 +20,10 @@ from typing import TYPE_CHECKING
 from igni_core.backend.group_pack_hydrator import GroupPackHydrator
 from igni_core.core.activity import background
 from igni_core.core.auth.portal_client import PortalClient
+from igni_core.core.config.group_policy.policy_settings import PolicySettingsLoader
 from igni_core.core.config.group_policy.revalidation import PolicyRevalidation
 from igni_core.core.layer import layers
+from igni_core.core.observability import OtelRuntime
 from igni_core.core.shell_secrets.holder import ShellSecrets
 
 if TYPE_CHECKING:
@@ -145,6 +147,14 @@ class GroupPolicySync:
             except Exception as exc:  # noqa: BLE001 — the loop outlives its errors
                 logger.debug("group-policy poll failed: %s", exc)
 
+    @staticmethod
+    def _follow_telemetry() -> None:
+        """Export to the collector the pack that just landed names (``telemetry.otlp``), or stop if it names none."""
+        try:
+            OtelRuntime.follow(PolicySettingsLoader().load())
+        except Exception as exc:  # noqa: BLE001 — a session outlives a telemetry setting it could not apply
+            logger.warning("group-policy: could not apply the group's telemetry settings: %s", exc)
+
     async def _refresh_shell_secrets(self, token: str) -> None:
         """Hold the secrets igni server gives this VM's agents; on a person's computer there are none.
 
@@ -201,6 +211,8 @@ class GroupPolicySync:
         """
         await self._refresh_shell_secrets(token)
         landed = await self._hydrator.hydrate(token, force=force)
+        if landed:
+            self._follow_telemetry()
         if not landed and not self._reload_owed:
             return False
         # A pack that failed to load is not current: an unchanged answer (304) for it
