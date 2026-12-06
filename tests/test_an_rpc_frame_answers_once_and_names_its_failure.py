@@ -12,7 +12,7 @@ from igni_core.protocol.schemas.rpc import RpcErrorCode, RPCRequest, RPCResponse
 
 
 class TestTheErrorCodesAreStableWords:
-    def test_there_are_eight_and_each_is_its_own_lower_case_name(self):
+    def test_there_are_nine_and_each_is_its_own_lower_case_name(self):
         assert {code.name.lower(): code.value for code in RpcErrorCode} == {
             "unknown_method": "unknown_method",
             "invalid": "invalid",
@@ -20,6 +20,7 @@ class TestTheErrorCodesAreStableWords:
             "not_found": "not_found",
             "refused": "refused",
             "unavailable": "unavailable",
+            "not_ready": "not_ready",
             "cancelled": "cancelled",
             "failed": "failed",
         }
