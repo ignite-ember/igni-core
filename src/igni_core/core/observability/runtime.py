@@ -150,6 +150,25 @@ class OtelRuntime:
         return TelemetryExportResult(exporting=True, accepted=count)
 
     @classmethod
+    def note_refused(cls, tool_name: str) -> None:
+        """A tool call a person refused in the approval dialog: it never runs, so it is a span of its own.
+
+        The instrumentation makes a tool's span only when the tool runs, so
+        without this a refusal was in no trace and ``igni.tool.calls`` never
+        counted it ``denied``. Does nothing when nothing is exported.
+        """
+        if cls._pipeline is None or not OTEL_INSTALLED:
+            return
+        tracer = cls._pipeline.tracer_provider.get_tracer("igni_core.observability")
+        attributes = {
+            SpanAttribute.KIND: "TOOL",
+            SpanAttribute.TOOL_NAME: tool_name,
+            SpanAttribute.PERMISSION: "deny",
+        }
+        with tracer.start_as_current_span(tool_name or "tool", attributes=attributes):
+            pass
+
+    @classmethod
     def note_permission(cls, decision: str) -> None:
         """Record the permission pipeline's decision on the tool call's span.
 

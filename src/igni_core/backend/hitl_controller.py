@@ -40,6 +40,7 @@ from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.config.permission_eval import PermissionDecision
 from igni_core.core.hooks.permission_notices import PermissionNotices
+from igni_core.core.observability import OtelRuntime
 from igni_core.core.paths import MAIN_AGENT_NAME
 from igni_core.core.session.persistence.run_history import RunHistory
 from igni_core.core.utils.tool_audit import DecidedBy
@@ -220,9 +221,10 @@ class HitlController:
 
     def _record_refusal(self, req: RunRequirement) -> None:
         """Audit a paused call the person refused, and fire
-        ``PermissionDenied`` for it: it never runs, so no tool hook sees it
-        (``core/utils/tool_audit.py``)."""
+        ``PermissionDenied`` for it, and count it in the telemetry: it never
+        runs, so no tool hook sees it (``core/utils/tool_audit.py``)."""
         tool = RequirementTool.of(req)
+        OtelRuntime.note_refused(tool.name)
         self._notices.denied_later(tool.name, tool.args, PermissionNotices.BY_PERSON)
         audit = getattr(self._session, "tool_audit", None)
         if audit is None:
