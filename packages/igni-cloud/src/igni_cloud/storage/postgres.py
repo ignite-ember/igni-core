@@ -17,6 +17,7 @@ from igni_cloud.db.agno_tables import AgnoTables
 from igni_cloud.db.rls import RowLevelSecurity
 from igni_cloud.storage.agno_table_cache import AgnoTableCache
 from igni_cloud.storage.attachments import LargeObjectAttachments
+from igni_cloud.storage.run_rows_cache import RunRowsCache
 from igni_cloud.storage.scoped_agno import ScopedAsyncPostgresDb
 from igni_core.core.db.database import Database
 from igni_core.core.db.engine import engines
@@ -31,6 +32,8 @@ class PostgresStorage(SharedStorage):
         # One per process (``SharedStorages`` finds each dialect's once),
         # so Agno's tables are looked up once per process.
         self._agno_tables = AgnoTableCache()
+        # Every session database of the process reads its chats' runs through one cache.
+        self._run_rows = RunRowsCache()
 
     def agno_db(
         self,
@@ -49,6 +52,7 @@ class PostgresStorage(SharedStorage):
             create_schema=False,
             session_table=session_table,
             memory_table=memory_table,
+            run_rows=self._run_rows,
         )
 
     def attachments(self, db: Database, project_dir: Path) -> Any:

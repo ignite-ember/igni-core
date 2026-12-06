@@ -33,6 +33,7 @@ from igni_core.core.db.urls import DatabaseUrl
 from igni_core.core.memory.manager import StorageManager
 from igni_core.core.session.persistence import SessionDataService, SessionPersistence
 from igni_core.core.session.persistence.run_history import RunHistory
+from igni_core.core.session.session_usage import SessionUsage
 
 SESSION = "long-chat"
 TURNS = 30
@@ -150,4 +151,27 @@ async def test_a_model_call_s_usage_and_the_turn_s_name_read_none_of_the_runs(
     assert recorded.ok
     assert name == "Port lookup"
     assert counted.runs == 0
+    assert await _stored_runs(db) == run_ids
+
+
+async def test_writing_the_session_s_row_reads_none_of_the_runs(
+    db: Any, run_ids: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every row write first reads the stored usage ledger, from the row alone."""
+    SessionUsage.install()
+    session = await db.get_session(session_id=SESSION, session_type=SessionType.AGENT, runs_limit=0)
+    reads: list[int] = []
+    get_session = db.get_session
+
+    async def counted(**kwargs: Any) -> Any:
+        found = await get_session(**kwargs)
+        runs = found.get("runs") if isinstance(found, dict) else getattr(found, "runs", None)
+        reads.append(len(runs or []))
+        return found
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "get_session", counted)
+        await db.upsert_session(session)
+
+    assert reads == [0]
     assert await _stored_runs(db) == run_ids
