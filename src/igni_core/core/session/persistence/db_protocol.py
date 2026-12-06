@@ -56,8 +56,10 @@ class AgnoSessionDb(Protocol):
         session_id: str,
         session_type: Any,
         deserialize: bool = True,
+        runs_limit: int | None = None,
     ) -> Any:
-        """Load one session row by id. Returns ``None`` on miss."""
+        """Load one session row by id, with its last ``runs_limit`` runs
+        (all when ``None``). Returns ``None`` on miss."""
         ...
 
     async def upsert_session(self, session: Any, *, deserialize: bool = True) -> Any:

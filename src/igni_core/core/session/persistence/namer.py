@@ -163,10 +163,12 @@ class SessionNamer:
         if self._db is None:
             return ""
         try:
+            # The row alone: the name is on it, and the runs are the whole chat.
             session = await self._db.get_session(
                 session_id=self._session_id,
                 session_type=SessionType.AGENT,
                 deserialize=True,
+                runs_limit=0,
             )
         except Exception as exc:
             logger.debug("Failed to get session name: %s", exc)
