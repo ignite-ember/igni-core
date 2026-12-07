@@ -67,6 +67,7 @@ from igni_core.protocol.schemas.be_events import (
 from igni_core.protocol.schemas.enums import (
     CommandAction,
     CommandResultKind,
+    ErrorCode,
     HITLAction,
     HITLChoice,
     OrchestrationTaskStatus,
@@ -168,6 +169,7 @@ __all__ = [
     # Enums
     "CommandAction",
     "CommandResultKind",
+    "ErrorCode",
     "HITLAction",
     "HITLChoice",
     "OrchestrationTaskStatus",

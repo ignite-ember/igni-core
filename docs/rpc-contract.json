@@ -1446,6 +1446,12 @@
     "Error": {
       "description": "An error message to show the person.",
       "properties": {
+        "code": {
+          "default": "",
+          "description": "A word a client can branch on, beside the sentence: `unknown_requirement` when an answer named an approval that is no longer waiting (its run was cancelled or ended, or another client answered it first; nothing ran). Empty for every other error; other values may appear, treat them as unknown.",
+          "title": "Code",
+          "type": "string"
+        },
         "event_seq": {
           "default": 0,
           "description": "The message's place in its stream, counting from 1; a client drops a message whose (id, event_seq) it has seen. 0 on messages sent to igni.",
@@ -6734,7 +6740,7 @@
       "type": "object"
     },
     "RequirementResolved": {
-      "description": "An approval request was answered, in any client; close its dialog if you show one.",
+      "description": "An approval request was answered, in any client, or withdrawn; close its dialog if you show one.\n\nA cancel withdraws the approvals of the run it ends, and a new message\nthose of the run it moves on from: neither is waiting any more, and an\nanswer to one is refused (an `error` with the `unknown_requirement` code).",
       "properties": {
         "event_seq": {
           "default": 0,
@@ -6750,7 +6756,7 @@
         },
         "requirement_id": {
           "default": "",
-          "description": "The id of the approval request that was answered.",
+          "description": "The id of the approval request that was answered or withdrawn.",
           "title": "Requirement Id",
           "type": "string"
         },
@@ -6802,6 +6808,7 @@
         "not_found",
         "refused",
         "unavailable",
+        "not_ready",
         "cancelled",
         "failed"
       ],
@@ -12112,6 +12119,7 @@
     "forbidden": "This connection may not make the call: its standing, or the extension it speaks for, does not reach it.",
     "invalid": "The arguments do not fit the method: one is missing, unknown, or of the wrong type.",
     "not_found": "What the call names does not exist: a file, a task, a run.",
+    "not_ready": "igni cannot do it yet: what the call needs is still on its way (in the cloud, igni server's model list after the VM starts). Nothing changed; the same call made again shortly works.",
     "refused": "The call was understood and not done: a rule, a policy or the state of things said no. Nothing changed.",
     "unavailable": "Nothing in this igni answers the call: the feature is not set up here (no extension support, not a cloud VM, no token).",
     "unknown_method": "No method of that name: a typo, or a newer method than this igni."
@@ -12245,7 +12253,7 @@
     },
     "requirement_resolved": {
       "direction": "to_client",
-      "doc": "An approval request was answered, in any client; close its dialog if you show one.",
+      "doc": "An approval request was answered, in any client, or withdrawn; close its dialog if you show one.\n\nA cancel withdraws the approvals of the run it ends, and a new message\nthose of the run it moves on from: neither is waiting any more, and an\nanswer to one is refused (an `error` with the `unknown_requirement` code).",
       "schema": {
         "$ref": "#/defs/RequirementResolved"
       }
@@ -14874,7 +14882,7 @@
         "$ref": "#/defs/SwitchModelArgs"
       },
       "correlate": null,
-      "doc": "Make another model the one this session's agent runs on.\n\n`model_name` is a name from the model registry\n(`get_model_registry`). The choice is also saved as the default\nfor new sessions. Returns `text`, saying the model switched, with a\nnote for any part of the choice that could not be saved. Fails when\nthe model is not in the registry. In the cloud, a call that arrives\nbefore igni server's model list has loaded waits for it, bounded.",
+      "doc": "Make another model the one this session's agent runs on.\n\n`model_name` is a name from the model registry\n(`get_model_registry`). The choice is also saved as the default\nfor new sessions. Returns `text`, saying the model switched, with a\nnote for any part of the choice that could not be saved. Fails when\nthe model is not in the registry. In the cloud, a call that arrives\nbefore igni server's model list has loaded waits for it, bounded;\nwhen the list still has not come it fails with `not_ready`,\nnothing switched, and the same call made again shortly works.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",

@@ -47,6 +47,7 @@ class RpcErrorCode(StrEnum):
     NOT_FOUND = "not_found"
     REFUSED = "refused"
     UNAVAILABLE = "unavailable"
+    NOT_READY = "not_ready"
     CANCELLED = "cancelled"
     FAILED = "failed"
 
@@ -67,6 +68,9 @@ _ERROR_DOCS: dict[RpcErrorCode, str] = {
     "state of things said no. Nothing changed.",
     RpcErrorCode.UNAVAILABLE: "Nothing in this igni answers the call: the feature is not set "
     "up here (no extension support, not a cloud VM, no token).",
+    RpcErrorCode.NOT_READY: "igni cannot do it yet: what the call needs is still on its way "
+    "(in the cloud, igni server's model list after the VM starts). Nothing changed; the same "
+    "call made again shortly works.",
     RpcErrorCode.CANCELLED: "The work the call started was cancelled before it finished.",
     RpcErrorCode.FAILED: "It was allowed and it went wrong. The sentence says what happened.",
 }

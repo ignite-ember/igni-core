@@ -300,6 +300,27 @@ class SubAgentHITLCoordinator:
             await self.ledger.forget_spawn(run_id)
         return len(dropped)
 
+    async def withdraw_live(self) -> list[str]:
+        """The person cancelled the session's run: refuse every question it
+        still waits on, and return their ids.
+
+        Cancelling the run stops the spawn or safety check that asked, and
+        it drops its own question as it unwinds (:meth:`cleanup`). Until it
+        has, the question stayed open: a run started meanwhile relayed it
+        as its own approval, and answering it once its asker was gone said
+        "Unknown requirement". Refused here, at the cancel, it is shown to
+        nobody again and runs nothing, however long the unwinding takes.
+        """
+        withdrawn = self.pending.withdraw_live()
+        for handle in withdrawn:
+            execution = getattr(handle.entry.requirement, "tool_execution", None)
+            handle.entry.requirement.reject(
+                note=declined_note(str(getattr(execution, "tool_name", "") or ""))
+            )
+            handle.entry.event.set()
+            await self.ledger.forget(handle.requirement_id)
+        return [handle.requirement_id for handle in withdrawn]
+
     # ── Questions ─────────────────────────────────────────────────
 
     def waiting_requests(self) -> list[msg.RunPaused]:
@@ -438,7 +459,9 @@ class SubAgentHITLCoordinator:
         string that names none).
         """
         entry = self.pending.entry(req_id)
-        if entry is None:
+        if entry is None or entry.event.is_set():
+            # Gone, or settled already — answered, or refused by a cancel
+            # while its asker unwinds: an answer now changes nothing.
             return False
         if msg.HITLAction(action).is_confirm():
             entry.requirement.confirm()

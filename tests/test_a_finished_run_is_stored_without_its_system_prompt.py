@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
@@ -158,11 +159,11 @@ async def play(
 
 
 def _as_one(requests: list[list[dict[str, Any]]], root: Path) -> str:
-    """The requests, the play's own directory named alike in both plays."""
+    """The requests, the play's own directory and a spawn's wall-clock time named alike in both plays."""
     text = json.dumps(requests, sort_keys=True, default=str)
     for form in (str(root), str(root).replace("/", "-")):
         text = text.replace(form, "<play>")
-    return text
+    return re.sub(r"\[Time: \d+\.\ds\]", "[Time: <elapsed>]", text)
 
 
 def _prompts(run: Any) -> list[Message]:

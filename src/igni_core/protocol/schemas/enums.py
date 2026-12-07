@@ -169,6 +169,17 @@ class HITLAction(StrEnum):
         return self is self.CONFIRM
 
 
+class ErrorCode(StrEnum):
+    """A word an ``error`` message carries beside its sentence, for a client to branch on.
+
+    * ``unknown_requirement``: an answer named an approval that is no longer
+      waiting — its run was cancelled or ended, or another client answered
+      it first. Nothing ran; the run that is going, if any, goes on.
+    """
+
+    UNKNOWN_REQUIREMENT = "unknown_requirement"
+
+
 class HITLChoice(StrEnum):
     """How long the answer to an approval request stands.
 
@@ -350,6 +361,7 @@ __all__ = [
     "CommandResultKind",
     "CommandAction",
     "OrchestrationTaskStatus",
+    "ErrorCode",
     "HITLAction",
     "HITLChoice",
     "SchedulerEventType",

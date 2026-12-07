@@ -15,7 +15,20 @@ What is merged on main since the last release. At the release it moves into `doc
 
 - **A PII refusal says what it found and where, and lets example names pass.** A message refused by `guardrails.pii_detection` said only "Potential PII detected in input", also for a seed script's test account at a reserved domain. It now names each kind and place ("an email address on line 4, columns 9–30"), never the value; addresses at `example`, `example.com/.net/.org`, `.test`, `.invalid`, `.localhost` (RFC 2606, RFC 6761) and the fictional 555-01XX numbers pass. The refusal still never reaches the model.
 
+### A cancelled run's approvals are withdrawn everywhere, and a late answer is told apart
+
+- **A cancel tells every window its approvals are gone.** Cancelling a run dropped its waiting approvals but said nothing: a window, or a program, kept its dialog open. Each now gets a `requirement_resolved`, as a new message already sent.
+- **A question a spawn or a safety check still waits on is refused at the cancel.** It used to stay open until its asker unwound; a run started meanwhile (a `user_message` with `force`, seconds after the cancel) relayed it in its own stream as its own approval, and answering it once the asker was gone said "Unknown requirement" (customer report B2). It is now refused when the cancel comes: shown to nobody again, relayed by no later run, and an answer to it changes nothing.
+- **An answer to an approval no longer waiting is refused with a code.** The `error` saying "Unknown requirement: …" now carries `code: "unknown_requirement"` (a new field on `error`, empty for every other error), so a client tells a late answer — its run cancelled or ended, or another client answered first — from a refusal of the answer itself. igni-client yields it as an `ApprovalWithdrawn` and follows the run on.
+
+### A model switch made before the model list arrived says so
+
+- **`switch_model` fails with `not_ready` when igni server's model list has not come.** On a cloud VM the models come with the VM's sign-in, which after a restart can take longer than the switch's 15 s wait (a sign-in igni server did not answer is retried after 5, 15, 30 and 60 s). The switch then said "Unknown model: '…'. Available:" with an empty list (customer report B5). It now fails with the new RPC code `not_ready` and "the model list has not arrived from igni server yet; try again shortly", nothing switched; igni-client asks again by itself for up to a minute. The `model_switch` message answers the same words. A model the list does not hold is still refused as unknown.
+
 ## For integrators
 
 - **Wire and RPC contract:** `run_error` carries `code` (`pii_detected`, `prompt_injection`, `input_not_allowed`; empty for every other failure) and, for `pii_detected`, `findings`: `{kind, where, start, end, line, column}` per finding, never the value. Both additive; a client that ignores them sees what it saw before. See [PII refusals](../CONFIGURATION.md#pii-refusals).
+- **Wire:** `error` has a new field, `code` (`unknown_requirement`, or empty). `requirement_resolved` is also sent for approvals a cancel withdraws.
+- **RPC:** a new error code, `not_ready`: nothing changed, the same call made again shortly works.
 - **Host schema and storage:** unchanged.
+- **Model contract:** unchanged. Every new text is for clients and the person; nothing the model is shown changes.

@@ -22,7 +22,13 @@ approval journal in the project's database. What we pin:
 * cancelling while a sub-agent waits on an approval ends the run, and
   its question goes with it — also while the question is still being
   written down, and from the journal before the run's stream ends;
-* cancelling an idle session still answers ``cancelled=false``.
+* cancelling an idle session still answers ``cancelled=false``;
+* every window is told the cancelled run's approvals are gone
+  (``requirement_resolved``), and a late answer is refused with the
+  ``unknown_requirement`` code, which a client tells from a refusal;
+* a question a spawn still waits on when the cancel comes is refused at
+  once: a run started before the spawn unwound relayed it as its own
+  approval, and answering it said "Unknown requirement" (customer B2).
 """
 
 from __future__ import annotations
@@ -168,8 +174,8 @@ async def test_answering_the_old_approval_runs_nothing(project: Path) -> None:
 
     assert team.ran == [], "the tool the person stopped never runs"
     assert team.continued == [], "the cancelled run is not continued"
-    errors = [m.text for m in replies if isinstance(m, msg.Error)]
-    assert errors == [f"Unknown requirement: {requirement_id}"]
+    errors = [(m.text, m.code) for m in replies if isinstance(m, msg.Error)]
+    assert errors == [(f"Unknown requirement: {requirement_id}", "unknown_requirement")]
 
 
 async def test_an_approval_a_previous_backend_left_is_dropped_by_the_cancel(
@@ -340,3 +346,72 @@ async def test_the_cancelled_run_s_stream_ends_once_its_question_is_gone(project
 
     restarted = _backend(project, _PausingTeam(), resume=backend.session_id)
     assert _waiting_ids(restarted) == [], "a restart right after the cancel does not ask again"
+
+
+class _Windows:
+    """What the session sends every window outside a run (``RunController.stream_to``)."""
+
+    def __init__(self, backend: BackendServer) -> None:
+        self.sent: list[msg.Message] = []
+        backend.controllers.runs.stream_to(self._send)
+
+    async def _send(self, message: msg.Message) -> None:
+        self.sent.append(message)
+
+    def resolved(self) -> list[tuple[str, str]]:
+        return [
+            (m.requirement_id, m.session_id)
+            for m in self.sent
+            if isinstance(m, msg.RequirementResolved)
+        ]
+
+
+async def test_every_window_is_told_the_cancelled_run_s_approval_is_gone(project: Path) -> None:
+    backend = _backend(project, _PausingTeam())
+    windows = _Windows(backend)
+    requirement_id = await _pause(backend)
+
+    await _cancel(backend)
+
+    assert windows.resolved() == [(requirement_id, backend.session_id)]
+
+
+class _WorkingTeam(_PausingTeam):
+    """A team whose run works a while — a tool call — and ends without asking anything."""
+
+    async def arun(self, *_: Any, **__: Any) -> AsyncIterator[Any]:
+        yield RunContentEvent(content="calling a tool", run_id="run-2")
+        await asyncio.sleep(0.3)
+        yield RunContentEvent(content="DONE", run_id="run-2")
+        yield RunCompletedEvent(run_id="run-2")
+
+
+async def test_a_question_whose_spawn_has_not_unwound_is_not_the_next_run_s(
+    project: Path,
+) -> None:
+    backend = _backend(project, _PausingTeam())
+    windows = _Windows(backend)
+    coordinator = backend._session.sub_agent_hitl
+    requirement = _shell_call("rm -rf build")
+    requirement_id = await coordinator.push_requirement(
+        requirement, run_id="sub-run", agent_path=["architect"]
+    )
+    # The spawn that asked: still waiting, its unwinding not reached yet.
+    spawn = asyncio.create_task(coordinator.wait_resolved(requirement_id))
+    await asyncio.sleep(0)
+    assert _waiting_ids(backend) == [requirement_id]
+
+    assert await _cancel(backend) == CancelRunResult(cancelled=True)
+
+    await asyncio.wait_for(spawn, 1)
+    assert requirement.confirmation is False, "refused: the call it asked about never runs"
+    assert _waiting_ids(backend) == [], "a window that attaches is shown no card"
+    assert windows.resolved() == [(requirement_id, backend.session_id)]
+    backend._session.main_team = _WorkingTeam()  # type: ignore[assignment]
+    out = [m async for m in backend.run_message("start again")]
+    assert [m for m in out if isinstance(m, msg.RunPaused)] == [], (
+        "the next run does not relay the cancelled run's question"
+    )
+    assert any(isinstance(m, msg.ContentDelta) and m.text == "DONE" for m in out), out
+    replies = await _answer(backend, requirement_id)
+    assert [m.code for m in replies if isinstance(m, msg.Error)] == ["unknown_requirement"]

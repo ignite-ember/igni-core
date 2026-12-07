@@ -6,6 +6,7 @@ through the dispatcher, and the pool's own calls.
 
 from __future__ import annotations
 
+from igni_core.backend.model_list_not_loaded import ModelListNotLoadedError
 from igni_core.backend.rpc_binding import RpcArgsError
 from igni_core.backend.run_controller import RunCancelledError
 from igni_core.protocol.schemas.rpc import RpcErrorCode
@@ -20,6 +21,8 @@ def code_of(exc: BaseException) -> RpcErrorCode:
     """
     if isinstance(exc, RpcArgsError | KeyError):
         return RpcErrorCode.INVALID
+    if isinstance(exc, ModelListNotLoadedError):
+        return RpcErrorCode.NOT_READY
     if isinstance(exc, RunCancelledError):
         return RpcErrorCode.CANCELLED
     if isinstance(exc, FileNotFoundError | LookupError):

@@ -256,7 +256,12 @@ class HitlController:
                 continue
             entry = await self._store.pop(d.requirement_id)
             if entry is None:
-                batch.errors.append(msg.Error(text=f"Unknown requirement: {d.requirement_id}"))
+                batch.errors.append(
+                    msg.Error(
+                        text=f"Unknown requirement: {d.requirement_id}",
+                        code=msg.ErrorCode.UNKNOWN_REQUIREMENT.value,
+                    )
+                )
                 continue
             if not batch.claim(entry.run_id):
                 await self._store.register(
@@ -427,13 +432,20 @@ class HitlController:
         """Drop pending + auto-resolved entries for a finished run."""
         await self._store.sweep_run(run_id)
 
-    async def drop_waiting(self) -> int:
+    async def drop_waiting(self) -> list[str]:
         """The person cancelled the session's run: drop every approval it
-        left waiting — the main agent's, and the sub-agents' a previous
-        backend left — so no later answer runs the call it asked about,
-        and no window attaching afterwards is offered it. Returns how
-        many approvals were dropped."""
-        return await self._store.drop_waiting() + await self._session.sub_agent_hitl.drop_restored()
+        left waiting — the main agent's, the sub-agents' a previous backend
+        left, and the questions its spawns and safety checks still wait on —
+        so no later answer runs the call it asked about, no window attaching
+        afterwards is offered it, and no later run's stream relays it.
+        Returns the ids of the approvals dropped, for the windows to withdraw."""
+        asked = self._waiting_ids()
+        await self._store.drop_waiting()
+        coordinator = self._session.sub_agent_hitl
+        await coordinator.drop_restored()
+        await coordinator.withdraw_live()
+        left = set(self._waiting_ids())
+        return [requirement_id for requirement_id in asked if requirement_id not in left]
 
     async def abandon_waiting(self) -> list[str]:
         """The person wrote again instead of answering: drop every approval, as
@@ -445,11 +457,8 @@ class HitlController:
         new message. Agno leaves a paused run out of the history. Returns
         the ids of the approvals dropped, for the windows to withdraw.
         """
-        asked = self._waiting_ids()
         runs = self._store.waiting_runs()
-        await self.drop_waiting()
-        left = set(self._waiting_ids())
-        dropped = [requirement_id for requirement_id in asked if requirement_id not in left]
+        dropped = await self.drop_waiting()
         db = self._session.main_team.db
         if db is None:
             return dropped

@@ -78,12 +78,17 @@ class UserMessageReceived(Message):
 
 
 class RequirementResolved(Message):
-    """An approval request was answered, in any client; close its dialog if you show one."""
+    """An approval request was answered, in any client, or withdrawn; close its dialog if you show one.
+
+    A cancel withdraws the approvals of the run it ends, and a new message
+    those of the run it moves on from: neither is waiting any more, and an
+    answer to one is refused (an ``error`` with the ``unknown_requirement`` code).
+    """
 
     type: Literal["requirement_resolved"] = "requirement_resolved"
     direction: ClassVar[Direction] = Direction.TO_CLIENT
     requirement_id: str = Field(
-        default="", description="The id of the approval request that was answered."
+        default="", description="The id of the approval request that was answered or withdrawn."
     )
 
 

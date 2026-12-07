@@ -116,10 +116,10 @@ class RunController:
     #: history before the next turn reads what the model is shown — see
     #: :meth:`_close_unfinished_run`.
     _unfinished_run: tuple[str, str] | None = None
-    #: Drops the approvals the session's runs left waiting; returns how
-    #: many. A cancel calls it, so no later answer continues a run the
+    #: Drops the approvals the session's runs left waiting; returns their
+    #: ids. A cancel calls it, so no later answer continues a run the
     #: person stopped (:meth:`HitlController.drop_waiting`).
-    _drop_approvals: Callable[[], Awaitable[int]] | None = None
+    _drop_approvals: Callable[[], Awaitable[list[str]]] | None = None
     #: Drops them for a new message, and keeps each paused run's turn in
     #: the history with its calls declined (:meth:`HitlController.abandon_waiting`).
     _abandon_approvals: Callable[[], Awaitable[list[str]]] | None = None
@@ -136,7 +136,7 @@ class RunController:
         supervisor: ProcessSupervisor,
         gate: RunGate,
         http_client_manager: ModelHttpClientManager | None = None,
-        drop_approvals: Callable[[], Awaitable[int]] | None = None,
+        drop_approvals: Callable[[], Awaitable[list[str]]] | None = None,
         abandon_approvals: Callable[[], Awaitable[list[str]]] | None = None,
     ) -> None:
         self._session = session
@@ -523,7 +523,9 @@ class RunController:
             await self._withdraw(withdrawn)
             dropped = len(withdrawn)
         else:
-            dropped = await self._drop_approvals() if self._drop_approvals is not None else 0
+            withdrawn = await self._drop_approvals() if self._drop_approvals is not None else []
+            await self._withdraw(withdrawn)
+            dropped = len(withdrawn)
         if dropped:
             logger.info("A new message dropped %d waiting approval(s)", dropped)
         pending_id = self._paused_pending_id
@@ -705,19 +707,23 @@ class RunController:
     async def _end_pause(self) -> bool:
         """End the run that stands paused for a person; ``True`` when one did.
 
-        Its approvals go — the ones this backend asked and the ones a
-        previous backend left — and its message, already stamped
-        cancelled, is no longer the paused run's: a later message must
-        not close it as completed (:meth:`_close_abandoned_pause`).
+        Its approvals go — the ones this backend asked, the ones a previous
+        backend left and the ones its spawns still wait on — and every
+        window is told they are gone (``requirement_resolved``), as a new
+        message tells them: a dialog left open was answered into a refusal.
+        Its message, already stamped cancelled, is no longer the paused
+        run's: a later message must not close it as completed
+        (:meth:`_close_abandoned_pause`).
         """
         paused = self._paused_pending_id is not None
         if paused:
             self._paused_pending_id = None
             self._pending_id_for_cancel = None
-        dropped = await self._drop_approvals() if self._drop_approvals is not None else 0
+        dropped = await self._drop_approvals() if self._drop_approvals is not None else []
         if dropped:
-            logger.info("Cancel dropped %d waiting approval(s)", dropped)
-        return paused or dropped > 0
+            logger.info("Cancel dropped %d waiting approval(s)", len(dropped))
+            await self._withdraw(dropped)
+        return paused or bool(dropped)
 
     def _cancel_own_foreground(self) -> None:
         """Kill the foreground shell — but only if this session

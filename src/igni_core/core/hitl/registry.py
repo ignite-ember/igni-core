@@ -163,6 +163,20 @@ class PendingRegistry:
             ready.append(RestoredRun(run_id=run_id, requirements=requirements))
         return ready
 
+    def withdraw_live(self) -> list[PendingHandle]:
+        """The unanswered questions a stream handler asked in this process.
+
+        Left in place, each marked shown, for the caller to refuse: the
+        handler waiting on one wakes to the refusal and drops it itself.
+        """
+        live: list[PendingHandle] = []
+        for requirement_id, entry in self._entries.items():
+            if requirement_id in self._restored or entry.event.is_set():
+                continue
+            entry.surfaced = True
+            live.append(PendingHandle(requirement_id=requirement_id, entry=entry))
+        return live
+
     def drop_restored(self) -> list[PendingHandle]:
         """Drop every question read back after a restart, and return them.
 

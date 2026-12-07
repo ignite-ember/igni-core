@@ -602,6 +602,16 @@ class Error(Message):
     type: Literal["error"] = "error"
     direction: ClassVar[Direction] = Direction.TO_CLIENT
     text: str = Field(default="", description="What went wrong.")
+    # A plain ``str`` on the wire for forward-compat; producers use ``ErrorCode``.
+    code: str = Field(
+        default="",
+        description=(
+            "A word a client can branch on, beside the sentence: `unknown_requirement` when an "
+            "answer named an approval that is no longer waiting (its run was cancelled or "
+            "ended, or another client answered it first; nothing ran). Empty for every other "
+            "error; other values may appear, treat them as unknown."
+        ),
+    )
 
 
 class SchedulerEvent(Message):
