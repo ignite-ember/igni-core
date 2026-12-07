@@ -163,9 +163,7 @@ async def test_writing_the_session_s_row_reads_none_of_the_runs(
     reads: list[int] = []
     # The write reads the stored row through the base class's own read (the one the usage
     # merge is patched onto), so that class is the one to watch.
-    base = next(
-        c for c in type(db).__mro__ if c.__name__ in ("AsyncSqliteDb", "AsyncPostgresDb")
-    )
+    base = next(c for c in type(db).__mro__ if c.__name__ in ("AsyncSqliteDb", "AsyncPostgresDb"))
     get_session = base.get_session
 
     async def counted(self: Any, **kwargs: Any) -> Any:
