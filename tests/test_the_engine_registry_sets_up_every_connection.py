@@ -27,10 +27,10 @@ from igni_core.core.db.urls import DatabaseUrl
 
 
 @pytest.fixture
-def registry():
+async def registry():
     registry = EngineRegistry()
     yield registry
-    registry.dispose_sync()
+    await registry.dispose()
 
 
 def test_a_sync_sqlite_connection_is_in_wal_mode_with_a_five_second_wait(

@@ -24,10 +24,10 @@ from igni_core.core.db.sqlite_connection import SqliteConnection
 
 
 @pytest.fixture
-def registry():
+async def registry():
     registry = EngineRegistry()
     yield registry
-    registry.dispose_sync()
+    await registry.dispose()
 
 
 def _connection(path: Path) -> SqliteConnection:

@@ -14,6 +14,7 @@ from tests.conftest import (  # noqa: F401 - fixtures, registered by being here
     _fresh_scheduler_signals,
     _isolate_user_settings,
     _no_extension_hooks_left_behind,
+    _sqlite_databases_closed,
     database_url,
     postgres_url,
 )

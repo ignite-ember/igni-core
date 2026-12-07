@@ -212,6 +212,13 @@ testpaths = ["tests"]
 # The repository root, so ``packages/igni-cloud/tests`` reaches the core's
 # ``tests`` helpers and fixtures.
 pythonpath = ["."]
+# aiosqlite's warning for a connection collected open, which Python hides
+# by default (tests/conftest.py fails the test that raised it), and an
+# aiosqlite worker dying because it answered an event loop already closed.
+filterwarnings = [
+    "default:.*was deleted before being closed:ResourceWarning",
+    'error:Exception in thread .* \(_connection_worker_thread\):pytest.PytestUnhandledThreadExceptionWarning',
+]
 markers = [
     # tests/conftest.py runs every test inside the egress guard; this is
     # the one way out, for a test whose subject is reaching the internet.
