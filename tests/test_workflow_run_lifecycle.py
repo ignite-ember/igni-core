@@ -119,6 +119,8 @@ class _Session:
     def __init__(self, *, append=None) -> None:
         self.session_id = "s-1"
         self.appended: list[WorkflowEventRecord] = []
+        # Nothing logged before: a new run finds no older ones to make room for.
+        self.event_log: list = []
         self._append = append
         self.main_team = SimpleNamespace(arun=AsyncMock(return_value="done"))
         # A workflow's agent call is answered through the session's

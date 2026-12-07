@@ -769,7 +769,8 @@ async def test_a_run_is_started_for_the_session_s_own_id(tmp_path: Path) -> None
         registry=WorkflowRunRegistry(tasks=BackgroundTasks.shared()),
         gate=RunGate(),
     )
-    session = SimpleNamespace(session_id="s-real")  # no ``id``, as a real Session has none
+    # No ``id``, as a real Session has none; its event log, as a real one has.
+    session = SimpleNamespace(session_id="s-real", event_log=[])
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(WorkflowRun, "for_session", MagicMock())

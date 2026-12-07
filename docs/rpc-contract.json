@@ -11955,14 +11955,6 @@
     "WorkflowEventsRequest": {
       "description": "Arguments for reading a workflow run's events after a point.",
       "properties": {
-        "limit": {
-          "default": 500,
-          "description": "How many events to return at most; at most 2000.",
-          "maximum": 2000,
-          "minimum": 1,
-          "title": "Limit",
-          "type": "integer"
-        },
         "since": {
           "default": 0,
           "description": "The `run_seq` of the last event already seen: only later events are returned. `0` (the default) reads from the first.",
@@ -12324,17 +12316,8 @@
       "type": "object"
     },
     "WorkflowRunListRequest": {
-      "description": "Arguments for listing this session's workflow runs.",
-      "properties": {
-        "limit": {
-          "default": 20,
-          "description": "How many runs to return, newest first; at most 200.",
-          "maximum": 200,
-          "minimum": 1,
-          "title": "Limit",
-          "type": "integer"
-        }
-      },
+      "description": "`LIST_WORKFLOW_RUNS` params: none (`session_id` and the like are ignored).",
+      "properties": {},
       "title": "WorkflowRunListRequest",
       "type": "object"
     },
@@ -14589,7 +14572,7 @@
         "$ref": "#/defs/WorkflowEventsRequest"
       },
       "correlate": null,
-      "doc": "Read a workflow run's events after a point, oldest first.\n\n`workflow_run_id` is the run; `since` the `run_seq` of the\nlast event already seen (0, the default, for all of them);\n`limit` caps how many come back (500 when left out, 2000 at\nmost). Each event is the `workflow_event` push's payload as it\nwas sent. Returns the `events`, the run's `state` and\n`last_seq`, and `more` when events past the last one returned\nare left. To follow a run without a gap or a repeat, listen to the\npushes first, read from `since`, then take only the pushes with a\n`run_seq` past the last one read; after a reconnect, read again\nfrom the last one seen. Fails when the session has no run by that\nid.",
+      "doc": "Read a workflow run's events after a point, oldest first.\n\n`workflow_run_id` is the run; `since` the `run_seq` of the\nlast event already seen (0, the default, for all of them). At\nmost 1000 events come back at once. Each event is the\n`workflow_event` push's payload as it was sent. Returns the `events`, the run's `state` and\n`last_seq`, and `more` when events past the last one returned\nare left. To follow a run without a gap or a repeat, listen to the\npushes first, read from `since`, then take only the pushes with a\n`run_seq` past the last one read; after a reconnect, read again\nfrom the last one seen. Fails when the session has no run by that\nid.",
       "duration": "instant",
       "may_stream": [],
       "reply": "rpc_response",
@@ -14608,7 +14591,7 @@
         "$ref": "#/defs/WorkflowRunListRequest"
       },
       "correlate": null,
-      "doc": "List this session's workflow runs, newest first.\n\n`limit` caps how many (20 when left out, 200 at most). Each run\nhas its `workflow_run_id`, `name`, `state`, when it started\nand ended, the phase it is in and the `run_seq` of its latest\nevent. A session keeps every run it started, with every event, for\nas long as the session itself is kept.",
+      "doc": "List this session's workflow runs, newest first.\n\nTakes no arguments. Each run has its `workflow_run_id`, `name`,\n`state`, when it started and ended, the phase it is in and the\n`run_seq` of its latest event. A session keeps its last 50 runs:\nstarting another drops the oldest's events. A run keeps every event\nbut its `log` lines past the first 2000, which are pushed live and\nnot kept.",
       "duration": "instant",
       "may_stream": [],
       "reply": "rpc_response",

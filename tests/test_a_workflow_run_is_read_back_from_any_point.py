@@ -24,16 +24,18 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from igni_core.backend import workflow_run, workflow_run_reader
 from igni_core.backend.push_bridge import PushNotificationBridge
 from igni_core.backend.rpc_errors import code_of
 from igni_core.backend.rpc_router import RpcRouter
 from igni_core.backend.schemas_workflow_events import WorkflowEventRecord
 from igni_core.backend.schemas_workflow_runs import WorkflowEventsRequest
-from igni_core.backend.schemas_workflows import WorkflowRunIdentity
+from igni_core.backend.schemas_workflows import WorkflowRunIdentity, WorkflowRunRequest
 from igni_core.backend.session_stamping_transport import SessionStampingTransport
 from igni_core.backend.workflow_run import WorkflowRun
 from igni_core.backend.workflow_run_reader import WorkflowRunNotFoundError
 from igni_core.backend.workflow_run_registry import WorkflowRunRegistry
+from igni_core.backend.workflow_run_retention import WorkflowRunRetention
 from igni_core.backend.workflow_runner import WorkflowRunner
 from igni_core.backend.workflow_runtime_process import WorkflowRuntimeProcess
 from igni_core.core.activity import BackgroundTasks
@@ -225,7 +227,7 @@ async def test_a_client_that_attaches_32_minutes_in_reads_the_phase_and_the_call
     assert [line.text for line in run.logs] == ["cloning main"]
     assert run.last_seq == 4
 
-    [listed] = rig.runner.list_runs(session=session, limit=20)  # type: ignore[arg-type]
+    [listed] = rig.runner.list_runs(session=session)  # type: ignore[arg-type]
     assert (listed.workflow_run_id, listed.name, listed.state) == ("wf_1", "nightly", "running")
     assert (listed.started_at, listed.ended_at, listed.last_seq) == (T0, None, 4)
 
@@ -444,7 +446,8 @@ async def test_a_run_an_older_igni_logged_without_numbers_is_numbered_in_order()
     assert page.last_seq == 2
 
 
-async def test_events_come_back_a_page_at_a_time() -> None:
+async def test_events_come_back_a_page_at_a_time(monkeypatch) -> None:
+    monkeypatch.setattr(workflow_run_reader, "EVENTS_PER_PAGE", 2)
     session = _Session()
     _logged(
         session,
@@ -457,15 +460,15 @@ async def test_events_come_back_a_page_at_a_time() -> None:
 
     first = runner.read_events(
         session=session,  # type: ignore[arg-type]
-        request=WorkflowEventsRequest(workflow_run_id="wf_old", since=0, limit=2),
+        request=WorkflowEventsRequest(workflow_run_id="wf_old", since=0),
     )
     second = runner.read_events(
         session=session,  # type: ignore[arg-type]
-        request=WorkflowEventsRequest(workflow_run_id="wf_old", since=2, limit=2),
+        request=WorkflowEventsRequest(workflow_run_id="wf_old", since=2),
     )
     last = runner.read_events(
         session=session,  # type: ignore[arg-type]
-        request=WorkflowEventsRequest(workflow_run_id="wf_old", since=4, limit=2),
+        request=WorkflowEventsRequest(workflow_run_id="wf_old", since=4),
     )
 
     assert ([e.run_seq for e in first.events], first.more) == ([1, 2], True)
@@ -491,7 +494,7 @@ async def test_a_run_just_started_is_listed_and_read_before_its_first_event() ->
     await _until(lambda: "wf_1" not in rig.registry)
 
 
-async def test_the_list_is_newest_first_capped_and_holds_this_session_s_runs_alone() -> None:
+async def test_the_list_is_newest_first_and_holds_this_session_s_runs_alone() -> None:
     rig, session, other = _Rig(), _Session("s-1"), _Session("s-2")
     _logged(
         session,
@@ -504,13 +507,93 @@ async def test_the_list_is_newest_first_capped_and_holds_this_session_s_runs_alo
     )
     elsewhere = rig.start(other, run_id="wf_other")  # another chat's live run
 
-    listed = rig.runner.list_runs(session=session, limit=2)  # type: ignore[arg-type]
+    listed = rig.runner.list_runs(session=session)  # type: ignore[arg-type]
 
-    assert [r.workflow_run_id for r in listed] == ["wf_2", "wf_1"]
+    assert [r.workflow_run_id for r in listed] == ["wf_2", "wf_1", "wf_0"]
     with pytest.raises(WorkflowRunNotFoundError):
         rig.runner.read_run(session=session, workflow_run_id="wf_other")  # type: ignore[arg-type]
     elsewhere.exit(0)
     await _until(lambda: len(rig.registry) == 0)
+
+
+# ── Bounded retention ──────────────────────────────────────────────
+
+
+async def test_a_run_keeps_its_first_log_lines_and_pushes_the_rest_unkept(monkeypatch) -> None:
+    """A workflow that logs in a loop must not grow the session's log without end."""
+    monkeypatch.setattr(workflow_run, "LOG_LINES_KEPT", 2)
+    rig, session = _Rig(), _Session()
+    proc = rig.start(session)
+    proc.stdout.feed(
+        *(_line("log", {"text": f"line {i}"}, seq=i, ts=T0 + i) for i in range(4)),
+        _line("phase_started", {"phase_id": "p", "title": "After"}, seq=4, ts=T0 + 4),
+    )
+    await _until(lambda: len(rig.pushed()) == 5)
+    proc.exit(0)
+    await _until(lambda: "wf_1" not in rig.registry)
+
+    kept = [e.payload for e in session.event_log]
+    assert [(r.type, r.run_seq) for r in kept] == [
+        ("log", 1),
+        ("log", 2),
+        ("phase_started", 3),
+        ("workflow_completed", 4),
+    ]
+    assert [r.run_seq for r in rig.pushed()] == [1, 2, 0, 0, 3, 4], (
+        "the windows watching still see every line; the unkept ones carry no number"
+    )
+    page = rig.runner.read_events(
+        session=session,  # type: ignore[arg-type]
+        request=WorkflowEventsRequest(workflow_run_id="wf_1"),
+    )
+    assert [r.run_seq for r in page.events] == [1, 2, 3, 4]
+
+
+async def test_a_session_keeps_its_newest_runs_and_never_drops_a_live_one() -> None:
+    session = _Session()
+    _logged(
+        session,
+        [
+            _record("workflow_started", T0 + i, run_id=f"wf_{i}").model_copy(update={"run_seq": 1})
+            for i in range(5)
+        ],
+    )
+
+    dropped = WorkflowRunRetention(kept=3).make_room(session, live={"wf_0"})  # type: ignore[arg-type]
+
+    ids = [e.payload.workflow_run_id for e in session.event_log]
+    assert dropped == 3
+    assert ids == ["wf_0", "wf_4"], "room for a third: the oldest ended runs go, the live one stays"
+
+
+async def test_starting_a_run_makes_room_in_the_session_s_log(tmp_path) -> None:
+    session = _Session()
+    _logged(
+        session,
+        [
+            _record("workflow_started", T0 + i, run_id=f"wf_{i}").model_copy(update={"run_seq": 1})
+            for i in range(60)
+        ],
+    )
+    proc = _Process()
+    runtime = MagicMock()
+    runtime.preflight.return_value = None
+    runtime.start = AsyncMock(return_value=WorkflowRuntimeProcess(proc))  # type: ignore[arg-type]
+    discovery = MagicMock()
+    discovery.resolve = AsyncMock(return_value=MagicMock())
+    registry = WorkflowRunRegistry(tasks=BackgroundTasks.shared())
+    runner = WorkflowRunner(
+        discovery=discovery, runtime=runtime, push=MagicMock(), registry=registry, gate=RunGate()
+    )
+
+    started = await runner.run(request=WorkflowRunRequest(name="nightly"), session=session)  # type: ignore[arg-type]
+
+    listed = runner.list_runs(session=session)  # type: ignore[arg-type]
+    assert len(listed) == 50
+    assert listed[0].workflow_run_id == started.workflow_run_id
+    assert "wf_10" not in [r.workflow_run_id for r in listed]
+    proc.exit(0)
+    await _until(lambda: len(registry) == 0)
 
 
 # ── Through the RPC table ──────────────────────────────────────────

@@ -100,6 +100,17 @@ class SessionEventLog:
         self._events.append(event)
         return event
 
+    def drop(self, doomed: Callable[[SessionEvent], bool]) -> int:
+        """Take every entry ``doomed`` picks out of the log; returns how many.
+
+        The next write persists the log without them. ``seq`` is not
+        rewound, so no later entry reuses a dropped one's number.
+        """
+        kept = [event for event in self._events if not doomed(event)]
+        dropped = len(self._events) - len(kept)
+        self._events = kept
+        return dropped
+
     def restore(self, events: list[SessionEvent]) -> None:
         """Replace the in-memory log AND its seq counter atomically.
 

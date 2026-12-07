@@ -31,14 +31,12 @@ WorkflowPhaseState = Literal["running", "completed", "failed", "cancelled"]
 #: Where one ``agent()`` call of a run stands.
 WorkflowAgentCallState = Literal["running", "completed", "failed", "timeout"]
 
-#: How many runs ``list_workflow_runs`` returns when not told.
-DEFAULT_RUNS_LISTED = 20
-#: The most runs one ``list_workflow_runs`` returns.
-MAX_RUNS_LISTED = 200
-#: How many events ``list_workflow_events`` returns when not told.
-DEFAULT_EVENTS_READ = 500
-#: The most events one ``list_workflow_events`` returns.
-MAX_EVENTS_READ = 2000
+#: How many runs a session keeps: starting one more drops the oldest's events.
+WORKFLOW_RUNS_KEPT = 50
+#: How many ``log`` lines one run keeps; later ones are pushed live but not kept.
+LOG_LINES_KEPT = 2000
+#: The most events one ``list_workflow_events`` returns; ``more`` says when others follow.
+EVENTS_PER_PAGE = 1000
 
 
 class _WorkflowRunArgs(BaseModel):
@@ -54,14 +52,7 @@ class WorkflowRunGetRequest(_WorkflowRunArgs):
 
 
 class WorkflowRunListRequest(_WorkflowRunArgs):
-    """Arguments for listing this session's workflow runs."""
-
-    limit: int = Field(
-        default=DEFAULT_RUNS_LISTED,
-        ge=1,
-        le=MAX_RUNS_LISTED,
-        description=f"How many runs to return, newest first; at most {MAX_RUNS_LISTED}.",
-    )
+    """``LIST_WORKFLOW_RUNS`` params: none (``session_id`` and the like are ignored)."""
 
 
 class WorkflowEventsRequest(_WorkflowRunArgs):
@@ -75,12 +66,6 @@ class WorkflowEventsRequest(_WorkflowRunArgs):
             "The `run_seq` of the last event already seen: only later events are returned. "
             "`0` (the default) reads from the first."
         ),
-    )
-    limit: int = Field(
-        default=DEFAULT_EVENTS_READ,
-        ge=1,
-        le=MAX_EVENTS_READ,
-        description=f"How many events to return at most; at most {MAX_EVENTS_READ}.",
     )
 
 
@@ -224,11 +209,10 @@ class WorkflowEventsPage(BaseModel):
 
 
 __all__ = [
-    "DEFAULT_EVENTS_READ",
-    "DEFAULT_RUNS_LISTED",
     "ENDED_STATES",
-    "MAX_EVENTS_READ",
-    "MAX_RUNS_LISTED",
+    "EVENTS_PER_PAGE",
+    "LOG_LINES_KEPT",
+    "WORKFLOW_RUNS_KEPT",
     "WorkflowAgentCall",
     "WorkflowAgentCallState",
     "WorkflowEventsPage",

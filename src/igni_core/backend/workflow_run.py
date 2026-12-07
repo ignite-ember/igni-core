@@ -21,6 +21,7 @@ from igni_core.backend.schemas_workflow_events import (
     WorkflowFailedEvent,
     WorkflowRuntimeEvent,
 )
+from igni_core.backend.schemas_workflow_runs import LOG_LINES_KEPT
 from igni_core.backend.schemas_workflows import (
     WorkflowCancelOutcome,
     WorkflowRunIdentity,
@@ -60,6 +61,7 @@ class WorkflowEventSink:
         # after the window's backend moves to another.
         self._session_id = session.session_id
         self._records: list[WorkflowEventRecord] = []
+        self._log_lines = 0
 
     @property
     def session_id(self) -> str:
@@ -71,6 +73,13 @@ class WorkflowEventSink:
         return list(self._records)
 
     async def publish(self, record: WorkflowEventRecord) -> None:
+        if record.type == "log" and self._log_lines >= LOG_LINES_KEPT:
+            # Past the cap a line still reaches the windows watching, unnumbered
+            # and unkept, so what is kept stays bounded and without a gap.
+            self._push.workflow_event(record, session_id=self._session_id)
+            return
+        if record.type == "log":
+            self._log_lines += 1
         record = record.model_copy(update={"run_seq": len(self._records) + 1})
         self._records.append(record)
         result = await self._session.append_event(WorkflowEventDraft(payload=record))

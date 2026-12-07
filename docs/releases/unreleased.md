@@ -37,10 +37,10 @@ What is merged on main since the last release. At the release it moves into `doc
     `cancelling`, `completed`, `failed`, `cancelled`, or `interrupted` when igni stopped before the run reported an
     end), `current_phase`, every phase, every `agent()` call (label, agent, state, timings, prompt and result
     previews, error), the `log()` lines, `result` or `error`, and `last_seq`.
-  - `list_workflow_runs(limit=20)` — the session's runs, newest first: id, name, state, started, ended, current phase,
+  - `list_workflow_runs()` — the session's runs, newest first: id, name, state, started, ended, current phase,
     `last_seq`.
-  - `list_workflow_events(workflow_run_id, since=0, limit=500)` — the run's events after `since`, as the pushes
-    carried them, with the run's `state`, `last_seq` and `more`.
+  - `list_workflow_events(workflow_run_id, since=0)` — the run's events after `since`, as the pushes carried them,
+    up to 1000 at a time, with the run's `state`, `last_seq` and `more`.
 - Every `workflow_event` record carries `run_seq`: its place in the run, from 1, with no gaps or repeats, the end igni
   adds itself included. The runtime's own `seq` is unchanged (it skips the `agent_request` lines and is `-1` for that
   end). A late client reads the run, then takes only the pushes with a `run_seq` past `last_seq`; after a reconnect it
@@ -48,8 +48,10 @@ What is merged on main since the last release. At the release it moves into `doc
 - A run's pushes are addressed to the session the run was started in. They were stamped with whichever chat the
   backend showed when each was sent, so after the window opened another chat a client following the run's own
   session lost them, and the window drew them in the other chat.
-- Retention: a session keeps every run it started, with every event, for as long as the session is kept (the same
-  log redraws a run's card when the chat is reopened); deleting the session deletes them. A live run is read from
-  its own records, an ended one from the session's log, in SQLite on the desktop and in PostgreSQL in the cloud.
+- Retention is bounded: a session keeps its last 50 runs (starting another drops the oldest ended run's events from
+  the session's log; a live run is never dropped), and a run keeps its first 2000 `log` lines; later lines still
+  reach the windows watching, without a `run_seq`, and are not kept. Every other event of a kept run is kept, so a
+  read never has a gap. A live run is read from its own records, an ended one from the session's log, in SQLite on
+  the desktop and in PostgreSQL in the cloud; a run whose igni restarted before it ended reads as `interrupted`.
 - The host object model does not model the reads yet (*Not reachable*, `workflow_runs`): an extension hears each
   event of a run as `workflows.changed`.

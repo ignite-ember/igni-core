@@ -30,6 +30,7 @@ from igni_core.backend.workflow_discovery import WorkflowDiscovery
 from igni_core.backend.workflow_run import WorkflowRun
 from igni_core.backend.workflow_run_reader import WorkflowRunReader
 from igni_core.backend.workflow_run_registry import WorkflowRunRegistry
+from igni_core.backend.workflow_run_retention import WorkflowRunRetention
 from igni_core.backend.workflow_runtime_process import RUNTIME_PATH, WorkflowRuntime
 from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.config.group_policy.gate import RunGate
@@ -62,6 +63,7 @@ class WorkflowRunner:
         self._push = push
         self._registry = registry
         self._reader = WorkflowRunReader(registry)
+        self._retention = WorkflowRunRetention()
         # The run gate of the backend process: while it is closed, no
         # workflow run may start an agent call.
         self._gate = gate
@@ -110,6 +112,9 @@ class WorkflowRunner:
         if envelope is None:
             return self._discovery.refuse_missing(request.name)
 
+        self._retention.make_room(
+            session, {run.identity.workflow_run_id for run in self._registry.live()}
+        )
         identity = WorkflowRunIdentity.new(request.name)
         approvals = None
         if request.approvals is not None:
@@ -141,9 +146,9 @@ class WorkflowRunner:
         """One run of ``session`` as far as it has gone; raises ``LookupError`` for none."""
         return self._reader.get(session, workflow_run_id)
 
-    def list_runs(self, *, session: Session, limit: int) -> list[WorkflowRunSummary]:
+    def list_runs(self, *, session: Session) -> list[WorkflowRunSummary]:
         """The runs of ``session``, newest first."""
-        return self._reader.runs(session, limit)
+        return self._reader.runs(session)
 
     def read_events(
         self, *, session: Session, request: WorkflowEventsRequest

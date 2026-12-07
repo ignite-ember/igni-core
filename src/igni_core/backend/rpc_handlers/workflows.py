@@ -132,13 +132,14 @@ class WorkflowsRpcHandler(RpcHandler):
     async def list_workflow_runs(self, args: WorkflowRunListRequest) -> list[WorkflowRunSummary]:
         """List this session's workflow runs, newest first.
 
-        ``limit`` caps how many (20 when left out, 200 at most). Each run
-        has its ``workflow_run_id``, ``name``, ``state``, when it started
-        and ended, the phase it is in and the ``run_seq`` of its latest
-        event. A session keeps every run it started, with every event, for
-        as long as the session itself is kept.
+        Takes no arguments. Each run has its ``workflow_run_id``, ``name``,
+        ``state``, when it started and ended, the phase it is in and the
+        ``run_seq`` of its latest event. A session keeps its last 50 runs:
+        starting another drops the oldest's events. A run keeps every event
+        but its ``log`` lines past the first 2000, which are pushed live and
+        not kept.
         """
-        return self._ctx.workflows.list_runs(session=self._ctx.backend.session, limit=args.limit)
+        return self._ctx.workflows.list_runs(session=self._ctx.backend.session)
 
     @rpc(
         RpcMethod.LIST_WORKFLOW_EVENTS,
@@ -150,10 +151,9 @@ class WorkflowsRpcHandler(RpcHandler):
         """Read a workflow run's events after a point, oldest first.
 
         ``workflow_run_id`` is the run; ``since`` the ``run_seq`` of the
-        last event already seen (0, the default, for all of them);
-        ``limit`` caps how many come back (500 when left out, 2000 at
-        most). Each event is the ``workflow_event`` push's payload as it
-        was sent. Returns the ``events``, the run's ``state`` and
+        last event already seen (0, the default, for all of them). At
+        most 1000 events come back at once. Each event is the
+        ``workflow_event`` push's payload as it was sent. Returns the ``events``, the run's ``state`` and
         ``last_seq``, and ``more`` when events past the last one returned
         are left. To follow a run without a gap or a repeat, listen to the
         pushes first, read from ``since``, then take only the pushes with a

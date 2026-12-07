@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from igni_core.backend.schemas_workflow_events import WorkflowEventRecord
 from igni_core.backend.schemas_workflow_runs import (
+    EVENTS_PER_PAGE,
     WorkflowEventsPage,
     WorkflowEventsRequest,
     WorkflowRunDetail,
@@ -84,19 +85,19 @@ class WorkflowRunReader:
         run = self._find(session, workflow_run_id)
         return run.fold().detail(run.live)
 
-    def runs(self, session: Session, limit: int) -> list[WorkflowRunSummary]:
-        """The session's runs, newest first, at most ``limit``."""
+    def runs(self, session: Session) -> list[WorkflowRunSummary]:
+        """The session's runs, newest first."""
         runs = self._all(session)
         summaries = [run.fold().summary(run.live) for run in runs.values()]
         # Newest first by start; among equal starts the later-started stays first.
         ordered = sorted(enumerate(summaries), key=lambda pair: (pair[1].started_at, pair[0]))
-        return [summary for _, summary in reversed(ordered)][:limit]
+        return [summary for _, summary in reversed(ordered)]
 
     def events(self, session: Session, request: WorkflowEventsRequest) -> WorkflowEventsPage:
-        """The run's events after ``request.since``, at most ``request.limit``."""
+        """The run's events after ``request.since``, at most :data:`EVENTS_PER_PAGE`."""
         run = self._find(session, request.workflow_run_id)
         later = [record for record in run.records if record.run_seq > request.since]
-        page = later[: request.limit]
+        page = later[:EVENTS_PER_PAGE]
         fold = run.fold()
         return WorkflowEventsPage(
             workflow_run_id=request.workflow_run_id,
