@@ -277,6 +277,9 @@ Repeatable and deferred work.
 | `list_workflows` | None defined. Sweep: **answers** (default run). | `answers` |
 | `run_workflow` | A workflow whose first step fails; one cancelled mid-step. **Refuses well** for an unknown name, and names the directory it looked in. That was `.claude/workflows`, the sibling tool's; workflows now live in `.igni/workflows` (project) and `~/.igni/workflows` (yours), `.claude/workflows` is read as a fallback with a one-time deprecation note, and the refusal names `.igni/workflows` (`tests/test_workflows_live_in_igni.py`). Sweep: **refuses** — workflow 'no-such-workflow' not found in /private/tmp/igni-live-app/.claude/workflows (before the fix). | `todo` |
 | `cancel_workflow` | Cancelling after the last step started. Sweep: **answers** (`--mutating`). | `answers` |
+| `get_workflow_run` | A run read while an `agent()` call is going, by a client that attached after it started; one read after a restart (`interrupted`); an unknown id (`not_found`). `tests/test_a_workflow_run_is_read_back_from_any_point.py`, `tests/test_igni_client_follows_a_workflow_run_it_attached_to_late.py`. | `answers` |
+| `list_workflow_runs` | Newest first, this session's alone, at most the last 50 kept. | `answers` |
+| `list_workflow_events` | From `since`, a page at a time (`more`); after a reconnect, from the last `run_seq` seen. | `answers` |
 | `get_scheduled_tasks` | None scheduled; one overdue. Sweep: **answers** (default run). | `answers` |
 | `execute_scheduled_task` | Executing one whose session is gone. Sweep: **answers** (`--mutating`). | `answers` |
 | `cancel_scheduled_task` | Cancelling one already executing. Sweep: **answers** (`--mutating`). | `answers` |

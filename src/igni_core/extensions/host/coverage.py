@@ -138,6 +138,13 @@ NOT_REACHABLE: tuple[Unreachable, ...] = (
         why="Not modelled yet: each run is a session of the project, which an extension reaches through `host.sessions`; the list itself is the Scheduled tasks page's.",
     ),
     Unreachable(
+        key="workflow_runs",
+        what="Reading a workflow run back (`get_workflow_run`, `list_workflow_runs`, "
+        "`list_workflow_events`)",
+        why="Not modelled yet: an extension that starts a run hears each of its events as "
+        "`workflows.changed`; reading one back is for igni's windows and programs.",
+    ),
+    Unreachable(
         key="telemetry",
         what="The window's own spans (`telemetry_export`)",
         why="A window's timings of what a person waits for, for the organisation's collector; an "
@@ -278,6 +285,9 @@ RPC_UNREACHABLE: dict[RpcMethod, str] = {
     RpcMethod.SET_SCHEDULED_TASK_MODE: "run_mode",
     RpcMethod.SET_TIME_ZONE: "time_zone",
     RpcMethod.GET_SCHEDULED_TASK_RUNS: "run_log",
+    RpcMethod.GET_WORKFLOW_RUN: "workflow_runs",
+    RpcMethod.LIST_WORKFLOW_RUNS: "workflow_runs",
+    RpcMethod.LIST_WORKFLOW_EVENTS: "workflow_runs",
     RpcMethod.TELEMETRY_EXPORT: "telemetry",
 }
 
