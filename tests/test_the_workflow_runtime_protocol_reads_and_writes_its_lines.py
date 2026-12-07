@@ -238,6 +238,7 @@ def test_a_record_copies_the_run_identity_and_the_events_own_fields():
         "name": "deploy",
         "ts": 1700,
         "seq": 4,
+        "run_seq": 0,
         "type": "log",
         "payload": {"message": "m"},
     }
