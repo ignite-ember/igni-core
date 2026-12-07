@@ -312,6 +312,16 @@
       "title": "AgentStartedEvent",
       "type": "object"
     },
+    "ApprovalsMode": {
+      "description": "How tool calls are approved without a client: ask, by the rules, or in the sandbox.",
+      "enum": [
+        "ask",
+        "rules",
+        "sandbox"
+      ],
+      "title": "ApprovalsMode",
+      "type": "string"
+    },
     "ApproverTokenMinted": {
       "description": "A new token that lets a program answer the agent's approval requests.",
       "properties": {
@@ -11842,6 +11852,18 @@
     "WorkflowRunRequest": {
       "description": "Arguments for starting a workflow.",
       "properties": {
+        "approvals": {
+          "anyOf": [
+            {
+              "$ref": "#/defs/ApprovalsMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The run's own approvals policy for its agents' tool calls: `ask` (a client approves), `rules` (the rules decide, nothing waits) or `sandbox` (every call runs; the Bypass guard still stops a dangerous one). At most as permissive as the VM's approvals policy (`ask` without one); a looser one is refused. Omit to run in the session's mode."
+        },
         "args": {
           "additionalProperties": {
             "$ref": "#/defs/JsonValue"

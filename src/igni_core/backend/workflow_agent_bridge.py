@@ -19,6 +19,7 @@ from igni_core.backend.workflow_provider_failure import ProviderFailure
 from igni_core.backend.workflow_specialist import WorkflowSpecialist
 from igni_core.backend.workflow_structured_output import StructuredOutput
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.session.message_outcome import OutcomeKind, TurnOutcome
 from igni_core.core.session.message_pause_policy import PausePolicyResolver
 from igni_core.core.tools.orchestrate_spawn_types import AgentBuildResult
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     from igni_core.backend.workflow_hitl import WorkflowApprovalRelay
+    from igni_core.core.sandbox_approvals.schemas import RunApprovals
     from igni_core.core.session.core import Session
 
 logger = logging.getLogger(__name__)
@@ -40,9 +42,16 @@ class WorkflowAgentBridge:
     """
 
     def __init__(
-        self, session: Session, gate: RunGate, relay: WorkflowApprovalRelay | None = None
+        self,
+        session: Session,
+        gate: RunGate,
+        relay: WorkflowApprovalRelay | None = None,
+        *,
+        approvals: RunApprovals | None = None,
     ) -> None:
         self._session = session
+        # The run's own approvals policy: its calls are decided in it, not the session's mode.
+        self._approvals = approvals
         # The run gate of the backend process: no agent call answers
         # while it is closed.
         self._gate = gate
@@ -91,10 +100,11 @@ class WorkflowAgentBridge:
             runnable.output_schema = response_format
         prompt = target.task if payload.agent else payload.prompt
         try:
-            async with self._relaying():
-                response, stopped = await asyncio.wait_for(
-                    self._run(runnable, prompt, request), timeout=payload.timeout
-                )
+            with ApprovalsInEffect.for_run(self._approvals):
+                async with self._relaying():
+                    response, stopped = await asyncio.wait_for(
+                        self._run(runnable, prompt, request), timeout=payload.timeout
+                    )
         except asyncio.TimeoutError:
             return AgentResponseMessage.refusal(
                 payload.id, f"agent call timed out after {payload.timeout_seconds}s"

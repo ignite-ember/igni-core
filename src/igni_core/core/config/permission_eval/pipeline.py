@@ -48,6 +48,7 @@ from igni_core.core.config.permission_eval.schemas import (
 )
 from igni_core.core.config.permission_eval.strategies import PermissionModeStrategy
 from igni_core.core.hooks.bypass_rules import flag_url
+from igni_core.core.sandbox_approvals.run_mode import RunPermissionMode
 
 if TYPE_CHECKING:
     from igni_core.core.config.schemas.permissions import PermissionsConfig
@@ -137,6 +138,10 @@ class PermissionEvaluator:
         """Current mode — read under ``_mode_lock`` so it pairs
         with any concurrent ``set_mode`` write. Hot path (called
         per tool call) so the lock is held for μs, not blocking."""
+        run_mode = RunPermissionMode.current()
+        if run_mode is not None:
+            # A workflow run's own approvals policy decides the calls it makes.
+            return run_mode
         with self._mode_lock:
             return self._mode
 
@@ -216,8 +221,9 @@ class PermissionEvaluator:
         self.ask[:] = fresh.ask
         self.allow[:] = fresh.allow
         self.read_only = self.read_only or fresh.read_only
-        if self.mode.value == previous_default and fresh.mode.value != previous_default:
-            self.set_mode(fresh.mode)
+        with self._mode_lock:
+            if self._mode.value == previous_default and fresh._mode.value != previous_default:
+                self._mode = fresh._mode
 
     def remember(self, rule: PermissionRule, *, deny: bool) -> None:
         """Add a rule the person has just chosen in an approval dialog.

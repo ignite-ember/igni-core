@@ -10,12 +10,14 @@ back through ``HitlController``.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from igni_core.core.activity import background
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.sub_agent_hitl import SubAgentHITLCoordinator
 
 FollowUp = Callable[[], Awaitable[str | None]]
@@ -110,8 +112,15 @@ class ToolCallApprovalChannel:
             if follow_up
             else None
         )
+        bounded, wait = ApprovalsInEffect.unattended_wait()
         try:
-            await hitl.wait_resolved(req_id)
+            if bounded:
+                # Under an approvals policy nobody may be there: wait as long as it says.
+                await asyncio.wait_for(hitl.wait_resolved(req_id), timeout=wait)
+            else:
+                await hitl.wait_resolved(req_id)
+        except TimeoutError:
+            return None
         finally:
             if explaining is not None:
                 explaining.cancel()

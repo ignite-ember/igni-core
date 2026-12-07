@@ -32,6 +32,7 @@ from igni_core.core.config.merge_plan import SettingsMergePlan
 from igni_core.core.config.organisation_tiers import OrganisationTiers
 from igni_core.core.config.permission_eval.schemas import PermissionMode
 from igni_core.core.config.settings import Settings
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.workspace_trust import WorkspaceTrust, process_trust
 
 if TYPE_CHECKING:
@@ -99,6 +100,11 @@ class SettingsLoader:
         policy = organisation.mode_policy()
         perms = settings.permissions
         perms.set_mode_policy(policy)
+        approvals = organisation.approvals_policy()
+        ApprovalsInEffect.set_vm(approvals)
+        if approvals is not None and approvals.mode.is_unattended:
+            # The VM's approvals policy is its sessions' mode; the group's limits still clamp it.
+            perms.mode = approvals.mode.permission_mode
         start = PermissionMode(perms.mode)
         clamped = policy.clamp_start(start)
         if clamped is not start:

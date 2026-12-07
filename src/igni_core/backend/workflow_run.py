@@ -34,6 +34,7 @@ from igni_core.core.session.event_log_schema import WorkflowEventDraft
 
 if TYPE_CHECKING:
     from igni_core.backend.push_bridge import PushNotificationBridge
+    from igni_core.core.sandbox_approvals.schemas import RunApprovals
     from igni_core.core.session.core import Session
 
 logger = logging.getLogger(__name__)
@@ -92,17 +93,21 @@ class WorkflowRun:
         session: Session,
         push: PushNotificationBridge,
         gate: RunGate,
+        approvals: RunApprovals | None = None,
     ) -> WorkflowRun:
         """A run whose records go to ``session`` and ``push``, and whose
         ``agent()`` calls are answered by ``session``'s team.
 
         ``gate`` is the run gate of the backend process: while it is
-        closed, every ``agent()`` call is refused."""
+        closed, every ``agent()`` call is refused. ``approvals`` is the run's
+        own approvals policy, already held to its VM's."""
         return cls(
             identity=identity,
             process=process,
             sink=WorkflowEventSink(session, push),
-            bridge=WorkflowAgentBridge(session, gate, WorkflowApprovalRelay(session, push)),
+            bridge=WorkflowAgentBridge(
+                session, gate, WorkflowApprovalRelay(session, push), approvals=approvals
+            ),
         )
 
     @property
