@@ -148,6 +148,8 @@ class ToolCallDetails(BaseModel):
     error_type: str | None = None
     #: Laya's judgment when Bypass mode's last check asked it.
     guard: GuardJudgment | None = None
+    #: The approvals policy the call was decided under, e.g. ``sandbox, app <id>``; absent for a person's mode.
+    approvals: str | None = None
 
 
 class SettledCall(BaseModel):

@@ -32,6 +32,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
+from igni_core.core.sandbox_approvals.enums import ApprovalsMode
+
 # ── Discovery (LIST_WORKFLOWS) ─────────────────────────────────────
 
 
@@ -141,6 +143,16 @@ class WorkflowRunRequest(_WorkflowRpcArgs):
         description=(
             "The workflow's own input, passed to it unchanged. Each workflow defines "
             "the keys it reads; omit for none."
+        ),
+    )
+    approvals: ApprovalsMode | None = Field(
+        default=None,
+        description=(
+            "The run's own approvals policy for its agents' tool calls: `ask` (a client "
+            "approves), `rules` (the rules decide, nothing waits) or `sandbox` (every call "
+            "runs; the Bypass guard still stops a dangerous one). At most as permissive as "
+            "the VM's approvals policy (`ask` without one); a looser one is refused. Omit to "
+            "run in the session's mode."
         ),
     )
 
@@ -270,7 +282,7 @@ class WorkflowStartResult(BaseModel):
 
     ok: bool
     reason: str = ""
-    failure: Literal["not_found", "runtime_missing"] | None = None
+    failure: Literal["not_found", "runtime_missing", "approvals_refused"] | None = None
     workflow_run_id: str = ""
     name: str = ""
 
@@ -285,6 +297,10 @@ class WorkflowStartResult(BaseModel):
     @classmethod
     def runtime_missing(cls, reason: str) -> WorkflowStartResult:
         return cls(ok=False, reason=reason, failure="runtime_missing")
+
+    @classmethod
+    def approvals_refused(cls, reason: str) -> WorkflowStartResult:
+        return cls(ok=False, reason=reason, failure="approvals_refused")
 
     def to_response(self) -> WorkflowRunResponse:
         """The ``RUN_WORKFLOW`` response for a started run; raises on a miss.
@@ -305,6 +321,8 @@ class WorkflowStartResult(BaseModel):
     def _as_exception(self) -> Exception:
         if self.failure == "not_found":
             return FileNotFoundError(self.reason)
+        if self.failure == "approvals_refused":
+            return PermissionError(self.reason)
         return RuntimeError(self.reason)
 
 

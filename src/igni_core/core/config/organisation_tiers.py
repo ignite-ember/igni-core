@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from igni_core.core.config.config_io import DictMerger, YamlSource
 from igni_core.core.config.permission_eval.mode_policy import ModePolicy
+from igni_core.core.sandbox_approvals.schemas import ApprovalsPolicy
 from igni_core.core.workspace_trust.policy import WorkspaceTrustConfig
 
 if TYPE_CHECKING:
@@ -104,6 +105,13 @@ class OrganisationTiers:
     def mode_policy(self) -> ModePolicy:
         """``allow_bypass`` and the mode floor, from these two tiers alone."""
         return ModePolicy.from_tiers(self.managed_settings(), self.group_settings())
+
+    def approvals_policy(self) -> ApprovalsPolicy | None:
+        """The VM's approvals policy, from the signed pack alone: no settings file sets it.
+
+        A pack without one, of any shape, asks: the safe side.
+        """
+        return getattr(self.group_pack(), "approvals", None)
 
     def final_permission_fields(self) -> frozenset[str]:
         """The ``permissions`` fields either tier sets — final for every lower tier."""

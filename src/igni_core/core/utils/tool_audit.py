@@ -29,6 +29,7 @@ from collections.abc import Callable, Mapping
 from enum import StrEnum
 from typing import Any
 
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.utils.audit import AuditEntry, AuditLogger, GuardJudgment, ToolCallDetails
 from igni_core.core.utils.policy_settled_calls import PolicySettledCalls
 
@@ -120,6 +121,7 @@ class ToolAudit:
                 duration_ms=round(duration_ms, 3),
                 error_type=error_type,
                 guard=guard,
+                approvals=ApprovalsInEffect.attribution(mode),
             ),
         )
 
@@ -145,6 +147,7 @@ class ToolAudit:
                 reason=reason or None,
                 arg_names=self.arg_names(args),
                 guard=guard,
+                approvals=ApprovalsInEffect.attribution(mode),
             ),
         )
 

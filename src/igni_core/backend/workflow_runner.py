@@ -26,6 +26,7 @@ from igni_core.backend.workflow_run_registry import WorkflowRunRegistry
 from igni_core.backend.workflow_runtime_process import RUNTIME_PATH, WorkflowRuntime
 from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 
 if TYPE_CHECKING:
     from igni_core.backend.push_bridge import PushNotificationBridge
@@ -102,6 +103,14 @@ class WorkflowRunner:
             return self._discovery.refuse_missing(request.name)
 
         identity = WorkflowRunIdentity.new(request.name)
+        approvals = None
+        if request.approvals is not None:
+            why = ApprovalsInEffect.run_refusal(
+                request.approvals, session.settings.permissions.mode_policy
+            )
+            if why is not None:
+                return WorkflowStartResult.approvals_refused(why)
+            approvals = ApprovalsInEffect.grant(request.approvals, identity.workflow_run_id)
         process = await self._runtime.start(
             identity, envelope, session_id=session.session_id, args=request.args
         )
@@ -112,6 +121,7 @@ class WorkflowRunner:
                 session=session,
                 push=self._push,
                 gate=self._gate,
+                approvals=approvals,
             )
         )
         return WorkflowStartResult.started(identity)

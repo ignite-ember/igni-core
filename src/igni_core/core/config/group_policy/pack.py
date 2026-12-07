@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from igni_core.core.config.config_io import DictMerger
 from igni_core.core.config.group_policy.entry import GroupPolicyEntry
+from igni_core.core.sandbox_approvals.schemas import ApprovalsPolicy
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,8 @@ class SignedPolicy(BaseModel):
     default_model: str | None = None
     theme: PackTheme | None = None
     mode: GroupMode = GroupMode.local_and_cloud
+    #: The approvals policy of the app's or the space's VM; absent for a person.
+    approvals: ApprovalsPolicy | None = None
 
     @field_validator("group_id", "group_name", mode="before")
     @classmethod
@@ -99,6 +102,11 @@ class SignedPolicy(BaseModel):
     @classmethod
     def _known_mode(cls, value: object) -> GroupMode:
         return GroupMode.read(value)
+
+    @field_validator("approvals", mode="before")
+    @classmethod
+    def _known_approvals(cls, value: object) -> ApprovalsPolicy | None:
+        return ApprovalsPolicy.read(value)
 
 
 class GroupPolicyPack(BaseModel):
@@ -125,6 +133,10 @@ class GroupPolicyPack(BaseModel):
     #: Where igni runs for the group's people. Signed with the rest; a pack
     #: from before igni server had it means :attr:`GroupMode.local_and_cloud`.
     mode: GroupMode = GroupMode.local_and_cloud
+
+    #: The approvals policy of the app's or the space's VM, signed with the
+    #: rest (``docs/design/sandbox-approvals.md``); ``None`` for a person's.
+    approvals: ApprovalsPolicy | None = None
 
     #: The same pack as igni server signed it — a compact JWS, kept exactly
     #: as received. Only a pack that arrived with one, and whose signature
@@ -153,6 +165,7 @@ class GroupPolicyPack(BaseModel):
             default_model=policy.default_model,
             theme=policy.theme,
             mode=policy.mode,
+            approvals=policy.approvals,
             etag=etag,
             signed_pack=signed_pack,
         )
