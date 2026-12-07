@@ -4,6 +4,10 @@ Only native structured output is used: the schema goes to the provider as its
 response format and the answer is checked against it. A model class Agno would
 answer by adding JSON instructions to the prompt is refused instead, since that
 is text the model was never trained on (the model contract is frozen).
+
+A schema the provider's structured output does not take is refused before the
+call, saying what to change, rather than rewritten: a rewritten schema is a
+different request to the model and a different set of answers it may give.
 """
 
 from __future__ import annotations
@@ -25,6 +29,26 @@ class StructuredOutput:
 
     #: The name OpenAI-style providers ask the response format to carry.
     FORMAT_NAME = "workflow_result"
+    #: Keywords whose value is a subschema, or a list of them.
+    _SUBSCHEMAS = frozenset(
+        {
+            "additionalProperties",
+            "items",
+            "prefixItems",
+            "contains",
+            "not",
+            "if",
+            "then",
+            "else",
+            "anyOf",
+            "allOf",
+            "oneOf",
+        }
+    )
+    #: Keywords whose value maps names to subschemas.
+    _SUBSCHEMA_MAPS = frozenset(
+        {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
+    )
 
     def __init__(self, schema: dict[str, Any]) -> None:
         self._schema = schema
@@ -36,6 +60,54 @@ class StructuredOutput:
         except jsonschema_errors.SchemaError as exc:
             return f"schema is not a valid JSON Schema: {exc.message}"
         return ""
+
+    def provider_error(self, model: Any) -> str:
+        """Why ``model``'s provider would refuse the schema, or ``""``; the schema is never changed."""
+        if not isinstance(model, Claude):
+            return ""
+        open_objects = self._objects(self._schema, "#")
+        if not open_objects:
+            return ""
+        return (
+            "schema refused before the call: Claude's structured output needs "
+            '"additionalProperties": false on every object in the schema; it is missing at '
+            + ", ".join(open_objects)
+        )
+
+    @classmethod
+    def _objects(cls, schema: Any, path: str) -> list[str]:
+        """The paths of the object schemas in ``schema`` without ``additionalProperties: false``."""
+        if isinstance(schema, list):
+            return [
+                found
+                for index, item in enumerate(schema)
+                for found in cls._objects(item, f"{path}/{index}")
+            ]
+        if not isinstance(schema, dict):
+            return []
+        found: list[str] = []
+        if cls._is_object(schema) and schema.get("additionalProperties") is not False:
+            found.append(path)
+        for key, sub in schema.items():
+            if key in cls._SUBSCHEMAS:
+                found += cls._objects(sub, f"{path}/{key}")
+            elif key in cls._SUBSCHEMA_MAPS and isinstance(sub, dict):
+                for name, item in sub.items():
+                    found += cls._objects(item, f"{path}/{key}/{cls._pointer(name)}")
+        return found
+
+    @staticmethod
+    def _is_object(schema: dict[str, Any]) -> bool:
+        """Whether ``schema`` describes an object."""
+        kind = schema.get("type")
+        if kind == "object" or (isinstance(kind, list) and "object" in kind):
+            return True
+        return kind is None and "properties" in schema
+
+    @staticmethod
+    def _pointer(name: str) -> str:
+        """``name`` as one JSON Pointer segment."""
+        return str(name).replace("~", "~0").replace("/", "~1")
 
     def response_format(self, model: Any) -> dict[str, Any] | None:
         """The format ``model``'s provider enforces, or ``None`` when it has no native one."""
