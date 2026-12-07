@@ -15,6 +15,7 @@ from igni_core.backend.schemas_workflow_events import (
     AgentRequestPayload,
     AgentResponseMessage,
 )
+from igni_core.backend.workflow_provider_failure import ProviderFailure
 from igni_core.backend.workflow_specialist import WorkflowSpecialist
 from igni_core.backend.workflow_structured_output import StructuredOutput
 from igni_core.core.config.group_policy.gate import RunGate
@@ -82,6 +83,9 @@ class WorkflowAgentBridge:
                 return AgentResponseMessage.refusal(
                     payload.id, structured.unsupported(runnable.model)
                 )
+            if error := structured.provider_error(runnable.model):
+                self._finalize(target)
+                return AgentResponseMessage.refusal(payload.id, error)
             # A copy of its own, or the team's other calls would answer in this format.
             runnable = runnable if payload.agent else copy.copy(runnable)
             runnable.output_schema = response_format
@@ -102,6 +106,11 @@ class WorkflowAgentBridge:
             footer = self._finalize(target)
         if stopped:
             return AgentResponseMessage.refusal(payload.id, stopped)
+        if self._failed(response):
+            failure = ProviderFailure.of(TurnOutcome.from_run(response).content)
+            return AgentResponseMessage.refusal(
+                payload.id, failure.refusal(with_schema=structured is not None)
+            )
         content = self._content_of(response)
         if structured is not None:
             answer = structured.checked(content)
@@ -193,6 +202,11 @@ class WorkflowAgentBridge:
                 stream=False,
             )
         return None, f"agent call stopped for approval more than {self.MAX_RESUMES} times"
+
+    @staticmethod
+    def _failed(run: Any) -> bool:
+        """Whether the run came back as an error, which a non-streamed run does instead of raising."""
+        return hasattr(run, "status") and TurnOutcome.from_run(run).kind is OutcomeKind.FAILED
 
     @staticmethod
     def _paused(run: Any) -> bool:

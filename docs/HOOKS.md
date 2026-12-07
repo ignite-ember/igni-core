@@ -604,8 +604,27 @@ answer and throws, with the reason, when the call fails.
 | `phase` | the current phase | The phase the call is shown under |
 | `timeoutSeconds` | `600` | The call fails after this long; `0` means no limit |
 | `agent` | none | Runs that agent from the pool directly, built as `spawn_agent` builds it (its own prompt, tools, model and hooks), with the prompt as its task. The prompt must then be text. An unknown name fails with the list of agents there are |
-| `schema` | none | A JSON Schema the answer must follow. It goes to the provider as native structured output, the answer is checked against it, and the call returns the parsed object. A model connection with no native structured output fails the call before the model is asked: igni adds no JSON instructions to the prompt. An answer that does not match fails with where it broke |
+| `schema` | none | A JSON Schema the answer must follow. It goes to the provider as native structured output, unchanged, the answer is checked against it, and the call returns the parsed object. A model connection with no native structured output fails the call before the model is asked: igni adds no JSON instructions to the prompt. A schema the provider's structured output does not take fails before the call too (see below). An answer that does not match fails with where it broke |
 | `context` | `"fresh"` when `agent` is set, else `"shared"` | `"shared"`: the call continues the conversation every shared call of this workflow run has; `"fresh"`: the call starts a conversation of its own |
+
+**A schema the provider does not take.** igni sends the schema as it is
+written and never rewrites it: adding a keyword would change what the model
+is asked for and what it may answer. So a schema the provider's structured
+output would refuse fails the call before the model is asked, saying what to
+change. For Claude (Anthropic, Bedrock, Vertex AI, Microsoft Foundry, or any
+of them through igni server) every object in the schema needs
+`"additionalProperties": false`; the call fails with
+
+```
+schema refused before the call: Claude's structured output needs "additionalProperties": false on every object in the schema; it is missing at #, #/properties/steps/items
+```
+
+naming each object without it as a JSON Pointer into the schema (`#` is the
+top level). OpenAI-style connections take the schema as written. A rule igni
+does not check, when the provider refuses the call for it, fails the call with
+the provider's own reason, `schema refused by the provider: <reason>`. Any
+other call the provider refuses fails with `agent call failed: <reason>`,
+never with an empty or unreadable answer.
 
 Each finished call's `agent_completed` event carries `result` (the answer as
 text, JSON for a non-text answer, cut at 240 characters), `result_length` and
