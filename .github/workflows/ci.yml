@@ -410,4 +410,5 @@ jobs:
           tests/test_a_scheduled_run_keeps_its_session_in_the_shared_database.py
           tests/test_the_session_list_counts_runs_without_reading_them.py
           tests/test_a_session_data_key_is_read_without_the_chat_s_runs.py
+          tests/test_a_workflow_run_is_read_back_after_a_restart_on_either_database.py
           packages/igni-cloud/tests

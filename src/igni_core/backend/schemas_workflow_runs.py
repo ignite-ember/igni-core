@@ -1,0 +1,244 @@
+"""What a client reads back about a session's workflow runs.
+
+The RPC contracts of ``GET_WORKFLOW_RUN``, ``LIST_WORKFLOW_RUNS`` and
+``LIST_WORKFLOW_EVENTS``: the arguments each takes and the report each
+returns. A report is folded from the run's own ``workflow_event``
+records (:class:`~igni_core.backend.workflow_run_fold.WorkflowRunFold`),
+so what a client reads is what a client following the pushes would
+have drawn.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from igni_core.backend.schemas_workflow_events import WorkflowEventRecord
+from igni_core.protocol.json_value import WireJson
+
+#: Where a run stands, as a client reads it.
+WorkflowRunState = Literal[
+    "running", "cancelling", "completed", "failed", "cancelled", "interrupted"
+]
+
+#: The states after which a run records nothing more.
+ENDED_STATES: frozenset[str] = frozenset({"completed", "failed", "cancelled", "interrupted"})
+
+#: Where one phase of a run stands.
+WorkflowPhaseState = Literal["running", "completed", "failed", "cancelled"]
+
+#: Where one ``agent()`` call of a run stands.
+WorkflowAgentCallState = Literal["running", "completed", "failed", "timeout"]
+
+#: How many runs ``list_workflow_runs`` returns when not told.
+DEFAULT_RUNS_LISTED = 20
+#: The most runs one ``list_workflow_runs`` returns.
+MAX_RUNS_LISTED = 200
+#: How many events ``list_workflow_events`` returns when not told.
+DEFAULT_EVENTS_READ = 500
+#: The most events one ``list_workflow_events`` returns.
+MAX_EVENTS_READ = 2000
+
+
+class _WorkflowRunArgs(BaseModel):
+    """Arguments of a workflow-run read; keys the model doesn't name (``session_id``) are ignored."""
+
+    model_config = ConfigDict(extra="ignore", coerce_numbers_to_str=True)
+
+
+class WorkflowRunGetRequest(_WorkflowRunArgs):
+    """Arguments for reading one workflow run."""
+
+    workflow_run_id: str = Field(min_length=1, description="Id of the workflow run to read.")
+
+
+class WorkflowRunListRequest(_WorkflowRunArgs):
+    """Arguments for listing this session's workflow runs."""
+
+    limit: int = Field(
+        default=DEFAULT_RUNS_LISTED,
+        ge=1,
+        le=MAX_RUNS_LISTED,
+        description=f"How many runs to return, newest first; at most {MAX_RUNS_LISTED}.",
+    )
+
+
+class WorkflowEventsRequest(_WorkflowRunArgs):
+    """Arguments for reading a workflow run's events after a point."""
+
+    workflow_run_id: str = Field(min_length=1, description="Id of the workflow run.")
+    since: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "The `run_seq` of the last event already seen: only later events are returned. "
+            "`0` (the default) reads from the first."
+        ),
+    )
+    limit: int = Field(
+        default=DEFAULT_EVENTS_READ,
+        ge=1,
+        le=MAX_EVENTS_READ,
+        description=f"How many events to return at most; at most {MAX_EVENTS_READ}.",
+    )
+
+
+class WorkflowPhaseProgress(BaseModel):
+    """One phase a run has entered."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    phase_id: str = Field(description="The phase's id within the run.")
+    title: str = Field(description="The phase's title, as the workflow named it.")
+    state: WorkflowPhaseState = Field(description="Where the phase stands.")
+    started_at: int = Field(description="When it started, in Unix epoch milliseconds.")
+    ended_at: int | None = Field(
+        default=None, description="When it ended, in Unix epoch milliseconds; null while running."
+    )
+    duration_ms: int | None = Field(
+        default=None, description="How long it took, in milliseconds; null while running."
+    )
+
+
+class WorkflowAgentCall(BaseModel):
+    """One ``agent()`` call a run made."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(description="The call's id within the run.")
+    label: str = Field(description="The workflow's own name for the call (`agent` when unnamed).")
+    agent: str | None = Field(
+        default=None, description="The agent the call ran as; null for igni's main team."
+    )
+    phase_id: str | None = Field(
+        default=None, description="The phase the call was made in; null outside any phase."
+    )
+    state: WorkflowAgentCallState = Field(description="Where the call stands.")
+    started_at: int = Field(description="When it started, in Unix epoch milliseconds.")
+    ended_at: int | None = Field(
+        default=None, description="When it ended, in Unix epoch milliseconds; null while running."
+    )
+    duration_ms: int | None = Field(
+        default=None, description="How long it took, in milliseconds; null while running."
+    )
+    prompt_preview: str = Field(
+        default="", description="The call's prompt cut at 240 characters; empty when not text."
+    )
+    result: str = Field(
+        default="",
+        description=(
+            "A completed call's answer as text (JSON for a non-string answer), cut at 240 "
+            "characters; empty otherwise."
+        ),
+    )
+    result_truncated: bool = Field(default=False, description="Whether `result` was cut short.")
+    error: str = Field(default="", description="Why a failed or timed-out call failed.")
+
+
+class WorkflowLogLine(BaseModel):
+    """One line a run wrote with ``log()`` (or ``console.log``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ts: int = Field(description="When it was written, in Unix epoch milliseconds.")
+    text: str = Field(description="The line.")
+    phase_id: str | None = Field(
+        default=None, description="The phase it was written in; null outside any phase."
+    )
+
+
+class WorkflowRunSummary(BaseModel):
+    """One workflow run of the session, in brief."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workflow_run_id: str = Field(description="Id of the run.")
+    name: str = Field(description="Name of the workflow.")
+    state: WorkflowRunState = Field(
+        description=(
+            "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, "
+            "`failed` or `cancelled` once it ended; `interrupted` when igni stopped (a "
+            "restart, a VM put away) before the run reported an end."
+        )
+    )
+    started_at: int = Field(description="When it started, in Unix epoch milliseconds.")
+    ended_at: int | None = Field(
+        default=None,
+        description="When it ended, in Unix epoch milliseconds; null while it runs or when "
+        "it was interrupted.",
+    )
+    current_phase: str | None = Field(
+        default=None,
+        description="Title of the phase it is in; null outside any phase or once ended.",
+    )
+    last_seq: int = Field(
+        description="`run_seq` of the run's latest event: follow from here for what comes next."
+    )
+
+
+class WorkflowRunDetail(WorkflowRunSummary):
+    """One workflow run of the session, as far as it has gone."""
+
+    args: dict[str, WireJson] = Field(description="The input the run was started with.")
+    phases: list[WorkflowPhaseProgress] = Field(description="The phases it entered, in order.")
+    agent_calls: list[WorkflowAgentCall] = Field(
+        description="Its `agent()` calls, in the order they started."
+    )
+    logs: list[WorkflowLogLine] = Field(description="The lines it logged, in order.")
+    result: WireJson = Field(
+        default=None, description="What a completed run returned; null otherwise."
+    )
+    error: str = Field(default="", description="Why a failed run failed; empty otherwise.")
+    duration_ms: int | None = Field(
+        default=None, description="How long it ran, in milliseconds; null until it ended."
+    )
+
+    def to_summary(self) -> WorkflowRunSummary:
+        """The run in brief."""
+        return WorkflowRunSummary(
+            workflow_run_id=self.workflow_run_id,
+            name=self.name,
+            state=self.state,
+            started_at=self.started_at,
+            ended_at=self.ended_at,
+            current_phase=self.current_phase,
+            last_seq=self.last_seq,
+        )
+
+
+class WorkflowEventsPage(BaseModel):
+    """A run's events after a point, oldest first."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workflow_run_id: str = Field(description="Id of the run.")
+    events: list[WorkflowEventRecord] = Field(
+        description="The events after `since`, oldest first, as the `workflow_event` push carried them."
+    )
+    state: WorkflowRunState = Field(description="Where the run stands now.")
+    last_seq: int = Field(description="`run_seq` of the run's latest event.")
+    more: bool = Field(
+        description="Whether events after the last one returned are left: read again from it."
+    )
+
+
+__all__ = [
+    "DEFAULT_EVENTS_READ",
+    "DEFAULT_RUNS_LISTED",
+    "ENDED_STATES",
+    "MAX_EVENTS_READ",
+    "MAX_RUNS_LISTED",
+    "WorkflowAgentCall",
+    "WorkflowAgentCallState",
+    "WorkflowEventsPage",
+    "WorkflowEventsRequest",
+    "WorkflowLogLine",
+    "WorkflowPhaseProgress",
+    "WorkflowPhaseState",
+    "WorkflowRunDetail",
+    "WorkflowRunGetRequest",
+    "WorkflowRunListRequest",
+    "WorkflowRunState",
+    "WorkflowRunSummary",
+]

@@ -1,7 +1,7 @@
 """One workflow run: its events in, its records out, its phase.
 
 :class:`WorkflowEventSink` is the single place a ``workflow_event`` is
-persisted and pushed. :class:`WorkflowRun` drains the runtime's stdout,
+numbered, kept, persisted and pushed. :class:`WorkflowRun` drains the runtime's stdout,
 answers ``agent()`` calls, and makes sure every run ends on a terminal
 record, synthesising one when the process exits without saying.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from typing import TYPE_CHECKING
 
 from igni_core.backend.schemas_workflow_events import (
@@ -45,13 +46,33 @@ DRAIN_FLUSH_SECONDS = 2.0
 
 
 class WorkflowEventSink:
-    """Appends each record to the session log, then pushes it to the windows."""
+    """Numbers each record of one run, keeps it, appends it to the session log,
+    then pushes it to every window, addressed to the run's session.
+
+    ``run_seq`` is given here, in publish order, so the copy kept, the one
+    logged and the one pushed carry the same number.
+    """
 
     def __init__(self, session: Session, push: PushNotificationBridge) -> None:
         self._session = session
         self._push = push
+        # Read once: the run belongs to the chat it was started in, even
+        # after the window's backend moves to another.
+        self._session_id = session.session_id
+        self._records: list[WorkflowEventRecord] = []
+
+    @property
+    def session_id(self) -> str:
+        return self._session_id
+
+    @property
+    def records(self) -> list[WorkflowEventRecord]:
+        """Every record published so far, oldest first."""
+        return list(self._records)
 
     async def publish(self, record: WorkflowEventRecord) -> None:
+        record = record.model_copy(update={"run_seq": len(self._records) + 1})
+        self._records.append(record)
         result = await self._session.append_event(WorkflowEventDraft(payload=record))
         if result.error:
             # A failed persist must not stop the push — the windows
@@ -59,7 +80,7 @@ class WorkflowEventSink:
             logger.warning(
                 "workflow event %s not persisted: %s", record.workflow_run_id, result.error
             )
-        self._push.workflow_event(record)
+        self._push.workflow_event(record, session_id=self._session_id)
 
 
 class WorkflowRun:
@@ -83,6 +104,7 @@ class WorkflowRun:
         self._bridge = bridge
         self._phase = WorkflowRunPhase.RUNNING
         self._drain_task: asyncio.Future[None] | None = None
+        self._started_at = int(time.time() * 1000)
 
     @classmethod
     def for_session(
@@ -117,6 +139,21 @@ class WorkflowRun:
     @property
     def phase(self) -> WorkflowRunPhase:
         return self._phase
+
+    @property
+    def started_at(self) -> int:
+        """When the run was admitted, in Unix epoch milliseconds."""
+        return self._started_at
+
+    @property
+    def session_id(self) -> str:
+        """The session the run was started in."""
+        return self._sink.session_id
+
+    @property
+    def records(self) -> list[WorkflowEventRecord]:
+        """Every record the run has published, oldest first."""
+        return self._sink.records
 
     def _transition_to(self, phase: WorkflowRunPhase) -> None:
         if not self._phase.is_terminal:

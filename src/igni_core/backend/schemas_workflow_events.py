@@ -297,6 +297,17 @@ class WorkflowEventRecord(BaseModel):
             "adds itself when the workflow process exits without reporting an end."
         )
     )
+    run_seq: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "Position of the event in its run as igni recorded it: `1` for the first, one "
+            "more for each event after, with no gaps and no repeats, the final event igni "
+            "adds itself included. Pass the last one seen as `since` to "
+            "`list_workflow_events` to read what came after it. `0` only in a record kept "
+            "by an igni from before it numbered them; a read numbers those in order."
+        ),
+    )
     type: str = Field(
         description=(
             "Event kind, e.g. `workflow_meta`, `phase_*`, `agent_*`, `parallel_*`, "

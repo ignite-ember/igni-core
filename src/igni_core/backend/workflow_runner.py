@@ -1,7 +1,7 @@
 """Workflow runner — run ``.igni/workflows/*.mjs`` through one RPC router.
 
-:class:`WorkflowRunner` starts, cancels and closes the runs started
-through one :class:`RpcRouter`. It finds a workflow with
+:class:`WorkflowRunner` starts, cancels, reads back and closes the runs
+started through one :class:`RpcRouter`. It finds a workflow with
 :class:`WorkflowDiscovery`, spawns it with :class:`WorkflowRuntime`, and
 admits the resulting :class:`WorkflowRun` to a
 :class:`WorkflowRunRegistry`, which keeps it until it ends.
@@ -13,6 +13,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from igni_core.backend.schemas_workflow_runs import (
+    WorkflowEventsPage,
+    WorkflowEventsRequest,
+    WorkflowRunDetail,
+    WorkflowRunSummary,
+)
 from igni_core.backend.schemas_workflows import (
     WorkflowCancelOutcome,
     WorkflowMetaEnvelope,
@@ -22,6 +28,7 @@ from igni_core.backend.schemas_workflows import (
 )
 from igni_core.backend.workflow_discovery import WorkflowDiscovery
 from igni_core.backend.workflow_run import WorkflowRun
+from igni_core.backend.workflow_run_reader import WorkflowRunReader
 from igni_core.backend.workflow_run_registry import WorkflowRunRegistry
 from igni_core.backend.workflow_runtime_process import RUNTIME_PATH, WorkflowRuntime
 from igni_core.core.activity.background import BackgroundTasks
@@ -54,6 +61,7 @@ class WorkflowRunner:
         self._runtime = runtime
         self._push = push
         self._registry = registry
+        self._reader = WorkflowRunReader(registry)
         # The run gate of the backend process: while it is closed, no
         # workflow run may start an agent call.
         self._gate = gate
@@ -128,6 +136,20 @@ class WorkflowRunner:
 
     async def cancel(self, workflow_run_id: str) -> WorkflowCancelOutcome:
         return await self._registry.cancel(workflow_run_id)
+
+    def read_run(self, *, session: Session, workflow_run_id: str) -> WorkflowRunDetail:
+        """One run of ``session`` as far as it has gone; raises ``LookupError`` for none."""
+        return self._reader.get(session, workflow_run_id)
+
+    def list_runs(self, *, session: Session, limit: int) -> list[WorkflowRunSummary]:
+        """The runs of ``session``, newest first."""
+        return self._reader.runs(session, limit)
+
+    def read_events(
+        self, *, session: Session, request: WorkflowEventsRequest
+    ) -> WorkflowEventsPage:
+        """A run's events after a point; raises ``LookupError`` for no such run."""
+        return self._reader.events(session, request)
 
     async def close(self) -> None:
         """Cancel every live run and wait for each to end."""

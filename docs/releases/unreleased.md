@@ -29,3 +29,27 @@ What is merged on main since the last release. At the release it moves into `doc
 - A `schema` with an object that lacks `"additionalProperties": false` is refused before a Claude connection is
   called, naming each such object by its JSON Pointer. The schema is not rewritten to add it: that would change
   what the model is asked for and may answer. OpenAI-style connections are unchanged. See `docs/HOOKS.md`.
+- A workflow run can be read back, and followed from any point (customer request D-FR1). A client that opened the
+  session while a run was going saw every `workflow_event` after it attached and nothing before: for the 32 minutes
+  of an `agent()` call already under way it could not tell a run existed, nor which phase it was in. Three new RPCs,
+  each on the session:
+  - `get_workflow_run(workflow_run_id)` — the run as far as it has gone: `name`, `args`, `state` (`running`,
+    `cancelling`, `completed`, `failed`, `cancelled`, or `interrupted` when igni stopped before the run reported an
+    end), `current_phase`, every phase, every `agent()` call (label, agent, state, timings, prompt and result
+    previews, error), the `log()` lines, `result` or `error`, and `last_seq`.
+  - `list_workflow_runs(limit=20)` — the session's runs, newest first: id, name, state, started, ended, current phase,
+    `last_seq`.
+  - `list_workflow_events(workflow_run_id, since=0, limit=500)` — the run's events after `since`, as the pushes
+    carried them, with the run's `state`, `last_seq` and `more`.
+- Every `workflow_event` record carries `run_seq`: its place in the run, from 1, with no gaps or repeats, the end igni
+  adds itself included. The runtime's own `seq` is unchanged (it skips the `agent_request` lines and is `-1` for that
+  end). A late client reads the run, then takes only the pushes with a `run_seq` past `last_seq`; after a reconnect it
+  reads `list_workflow_events` from the last one it saw.
+- A run's pushes are addressed to the session the run was started in. They were stamped with whichever chat the
+  backend showed when each was sent, so after the window opened another chat a client following the run's own
+  session lost them, and the window drew them in the other chat.
+- Retention: a session keeps every run it started, with every event, for as long as the session is kept (the same
+  log redraws a run's card when the chat is reopened); deleting the session deletes them. A live run is read from
+  its own records, an ended one from the session's log, in SQLite on the desktop and in PostgreSQL in the cloud.
+- The host object model does not model the reads yet (*Not reachable*, `workflow_runs`): an extension hears each
+  event of a run as `workflows.changed`.

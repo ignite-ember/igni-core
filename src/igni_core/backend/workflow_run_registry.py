@@ -2,7 +2,7 @@
 
 :class:`WorkflowRunRegistry` admits a started :class:`WorkflowRun`, keeps
 it until its process exits and its terminal record is written, and is
-the one place a run is looked up to be cancelled. Closing it cancels
+the one place a live run is looked up, to be cancelled or read. Closing it cancels
 every live run and waits for each to end.
 """
 
@@ -40,6 +40,14 @@ class WorkflowRunRegistry:
 
     def __len__(self) -> int:
         return len(self._runs)
+
+    def get(self, workflow_run_id: str) -> WorkflowRun | None:
+        """The live run by that id, or ``None`` once it ended (or never was)."""
+        return self._runs.get(workflow_run_id)
+
+    def live(self) -> list[WorkflowRun]:
+        """Every live run, in the order they were admitted."""
+        return list(self._runs.values())
 
     def admit(self, run: WorkflowRun) -> None:
         """Start draining ``run`` and keep it, busy, until it ends."""

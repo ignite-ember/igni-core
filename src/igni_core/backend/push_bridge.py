@@ -410,10 +410,17 @@ class PushNotificationBridge:
         count = getattr(self._transport, "client_count", None)
         return not isinstance(count, int) or count > 0
 
-    def workflow_event(self, record: WorkflowEventRecord) -> None:
-        """One event of a running workflow, for the window folding it into
-        that run's chat item."""
-        self._schedule_push(msg.push_on(PushChannel.WORKFLOW_EVENT, record.model_dump()))
+    def workflow_event(self, record: WorkflowEventRecord, *, session_id: str = "") -> None:
+        """One event of a running workflow, for every window and program
+        attached, each folding it into that run's chat item.
+
+        ``session_id`` is the run's session: without it the push would be
+        stamped with whichever chat the backend shows when it is sent.
+        """
+        push = msg.push_on(PushChannel.WORKFLOW_EVENT, record.model_dump())
+        if session_id:
+            push = push.model_copy(update={"session_id": session_id})
+        self._schedule_push(push)
 
     # ── Run-scoped messages ─────────────────────────────────────
 
