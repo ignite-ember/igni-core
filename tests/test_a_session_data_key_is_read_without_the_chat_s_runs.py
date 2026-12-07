@@ -161,16 +161,17 @@ async def test_writing_the_session_s_row_reads_none_of_the_runs(
     SessionUsage.install()
     session = await db.get_session(session_id=SESSION, session_type=SessionType.AGENT, runs_limit=0)
     reads: list[int] = []
-    get_session = db.get_session
+    get_session = type(db).get_session
 
-    async def counted(**kwargs: Any) -> Any:
-        found = await get_session(**kwargs)
+    async def counted(self: Any, **kwargs: Any) -> Any:
+        found = await get_session(self, **kwargs)
         runs = found.get("runs") if isinstance(found, dict) else getattr(found, "runs", None)
         reads.append(len(runs or []))
         return found
 
     with monkeypatch.context() as patch:
-        patch.setattr(db, "get_session", counted)
+        # The write reads the stored row through the class's own read, so the class is watched.
+        patch.setattr(type(db), "get_session", counted)
         await db.upsert_session(session)
 
     assert reads == [0]
