@@ -35,6 +35,7 @@ from typing import Protocol
 
 from igni_core.core.config.permission_eval import PermissionEvaluator
 from igni_core.core.config.schemas.limits import LimitsConfig
+from igni_core.core.guardrails.person_message import PersonMessage
 from igni_core.core.guardrails.runner import GuardrailRunner
 from igni_core.core.hooks.events import HookEvent
 from igni_core.core.hooks.executor import HookExecutor
@@ -182,7 +183,8 @@ class SessionMessageHandler:
         effective_message = self._build_effective_message(prompt, guardrail_prefix)
 
         try:
-            result = await self._run_turn(effective_message, media)
+            with PersonMessage.bound(message):
+                result = await self._run_turn(effective_message, media)
         except Exception as exc:  # noqa: BLE001 — the turn failed; it is reported, not swallowed
             result = TurnResult.failed(TurnFailure.from_exception(exc))
         if result.failure is not None:

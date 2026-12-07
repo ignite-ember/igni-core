@@ -353,8 +353,10 @@ BROADCASTS: dict[str, str] = {
 
 #: The value objects that travel *inside* a broadcast rather than as
 #: one, by class name. ``TaskSnapshot`` rides ``task_state_updated``,
-#: ``SessionListEntry`` rides ``session_list_result``, ``TelemetryStatus`` ``status_update``.
+#: ``SessionListEntry`` rides ``session_list_result``, ``TelemetryStatus`` ``status_update``,
+#: ``PIIFinding`` ``run_error``.
 BROADCAST_PARTS: dict[str, str] = {
+    "PIIFinding": "chat.run_error",
     "TaskSnapshot": "tasks.snapshot",
     "SessionListEntry": "sessions.list",
     "TelemetryStatus": "chat.status",

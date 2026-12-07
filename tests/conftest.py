@@ -3,6 +3,11 @@
 import os
 import shutil
 import tempfile
+
+# Imported once here: pytest's thread-exception hook imports it on first use, and several aiosqlite
+# workers dying at once (a leaked connection collected after its loop closed) raced that first
+# import into a KeyError that failed whichever test was running.
+import tracemalloc  # noqa: F401
 from collections.abc import Iterator
 from pathlib import Path
 

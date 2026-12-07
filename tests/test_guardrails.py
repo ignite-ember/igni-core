@@ -38,7 +38,7 @@ class TestPIIGuardrail:
         self.guardrail = PIIGuardrail()
 
     def test_detects_email(self):
-        result = self.guardrail.check("Contact me at user@example.com please")
+        result = self.guardrail.check("Contact me at user@acme-corp.com please")
         assert result.passed is False
         assert any("email" in f for f in result.findings)
 

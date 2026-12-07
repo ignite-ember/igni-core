@@ -6,6 +6,7 @@ import re
 from typing import ClassVar
 
 from igni_core.core.guardrails.base import Guardrail, GuardrailResult
+from igni_core.core.guardrails.reserved_names import ReservedNames
 
 # Patterns map: label -> compiled regex
 _PATTERNS: dict[str, re.Pattern[str]] = {
@@ -33,7 +34,7 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
 
 
 class PIIGuardrail(Guardrail):
-    """Detects common PII: emails, phone numbers, SSNs, credit card numbers."""
+    """Detects common PII: emails, phone numbers, SSNs, credit card numbers; reserved example names pass."""
 
     name: str = "pii_detection"
     gate_key: ClassVar[str] = "pii_detection"
@@ -41,8 +42,9 @@ class PIIGuardrail(Guardrail):
     def check(self, text: str) -> GuardrailResult:
         findings: list[str] = []
         for label, pattern in _PATTERNS.items():
-            matches = pattern.findall(text)
-            for match in matches:
+            for match in pattern.findall(text):
+                if self._reserved(label, match):
+                    continue
                 findings.append(f"{label}: {match.strip()}")
 
         if findings:
@@ -58,3 +60,12 @@ class PIIGuardrail(Guardrail):
             message="No PII detected.",
             findings=[],
         )
+
+    @staticmethod
+    def _reserved(label: str, match: str) -> bool:
+        """True for an address at a reserved domain or a fictional 555-01XX number."""
+        if label == "email":
+            return ReservedNames.email(match)
+        if label == "phone":
+            return ReservedNames.phone(match)
+        return False

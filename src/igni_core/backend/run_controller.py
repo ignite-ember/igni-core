@@ -57,6 +57,7 @@ from igni_core.backend.stream_event_dispatcher import StreamEventDispatcher
 from igni_core.core.activity import BusyKind, background
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.guardrails.person_message import PersonMessage
 from igni_core.core.limits.current_turn import turn
 from igni_core.core.limits.turn_budget import TurnBudget
 from igni_core.core.limits.turn_clock import TurnClock
@@ -1020,7 +1021,8 @@ class RunController:
         budget = TurnBudget(self._session.settings.limits)
         try:
             stream_failure: str | None = None
-            with turn(budget):
+            # The PII guardrail places what it finds in the person's own text.
+            with turn(budget), PersonMessage.bound(text):
                 # Stopped while an approval waits on a person (``TurnClock``).
                 async with TurnClock.running(budget):
                     async for proto in self._stream_factory(

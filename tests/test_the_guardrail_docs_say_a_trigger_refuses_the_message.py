@@ -27,7 +27,7 @@ def test_pii_is_on_by_default_and_refuses_the_message():
     assert GuardrailsConfig().pii_detection is True
     (pii,) = create_guardrails(Settings())
     with pytest.raises(InputCheckError):
-        pii.check(RunInput(input_content="mail me at jane.doe@example.com"))
+        pii.check(RunInput(input_content="mail me at jane.doe@acme-corp.com"))
 
 
 def test_section_nine_says_a_trigger_refuses_and_the_agent_is_not_told():
