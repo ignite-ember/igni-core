@@ -643,13 +643,16 @@ class RunController:
         self._cancel_own_foreground()
 
         self._stamp_interrupted("cancelled", last_error=None)
-        ended_a_pause = await self._end_pause()
-
+        # The runs are cancelled before their questions are withdrawn: a
+        # question refused first woke the call waiting on it, and the run went
+        # on past it — while the windows were told — and could end on its own,
+        # the cancel lost.
         live = [t for t in (*self._run_tasks, *self._passengers) if not t.done()]
         for task in live:
             logger.info("Cancelling run task %s", task.get_name())
             self._cancelled_by_person.add(task)
             task.cancel()
+        ended_a_pause = await self._end_pause()
         if live:
             # The run the person stopped: its turn is closed in the history
             # before the next turn reads what the model is shown.

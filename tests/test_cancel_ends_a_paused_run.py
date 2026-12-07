@@ -415,3 +415,44 @@ async def test_a_question_whose_spawn_has_not_unwound_is_not_the_next_run_s(
     assert any(isinstance(m, msg.ContentDelta) and m.text == "DONE" for m in out), out
     replies = await _answer(backend, requirement_id)
     assert [m.code for m in replies if isinstance(m, msg.Error)] == ["unknown_requirement"]
+
+
+async def test_a_sub_agent_s_run_is_cancelled_however_slowly_the_windows_are_told(
+    project: Path,
+) -> None:
+    """The cancel stops the run before it refuses the question the run waits on.
+
+    Refused first, the question woke the spawn waiting on it, and while a slow
+    socket took the ``requirement_resolved`` the run went on past the refused
+    call and ended on its own: no "Run cancelled", and the run kept working.
+    """
+    backend = _backend(project, _PausingTeam())
+    coordinator = backend._session.sub_agent_hitl
+    team = _TeamWhoseSubAgentPauses(coordinator)
+    backend._session.main_team = team  # type: ignore[assignment]
+
+    async def slow_socket(message: msg.Message) -> None:
+        await asyncio.sleep(0.2)
+
+    backend.controllers.runs.stream_to(slow_socket)
+    out: list[msg.Message] = []
+
+    async def run() -> None:
+        async for proto in backend.run_message("delegate it"):
+            out.append(proto)
+
+    running = asyncio.create_task(run())
+    for _ in range(200):
+        if coordinator.waiting_count:
+            break
+        await asyncio.sleep(0.01)
+    assert coordinator.waiting_count, "the sub-agent waits on the person"
+
+    assert await _cancel(backend) == CancelRunResult(cancelled=True)
+    await asyncio.wait_for(running, 5)
+
+    assert any(isinstance(m, msg.Info) and m.text == "Run cancelled by user." for m in out), out
+    assert not any(isinstance(m, msg.ContentDelta) and m.text == "DONE" for m in out), (
+        "the run did not go on past the question"
+    )
+    assert team.ran == []
