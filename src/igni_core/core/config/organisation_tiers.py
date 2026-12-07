@@ -107,9 +107,11 @@ class OrganisationTiers:
         return ModePolicy.from_tiers(self.managed_settings(), self.group_settings())
 
     def approvals_policy(self) -> ApprovalsPolicy | None:
-        """The VM's approvals policy, from the signed pack alone: no settings file sets it."""
-        pack = self.group_pack()
-        return pack.approvals if pack is not None else None
+        """The VM's approvals policy, from the signed pack alone: no settings file sets it.
+
+        A pack without one, of any shape, asks: the safe side.
+        """
+        return getattr(self.group_pack(), "approvals", None)
 
     def final_permission_fields(self) -> frozenset[str]:
         """The ``permissions`` fields either tier sets — final for every lower tier."""

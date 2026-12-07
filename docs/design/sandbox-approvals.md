@@ -16,11 +16,9 @@ An **approvals policy** for an app's VMs, one of three values:
 | `rules` | `dontAsk` (Strict) | The group's rules decide: allowed calls run, everything else is refused at once. Nothing ever waits. |
 | `sandbox` | `bypassPermissions` (Auto) | Every call runs without asking; the VM is the boundary. The Bypass guard still stops dangerous-by-shape calls. |
 
-* **Who sets it.** An org admin sets it on the app (portal, the app's page,
-  inline). The app may set a space's own policy through the API, but never
-  looser than the app's: the app's policy is the ceiling, and a space's
-  effective policy is the stricter of the two (re-evaluated on every pack, so
-  tightening the app tightens every space at once).
+* **Who sets it.** An org admin, on the app (portal, the app's page, inline).
+  One setting: it holds for the app's VM and for every space's. The app
+  reads it (`GET /v1/apps/{app_id}/approvals`) but cannot change it.
 * **Per workflow run.** `run_workflow(name, args, approvals="sandbox")` runs
   that run's agent calls in the given policy, if the VM's policy admits it:
   a run is at most as permissive as its VM. Without a policy (a person's own
@@ -62,35 +60,34 @@ signed by igni server.
 
 ## When the guard stops a call and no client answers
 
-Under a policy (`sandbox` / `rules`, or a run's own `approvals`), a call the
-guard turns into an approval request waits for a client for the policy's
-**guard wait** and is then declined, with the guard's existing text
-(`Not run: this call needed the user's approval because it …, and nobody was
-available to give it.`). The wait is set with the policy:
+Fail safe: under a policy (`sandbox` / `rules`, or a run's own `approvals`),
+a call the guard turns into an approval request waits **five minutes** for a
+client and is then **declined**, with the guard's existing text (`Not run:
+this call needed the user's approval because it …, and nobody was available
+to give it.`). The agent goes on with the rest of its work; the dangerous
+call never runs unapproved. A client that attaches in time sees the request
+as usual and its answer counts. The pack claim may carry another wait
+(`guard_wait_seconds`: seconds, `0` declines at once, `null` waits as today);
+igni server does not set one. Outside a policy nothing changes: a person's
+approvals never expire.
 
-* `0` — decline at once;
-* seconds — wait that long for a client (default **300**);
-* `null` — wait for a client however long it takes (today's behaviour).
-
-A client that attaches in time sees the request as usual and its answer
-counts. Outside a policy nothing changes: a person's approvals never expire.
+An approvals claim igni cannot read (an unknown mode, a newer shape), or a
+pack without one, means `ask`: today's behaviour.
 
 ## Audit
 
 Every call decided under a policy is written to igni's audit log as today
 (`decided_by: mode`, `mode`, the call's tool and argument names, the guard's
 judgment) plus a new `approvals` field naming the policy that approved it:
-`sandbox, app <app_id>`, `sandbox, space <space_id> of app <app_id>`, or
-`sandbox, workflow run <run_id>`. Where: the session id, on the VM the log
-belongs to. igni server audits every change of the policy (who, from, to) on
-the app and on each space.
+`sandbox, app <app_id>` or `sandbox, workflow run <run_id>`. Where: the
+session id, on the VM the log belongs to. igni server audits every change of
+the policy on the app (who, from, to).
 
 ## Delivery
 
-igni server puts the effective policy in the signed group pack it serves the
-app's and the space's VM: a top-level `approvals` claim
-`{mode, set_on, guard_wait_seconds}`. igni reads it from the pack itself, never
-from a settings file, so no project or user file can raise its own ceiling.
-An igni older than this ignores the claim and keeps asking (the safe side).
-The pack exists only for an app in a group: the portal says so and keeps the
-setting off for an app without one.
+igni server puts the app's policy in the signed group pack it serves the
+app's and its spaces' VMs: a top-level `approvals` claim `{mode, set_on}`.
+igni reads it from the pack itself, never from a settings file, so no
+project or user file can raise its own ceiling. An igni older than this
+ignores the claim and keeps asking (the safe side). The pack exists only for
+an app in a group: the portal says the policy takes effect in one.
