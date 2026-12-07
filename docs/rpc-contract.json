@@ -11682,6 +11682,122 @@
       "title": "WindowModelState",
       "type": "object"
     },
+    "WorkflowAgentCall": {
+      "additionalProperties": false,
+      "description": "One `agent()` call a run made.",
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The agent the call ran as; null for igni's main team.",
+          "title": "Agent"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long it took, in milliseconds; null while running.",
+          "title": "Duration Ms"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it ended, in Unix epoch milliseconds; null while running.",
+          "title": "Ended At"
+        },
+        "error": {
+          "default": "",
+          "description": "Why a failed or timed-out call failed.",
+          "title": "Error",
+          "type": "string"
+        },
+        "id": {
+          "description": "The call's id within the run.",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "description": "The workflow's own name for the call (`agent` when unnamed).",
+          "title": "Label",
+          "type": "string"
+        },
+        "phase_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The phase the call was made in; null outside any phase.",
+          "title": "Phase Id"
+        },
+        "prompt_preview": {
+          "default": "",
+          "description": "The call's prompt cut at 240 characters; empty when not text.",
+          "title": "Prompt Preview",
+          "type": "string"
+        },
+        "result": {
+          "default": "",
+          "description": "A completed call's answer as text (JSON for a non-string answer), cut at 240 characters; empty otherwise.",
+          "title": "Result",
+          "type": "string"
+        },
+        "result_truncated": {
+          "default": false,
+          "description": "Whether `result` was cut short.",
+          "title": "Result Truncated",
+          "type": "boolean"
+        },
+        "started_at": {
+          "description": "When it started, in Unix epoch milliseconds.",
+          "title": "Started At",
+          "type": "integer"
+        },
+        "state": {
+          "description": "Where the call stands.",
+          "enum": [
+            "running",
+            "completed",
+            "failed",
+            "timeout"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "state",
+        "started_at"
+      ],
+      "title": "WorkflowAgentCall",
+      "type": "object"
+    },
     "WorkflowCancelRequest": {
       "description": "Arguments for cancelling a running workflow.",
       "properties": {
@@ -11746,6 +11862,13 @@
           "title": "Payload",
           "type": "object"
         },
+        "run_seq": {
+          "default": 0,
+          "description": "Position of the event in its run as igni recorded it: `1` for the first, one more for each event after, with no gaps and no repeats, the final event igni adds itself included. Pass the last one seen as `since` to `list_workflow_events` to read what came after it. `0` only in a record kept by an igni from before it numbered them; a read numbers those in order.",
+          "minimum": 0,
+          "title": "Run Seq",
+          "type": "integer"
+        },
         "seq": {
           "description": "Order of the event within its run, from `0`. `-1` for the final event igni adds itself when the workflow process exits without reporting an end.",
           "title": "Seq",
@@ -11776,6 +11899,80 @@
         "payload"
       ],
       "title": "WorkflowEventRecord",
+      "type": "object"
+    },
+    "WorkflowEventsPage": {
+      "additionalProperties": false,
+      "description": "A run's events after a point, oldest first.",
+      "properties": {
+        "events": {
+          "description": "The events after `since`, oldest first, as the `workflow_event` push carried them.",
+          "items": {
+            "$ref": "#/defs/WorkflowEventRecord"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "last_seq": {
+          "description": "`run_seq` of the run's latest event.",
+          "title": "Last Seq",
+          "type": "integer"
+        },
+        "more": {
+          "description": "Whether events after the last one returned are left: read again from it.",
+          "title": "More",
+          "type": "boolean"
+        },
+        "state": {
+          "description": "Where the run stands now.",
+          "enum": [
+            "running",
+            "cancelling",
+            "completed",
+            "failed",
+            "cancelled",
+            "interrupted"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "workflow_run_id": {
+          "description": "Id of the run.",
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id",
+        "events",
+        "state",
+        "last_seq",
+        "more"
+      ],
+      "title": "WorkflowEventsPage",
+      "type": "object"
+    },
+    "WorkflowEventsRequest": {
+      "description": "Arguments for reading a workflow run's events after a point.",
+      "properties": {
+        "since": {
+          "default": 0,
+          "description": "The `run_seq` of the last event already seen: only later events are returned. `0` (the default) reads from the first.",
+          "minimum": 0,
+          "title": "Since",
+          "type": "integer"
+        },
+        "workflow_run_id": {
+          "description": "Id of the workflow run.",
+          "minLength": 1,
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id"
+      ],
+      "title": "WorkflowEventsRequest",
       "type": "object"
     },
     "WorkflowListItem": {
@@ -11827,6 +12024,41 @@
       "title": "WorkflowListRequest",
       "type": "object"
     },
+    "WorkflowLogLine": {
+      "additionalProperties": false,
+      "description": "One line a run wrote with `log()` (or `console.log`).",
+      "properties": {
+        "phase_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The phase it was written in; null outside any phase.",
+          "title": "Phase Id"
+        },
+        "text": {
+          "description": "The line.",
+          "title": "Text",
+          "type": "string"
+        },
+        "ts": {
+          "description": "When it was written, in Unix epoch milliseconds.",
+          "title": "Ts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ts",
+        "text"
+      ],
+      "title": "WorkflowLogLine",
+      "type": "object"
+    },
     "WorkflowPhase": {
       "additionalProperties": false,
       "description": "One step of a workflow, as the workflow describes itself.",
@@ -11847,6 +12079,246 @@
         "title"
       ],
       "title": "WorkflowPhase",
+      "type": "object"
+    },
+    "WorkflowPhaseProgress": {
+      "additionalProperties": false,
+      "description": "One phase a run has entered.",
+      "properties": {
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long it took, in milliseconds; null while running.",
+          "title": "Duration Ms"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it ended, in Unix epoch milliseconds; null while running.",
+          "title": "Ended At"
+        },
+        "phase_id": {
+          "description": "The phase's id within the run.",
+          "title": "Phase Id",
+          "type": "string"
+        },
+        "started_at": {
+          "description": "When it started, in Unix epoch milliseconds.",
+          "title": "Started At",
+          "type": "integer"
+        },
+        "state": {
+          "description": "Where the phase stands.",
+          "enum": [
+            "running",
+            "completed",
+            "failed",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "title": {
+          "description": "The phase's title, as the workflow named it.",
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "phase_id",
+        "title",
+        "state",
+        "started_at"
+      ],
+      "title": "WorkflowPhaseProgress",
+      "type": "object"
+    },
+    "WorkflowRunDetail": {
+      "additionalProperties": false,
+      "description": "One workflow run of the session, as far as it has gone.",
+      "properties": {
+        "agent_calls": {
+          "description": "Its `agent()` calls, in the order they started.",
+          "items": {
+            "$ref": "#/defs/WorkflowAgentCall"
+          },
+          "title": "Agent Calls",
+          "type": "array"
+        },
+        "args": {
+          "additionalProperties": {
+            "description": "Any JSON value.",
+            "type": [
+              "object",
+              "array",
+              "string",
+              "number",
+              "integer",
+              "boolean",
+              "null"
+            ]
+          },
+          "description": "The input the run was started with.",
+          "title": "Args",
+          "type": "object"
+        },
+        "current_phase": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Title of the phase it is in; null outside any phase or once ended.",
+          "title": "Current Phase"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long it ran, in milliseconds; null until it ended.",
+          "title": "Duration Ms"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it ended, in Unix epoch milliseconds; null while it runs or when it was interrupted.",
+          "title": "Ended At"
+        },
+        "error": {
+          "default": "",
+          "description": "Why a failed run failed; empty otherwise.",
+          "title": "Error",
+          "type": "string"
+        },
+        "last_seq": {
+          "description": "`run_seq` of the run's latest event: follow from here for what comes next.",
+          "title": "Last Seq",
+          "type": "integer"
+        },
+        "logs": {
+          "description": "The lines it logged, in order.",
+          "items": {
+            "$ref": "#/defs/WorkflowLogLine"
+          },
+          "title": "Logs",
+          "type": "array"
+        },
+        "name": {
+          "description": "Name of the workflow.",
+          "title": "Name",
+          "type": "string"
+        },
+        "phases": {
+          "description": "The phases it entered, in order.",
+          "items": {
+            "$ref": "#/defs/WorkflowPhaseProgress"
+          },
+          "title": "Phases",
+          "type": "array"
+        },
+        "result": {
+          "default": null,
+          "description": "What a completed run returned; null otherwise.",
+          "title": "Result",
+          "type": [
+            "object",
+            "array",
+            "string",
+            "number",
+            "integer",
+            "boolean",
+            "null"
+          ]
+        },
+        "started_at": {
+          "description": "When it started, in Unix epoch milliseconds.",
+          "title": "Started At",
+          "type": "integer"
+        },
+        "state": {
+          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end.",
+          "enum": [
+            "running",
+            "cancelling",
+            "completed",
+            "failed",
+            "cancelled",
+            "interrupted"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "workflow_run_id": {
+          "description": "Id of the run.",
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id",
+        "name",
+        "state",
+        "started_at",
+        "last_seq",
+        "args",
+        "phases",
+        "agent_calls",
+        "logs"
+      ],
+      "title": "WorkflowRunDetail",
+      "type": "object"
+    },
+    "WorkflowRunGetRequest": {
+      "description": "Arguments for reading one workflow run.",
+      "properties": {
+        "workflow_run_id": {
+          "description": "Id of the workflow run to read.",
+          "minLength": 1,
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id"
+      ],
+      "title": "WorkflowRunGetRequest",
+      "type": "object"
+    },
+    "WorkflowRunListRequest": {
+      "description": "`LIST_WORKFLOW_RUNS` params: none (`session_id` and the like are ignored).",
+      "properties": {},
+      "title": "WorkflowRunListRequest",
       "type": "object"
     },
     "WorkflowRunRequest": {
@@ -11906,6 +12378,80 @@
         "name"
       ],
       "title": "WorkflowRunResponse",
+      "type": "object"
+    },
+    "WorkflowRunSummary": {
+      "additionalProperties": false,
+      "description": "One workflow run of the session, in brief.",
+      "properties": {
+        "current_phase": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Title of the phase it is in; null outside any phase or once ended.",
+          "title": "Current Phase"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it ended, in Unix epoch milliseconds; null while it runs or when it was interrupted.",
+          "title": "Ended At"
+        },
+        "last_seq": {
+          "description": "`run_seq` of the run's latest event: follow from here for what comes next.",
+          "title": "Last Seq",
+          "type": "integer"
+        },
+        "name": {
+          "description": "Name of the workflow.",
+          "title": "Name",
+          "type": "string"
+        },
+        "started_at": {
+          "description": "When it started, in Unix epoch milliseconds.",
+          "title": "Started At",
+          "type": "integer"
+        },
+        "state": {
+          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end.",
+          "enum": [
+            "running",
+            "cancelling",
+            "completed",
+            "failed",
+            "cancelled",
+            "interrupted"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "workflow_run_id": {
+          "description": "Id of the run.",
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id",
+        "name",
+        "state",
+        "started_at",
+        "last_seq"
+      ],
+      "title": "WorkflowRunSummary",
       "type": "object"
     },
     "WorkflowTurn": {
@@ -13784,6 +14330,25 @@
       "summary": "Read the agent's to-do list in this session.",
       "timeout_seconds": 10
     },
+    "get_workflow_run": {
+      "access": "client",
+      "area": "workflows",
+      "args": {
+        "$ref": "#/defs/WorkflowRunGetRequest"
+      },
+      "correlate": null,
+      "doc": "Read one workflow run of this session, as far as it has gone.\n\n`workflow_run_id` is the run (from `run_workflow` or\n`list_workflow_runs`). Returns its `name`, the `args` it was\nstarted with, its `state`, the phase it is in, every phase it\nentered, every `agent()` call with its label, agent, state and\ntimings, the lines it logged, and its `result` or `error` once\nit ended. `last_seq` is the `run_seq` of the latest event the\nreport includes: the `workflow_event` pushes after it carry a\nhigher one, so a client that attaches late reads this, then folds\nin only the pushes past `last_seq`. Fails when the session has no\nrun by that id.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/WorkflowRunDetail"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Read one workflow run of this session, as far as it has gone.",
+      "timeout_seconds": 10
+    },
     "get_workspace_trust": {
       "access": "client",
       "area": "workspace_trust",
@@ -13999,6 +14564,47 @@
       "streams": [],
       "summary": "List the sessions kept in this session's project.",
       "timeout_seconds": 30
+    },
+    "list_workflow_events": {
+      "access": "client",
+      "area": "workflows",
+      "args": {
+        "$ref": "#/defs/WorkflowEventsRequest"
+      },
+      "correlate": null,
+      "doc": "Read a workflow run's events after a point, oldest first.\n\n`workflow_run_id` is the run; `since` the `run_seq` of the\nlast event already seen (0, the default, for all of them). At\nmost 1000 events come back at once. Each event is the\n`workflow_event` push's payload as it was sent. Returns the `events`, the run's `state` and\n`last_seq`, and `more` when events past the last one returned\nare left. To follow a run without a gap or a repeat, listen to the\npushes first, read from `since`, then take only the pushes with a\n`run_seq` past the last one read; after a reconnect, read again\nfrom the last one seen. Fails when the session has no run by that\nid.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/WorkflowEventsPage"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Read a workflow run's events after a point, oldest first.",
+      "timeout_seconds": 10
+    },
+    "list_workflow_runs": {
+      "access": "client",
+      "area": "workflows",
+      "args": {
+        "$ref": "#/defs/WorkflowRunListRequest"
+      },
+      "correlate": null,
+      "doc": "List this session's workflow runs, newest first.\n\nTakes no arguments. Each run has its `workflow_run_id`, `name`,\n`state`, when it started and ended, the phase it is in and the\n`run_seq` of its latest event. A session keeps its last 50 runs:\nstarting another drops the oldest's events. A run keeps every event\nbut its `log` lines past the first 2000, which are pushed live and\nnot kept.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "items": {
+          "$ref": "#/defs/WorkflowRunSummary"
+        },
+        "type": "array"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "List this session's workflow runs, newest first.",
+      "timeout_seconds": 10
     },
     "list_workflows": {
       "access": "client",

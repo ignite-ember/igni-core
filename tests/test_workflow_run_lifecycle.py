@@ -119,6 +119,8 @@ class _Session:
     def __init__(self, *, append=None) -> None:
         self.session_id = "s-1"
         self.appended: list[WorkflowEventRecord] = []
+        # Nothing logged before: a new run finds no older ones to make room for.
+        self.event_log: list = []
         self._append = append
         self.main_team = SimpleNamespace(arun=AsyncMock(return_value="done"))
         # A workflow's agent call is answered through the session's
@@ -176,7 +178,9 @@ async def test_a_failed_persist_is_a_logged_warning_and_the_windows_still_get_th
     with caplog.at_level(logging.WARNING, logger=workflow_run.__name__):
         await sink.publish(record)
 
-    push.workflow_event.assert_called_once_with(record)
+    push.workflow_event.assert_called_once_with(
+        record.model_copy(update={"run_seq": 1}), session_id="s-1"
+    )
     [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert warning.getMessage() == "workflow event wf_7 not persisted: disk full"
     assert warning.exc_info is None
@@ -192,8 +196,9 @@ async def test_a_persisted_record_is_pushed_without_a_warning(caplog) -> None:
     with caplog.at_level(logging.WARNING, logger=workflow_run.__name__):
         await sink.publish(record)
 
-    assert session.appended == [record]
-    push.workflow_event.assert_called_once_with(record)
+    numbered = record.model_copy(update={"run_seq": 1})
+    assert session.appended == [numbered]
+    push.workflow_event.assert_called_once_with(numbered, session_id="s-1")
     assert caplog.records == []
 
 
@@ -395,7 +400,8 @@ async def test_a_process_that_exits_zero_having_said_nothing_ends_on_a_synthetic
     assert record.type == "workflow_completed"
     assert record.payload == {"status": "completed", "exit_code": 0, "synthetic": True}
     assert record.seq == -1
-    push.workflow_event.assert_called_once_with(record)
+    assert record.run_seq == 1
+    push.workflow_event.assert_called_once_with(record, session_id="s-1")
     assert run.phase is WorkflowRunPhase.COMPLETED
 
 
