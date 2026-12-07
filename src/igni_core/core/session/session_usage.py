@@ -363,10 +363,14 @@ def _patch_db_class(db_class: Any) -> None:
     async def upsert_session(self: Any, session: Any, deserialize: bool = True) -> Any:
         """The session's row, with every run it holds counted once."""
         async with SessionLocks.for_session(session.session_id):
-            # The row alone: only its ``session_data`` is read.
-            stored = await self.get_session(
+            # The row alone: only its ``session_data`` is read. The read is the class's own, not the
+            # instance's: in the cloud the instance scopes the id it is given, and the id here is
+            # already scoped, so the scope would land twice and the row would not be found.
+            stored = await db_class.get_session(
+                self,
                 session_id=session.session_id,
                 session_type=_session_type(session),
+                user_id=getattr(self, "_scoped_user_id", None),
                 deserialize=False,
                 runs_limit=0,
             )

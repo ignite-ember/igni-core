@@ -4,6 +4,14 @@ What is merged on main since the last release. At the release it moves into `doc
 
 1.0.21 is the latest release ([v1.0.21.md](v1.0.21.md)).
 
+
+## The cloud's usage ledger merges again
+
+- **A session's tokens are no longer lost in the cloud.** The merge that keeps a run's tokens read the stored row
+  through the scoped reader with an id that was already scoped, so the scope landed twice, the row was not found, and
+  a write carrying an older ledger dropped the runs a newer one had counted. The read now uses the id as it is. The
+  reported usage figures change slightly, because they are now the merged ones, as they always were on a desktop.
+
 ## Sandbox approvals
 
 - An app's VM approves its own tool calls by the policy its org admin sets on the app in igni server (customer

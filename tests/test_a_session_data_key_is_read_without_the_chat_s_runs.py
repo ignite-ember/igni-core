@@ -161,16 +161,19 @@ async def test_writing_the_session_s_row_reads_none_of_the_runs(
     SessionUsage.install()
     session = await db.get_session(session_id=SESSION, session_type=SessionType.AGENT, runs_limit=0)
     reads: list[int] = []
-    get_session = db.get_session
+    # The write reads the stored row through the base class's own read (the one the usage
+    # merge is patched onto), so that class is the one to watch.
+    base = next(c for c in type(db).__mro__ if c.__name__ in ("AsyncSqliteDb", "AsyncPostgresDb"))
+    get_session = base.get_session
 
-    async def counted(**kwargs: Any) -> Any:
-        found = await get_session(**kwargs)
+    async def counted(self: Any, **kwargs: Any) -> Any:
+        found = await get_session(self, **kwargs)
         runs = found.get("runs") if isinstance(found, dict) else getattr(found, "runs", None)
         reads.append(len(runs or []))
         return found
 
     with monkeypatch.context() as patch:
-        patch.setattr(db, "get_session", counted)
+        patch.setattr(base, "get_session", counted)
         await db.upsert_session(session)
 
     assert reads == [0]
