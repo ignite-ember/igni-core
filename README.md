@@ -120,7 +120,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.23**, and it is this repository's build: the `igni_core` module,
+**v1.0.24**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service, and the Homebrew formula
 installs the same package. The old name, `ignite-ember`, is retired: its
 releases are yanked from PyPI and there is no formula or command by it.
@@ -329,6 +329,10 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.24
+
+- **An app's sandbox approvals policy takes effect on a fresh VM and follows the organisation's limits without a restart** (1.0.24): the policy and limits in effect are the latest verified pack's, read when a session starts, when a run asks for its own policy and after every pack check; a call the app's policy decides is audited `sandbox, app <id>`. See [v1.0.24.md](docs/releases/v1.0.24.md).
 
 ### v1.0.23
 
