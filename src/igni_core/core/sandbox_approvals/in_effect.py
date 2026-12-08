@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, ClassVar
 
 from igni_core.core.sandbox_approvals.enums import ApprovalsMode
+from igni_core.core.sandbox_approvals.mode_limits import ModeLimits
 from igni_core.core.sandbox_approvals.run_mode import RunPermissionMode
 from igni_core.core.sandbox_approvals.schemas import (
     DEFAULT_GUARD_WAIT_SECONDS,
@@ -17,28 +19,63 @@ from igni_core.core.sandbox_approvals.schemas import (
 
 if TYPE_CHECKING:
     from igni_core.core.config.permission_eval.mode_policy import ModePolicy
+    from igni_core.core.config.schemas.permissions import PermissionsConfig
+
+logger = logging.getLogger(__name__)
 
 _RUN: ContextVar[RunApprovals | None] = ContextVar("igni_run_approvals", default=None)
 
 
 class ApprovalsInEffect:
-    """The VM's policy (from its signed pack) and the running workflow run's, if any.
+    """The VM's policy and the organisation's limits, as the latest read of its tiers published them, and a run's.
 
-    A run's policy is held in a context variable around the run's agent
-    calls, so the calls a run makes, and only those, are decided in it.
+    Every decision reads them here, when it is made; nothing published means ask.
+    A run's policy is held in a context variable around the run's agent calls.
     """
 
     _vm: ClassVar[ApprovalsPolicy | None] = None
 
     @classmethod
-    def set_vm(cls, policy: ApprovalsPolicy | None) -> None:
-        """Record the VM's policy, read from the pack on every settings load."""
-        cls._vm = policy
+    def publish(cls, vm: ApprovalsPolicy | None, limits: ModePolicy | None) -> None:
+        """Put in effect what the organisation's tiers say now: the VM's policy and the mode limits."""
+        cls._vm = vm
+        ModeLimits.set(limits)
 
     @classmethod
     def vm(cls) -> ApprovalsPolicy | None:
         """The VM's policy; ``None`` without one."""
         return cls._vm
+
+    @classmethod
+    def limits(cls) -> ModePolicy | None:
+        """The organisation's mode limits; ``None`` before any were read."""
+        return ModeLimits.current()
+
+    @staticmethod
+    def start(
+        perms: PermissionsConfig, vm: ApprovalsPolicy | None, limits: ModePolicy | None
+    ) -> None:
+        """Set the mode a session starts in: the VM's policy's, or the configured one, within ``limits``."""
+        if limits is not None:
+            perms.set_mode_policy(limits)
+        mode = perms.configured_mode
+        if vm is not None and vm.mode.is_unattended:
+            # The VM's approvals policy is its sessions' mode; the group's limits still clamp it.
+            mode = vm.mode.permission_mode
+        clamped = limits.clamp_start(mode) if limits is not None else mode
+        if clamped is not mode:
+            logger.warning(
+                "Starting permission mode %s is not allowed by your organisation's "
+                "policy; starting in %s instead.",
+                mode.value,
+                clamped.value,
+            )
+        perms.mode = clamped
+
+    @classmethod
+    def start_in_effect(cls, perms: PermissionsConfig) -> None:
+        """Set the mode a session starts in from the policy and limits in effect now."""
+        cls.start(perms, cls._vm, ModeLimits.current())
 
     @classmethod
     def run(cls) -> RunApprovals | None:
@@ -94,7 +131,7 @@ class ApprovalsInEffect:
         return cls._vm.mode if cls._vm is not None else ApprovalsMode.ASK
 
     @classmethod
-    def run_refusal(cls, wanted: ApprovalsMode, mode_policy: ModePolicy | None) -> str | None:
+    def run_refusal(cls, wanted: ApprovalsMode) -> str | None:
         """Why a run may not be in ``wanted`` here, or ``None`` when it may."""
         ceiling = cls.ceiling()
         if wanted.is_looser_than(ceiling):
@@ -102,8 +139,9 @@ class ApprovalsInEffect:
                 f"approvals={wanted.value!r} is looser than this VM's approvals policy "
                 f"({ceiling.value!r}); a run can be at most as permissive as its VM"
             )
-        if mode_policy is not None:
-            refusal = mode_policy.refusal(wanted.permission_mode)
+        limits = ModeLimits.current()
+        if limits is not None:
+            refusal = limits.refusal(wanted.permission_mode)
             if refusal is not None:
                 return refusal.removeprefix("Error: ")
         return None

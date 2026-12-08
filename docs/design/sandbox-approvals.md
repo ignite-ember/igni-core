@@ -74,6 +74,17 @@ approvals never expire.
 An approvals claim igni cannot read (an unknown mode, a newer shape), or a
 pack without one, means `ask`: today's behaviour.
 
+## Which pack is in effect
+
+The latest one that verifies for whoever is signed in, read when a session
+starts, when a run asks for its own policy, and after every pack check. A
+fresh VM loads its settings before its token exists: the pack cannot be
+matched to anybody yet, so the VM asks, and the next session after the
+token comes starts in the pack's mode. A settings load that does not read
+the pack changes nothing. The organisation's limits clamp every tool call
+of a running session as they are now; a changed policy reaches new
+sessions and runs.
+
 ## Audit
 
 Every call decided under a policy is written to igni's audit log as today

@@ -218,7 +218,7 @@ async def test_the_boot_folder_keeps_the_settings_it_booted_with(tmp_path, monke
     assert reloaded == []
     for settings in (in_a, in_a_again):
         assert settings is not boot
-        assert settings == boot
+        assert settings.model_dump() == boot.model_dump()
         assert settings.display.show_routing is True
         assert settings.display.show_reasoning is False
 

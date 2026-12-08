@@ -39,6 +39,7 @@ from igni_core.core.config.permission_eval import PermissionEvaluator, Permissio
 from igni_core.core.config.permission_eval.mode_policy import ModePolicy
 from igni_core.core.config.schemas.permissions import PermissionsConfig
 from igni_core.core.output_styles import OutputStyle
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.session.broadcast import BroadcastBus
 from igni_core.core.session.output_style_selection import OutputStyleSelection
 from igni_core.core.session.schemas import (
@@ -213,8 +214,9 @@ class RuntimeModeCoordinator:
 
     @property
     def policy(self) -> ModePolicy:
-        """The organisation's mode policy recorded at session start."""
-        return self._policy
+        """The organisation's mode policy in effect now; the one recorded at session start before any was read."""
+        limits = ApprovalsInEffect.limits()
+        return limits if limits is not None else self._policy
 
     @property
     def starting_mode(self) -> PermissionMode:
@@ -281,7 +283,7 @@ class RuntimeModeCoordinator:
         # edits" flip, ``enter_plan_mode`` and plan approval — arrives here,
         # so this is the one place the organisation's floor and
         # ``allow_bypass: false`` are enforced.
-        refusal = self._policy.refusal(new_mode)
+        refusal = self.policy.refusal(new_mode)
         if refusal is not None:
             return PermissionModeSwitch(refused=True, text=refusal)
         evaluator = self._deps.evaluator_ref()
