@@ -25,9 +25,11 @@ from igni_cloud.guest.credential import (
     VmCredentials,
 )
 from igni_cloud.guest.files import AtomicFile
-from igni_cloud.guest.resume import NextAnswer, RestoreWatch
+from igni_cloud.guest.resume import NextAnswer, Restored, RestoreWatch
+from igni_cloud.guest.sign_in import GuestCredential
 
 from igni_core.backend.pool_rpcs import VmSignInRpc
+from igni_core.core.activity import ActivityRegistry
 from igni_core.core.auth.http_auth import CloudTokenAuth
 from igni_core.protocol import messages as msg
 from tests.host_model_helpers import HostRig
@@ -47,6 +49,8 @@ class FakeIgni:
         self.in_flight = 0
         self.most_at_once = 0
         self.down = False
+        #: The busy holders at each exchange, as the node agent would see them.
+        self.busy_seen: list[list[str]] = []
 
     def _issue(self) -> httpx.Response:
         self.generation += 1
@@ -68,6 +72,7 @@ class FakeIgni:
         return httpx.Response(400, json={"error": "invalid_grant", "error_description": why})
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
+        self.busy_seen.append(holders())
         if self.down:
             raise httpx.ConnectError("no route", request=request)
         self.in_flight += 1
@@ -91,6 +96,11 @@ class FakeIgni:
             return self._issue()
         finally:
             self.in_flight -= 1
+
+
+def holders() -> list[str]:
+    """The holders the status's busy list names now."""
+    return [lease.holder for lease in ActivityRegistry.shared().busy()]
 
 
 class WallClock:
@@ -321,6 +331,67 @@ async def test_one_client_for_every_exchange(tmp_path: Path):
     client = vm.keeper._exchange.client()
     await vm.keeper.refresh()
     assert vm.keeper._exchange.client() is client
+    await vm.keeper.stop()
+
+
+@pytest.fixture
+def written_busy(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """The busy holders at each write of the credential, before its fsyncs."""
+    seen: list[list[str]] = []
+    write_credential = CredentialFile.write
+
+    def write(self: CredentialFile, credential: str) -> None:
+        seen.append(holders())
+        write_credential(self, credential)
+        seen.append(holders())
+
+    monkeypatch.setattr(CredentialFile, "write", write)
+    return seen
+
+
+async def test_a_timed_renewal_is_busy_until_its_credential_is_written(
+    tmp_path: Path, written_busy: list[list[str]]
+):
+    """Fleet does not pause a VM mid-renewal: the rotated credential would be lost."""
+    vm = Vm(tmp_path)
+    await vm.keeper.sign_in(SESSION)
+    vm.keeper._arm(0.02)  # the 14-minute timer, shortened
+    for _ in range(100):
+        if vm.token.read_text() == "token-2":
+            break
+        await asyncio.sleep(0.01)
+    assert vm.token.read_text() == "token-2"
+    assert "vm-credential" in vm.igni.busy_seen[-1], "busy while the exchange is in flight"
+    assert all("vm-credential" in seen for seen in written_busy[-2:]), "and through the write"
+    assert "vm-credential" not in holders(), "let go once the credential is on the disk"
+    await vm.keeper.stop()
+
+
+async def test_a_renewal_after_a_restore_is_busy_until_its_credential_is_written(
+    tmp_path: Path, written_busy: list[list[str]]
+):
+    clock = WallClock()
+    vm = Vm(tmp_path, clock=clock)
+    await vm.keeper.sign_in(SESSION)
+    vm.keeper._arm(3600.0)  # the timer is not what renews it here
+    clock.now += 1000.0  # restored from a snapshot: the token has expired
+    guest = GuestCredential(EnvironmentCredentials(), after_wake=Wake())
+    guest.keeper = vm.keeper
+    await guest._renew(Restored(generation=1))
+    assert vm.token.read_text() == "token-2"
+    assert "vm-credential" in vm.igni.busy_seen[-1], "busy while the exchange is in flight"
+    assert all("vm-credential" in seen for seen in written_busy[-2:]), "and through the write"
+    assert "vm-credential" not in holders(), "let go once the credential is on the disk"
+    await vm.keeper.stop()
+
+
+async def test_a_failed_renewal_lets_go_of_busy(tmp_path: Path):
+    vm = Vm(tmp_path)
+    await vm.keeper.sign_in(SESSION)
+    vm.igni.down = True
+    assert (await vm.keeper.refresh()).state is CredentialState.UNREACHABLE
+    assert "vm-credential" in vm.igni.busy_seen[-1]
+    assert "vm-credential" not in holders()
     await vm.keeper.stop()
 
 

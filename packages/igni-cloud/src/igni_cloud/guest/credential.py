@@ -79,7 +79,7 @@ from igni_cloud.guest.credential_use import CredentialUse
 from igni_cloud.guest.files import AtomicFile
 from igni_cloud.guest.watch import DirectoryWatch
 from igni_cloud.producer import ProducerRef, UnknownProducer
-from igni_core.core.activity import ActivityRegistry, background
+from igni_core.core.activity import ActivityRegistry, BusyKind, Lease, background
 from igni_core.core.activity.http import BusyAsyncClient
 
 logger = logging.getLogger(__name__)
@@ -406,7 +406,7 @@ class VmCredentials:
         self, session_token: str, organisation: str | None, occasion: str | None, *, tries: int
     ) -> StateChange:
         """One try of a sign-in; one igni server did not answer is tried again later, a few times."""
-        async with self._lock:
+        async with self._lock, self._busy():
             if tries and self._state is CredentialState.READY:
                 return self._change()
             try:
@@ -452,7 +452,7 @@ class VmCredentials:
 
     async def refresh(self, *, force: bool = True) -> StateChange:
         """Exchange the credential for a token. Single flight: a second caller waits for the first."""
-        async with self._lock:
+        async with self._lock, self._busy():
             if not force and self._fresh():
                 return self._change()
             credential = self._credential.read()
@@ -473,6 +473,16 @@ class VmCredentials:
                 self._used = None
             await self._take(grant)
         return self._change()
+
+    #: The busy holder Fleet's node agent will not suspend or pause under.
+    BUSY_HOLDER: ClassVar[str] = "vm-credential"
+
+    @classmethod
+    def _busy(cls) -> Lease:
+        """Busy from the exchange until the new credential is on the disk: a pause would lose it."""
+        return ActivityRegistry.shared().hold(
+            BusyKind.BACKGROUND, cls.BUSY_HOLDER, "exchanging the VM credential"
+        )
 
     async def _take(self, grant: TokenGrant) -> None:
         # Off the event loop: the credential's fsyncs reach the volume.
