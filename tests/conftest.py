@@ -1,9 +1,10 @@
 """Shared test fixtures."""
 
+import asyncio
 import os
 import shutil
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,7 @@ from tests.leaked_connections import LeakedConnections
 from tests.logging_state import LoggingState
 from tests.root_guard import RootGuard
 from tests.sqlite_databases import SqliteDatabases
+from tests.sqlite_workers import SqliteWorkers
 from tests.storage_backends import ThrowawayPostgres
 
 # Load environment variables from .env at the repo root before any test
@@ -60,6 +62,13 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         reporter.write_sep("=", "stray files in the repository root", red=True)
         reporter.write_line(guard.report(strays))
     session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+def pytest_asyncio_loop_factories(
+    config: pytest.Config, item: pytest.Item
+) -> dict[str, Callable[[], asyncio.AbstractEventLoop]]:
+    """Each async test's loop waits for its aiosqlite workers before it closes."""
+    return {"settled": SqliteWorkers.settled_loop}
 
 
 @pytest.fixture(autouse=True)
