@@ -17,6 +17,7 @@ from tests.conftest import (  # noqa: F401 - fixtures, registered by being here
     _sqlite_databases_closed,
     database_url,
     postgres_url,
+    pytest_asyncio_loop_factories,
 )
 
 
