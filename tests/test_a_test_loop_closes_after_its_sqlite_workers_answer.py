@@ -44,3 +44,21 @@ def test_a_task_that_never_ends_is_cancelled_before_the_loop_closes() -> None:
     loop.close()
 
     assert stuck.cancelled()
+
+
+def test_a_loop_whose_clock_a_test_stopped_still_waits_for_its_workers(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """A test that stops ``time.monotonic`` stops the loop's timers; closing does not need them."""
+    done = threading.Event()
+    loop = SqliteWorkers.settled_loop()
+    db = loop.run_until_complete(aiosqlite.connect(tmp_path / "state.db"))
+    monkeypatch.setattr("time.monotonic", lambda: 5.0)
+    query = asyncio.ensure_future(db._execute(_slow, done), loop=loop)
+    loop.call_soon(query.cancel)
+
+    loop.close()
+
+    assert done.is_set(), "the loop closed with the query still on its worker"
+    monkeypatch.undo()
+    asyncio.run(db.close())

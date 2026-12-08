@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from time import perf_counter
 
 from aiosqlite.core import _connection_worker_thread
 
@@ -39,15 +40,17 @@ class SqliteWorkers:
     @staticmethod
     async def settle() -> None:
         """Cancel every other task, wait for it, then for each worker to answer."""
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + SqliteWorkers.SETTLE_SECONDS
+        # Not the loop's clock: a test may have stopped ``time.monotonic``,
+        # and the loop's timers with it, so this polls instead of sleeping.
+        deadline = perf_counter() + SqliteWorkers.SETTLE_SECONDS
         # Again until none is left: a task ending can start another.
         while pending := [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]:
-            if loop.time() >= deadline:
+            if perf_counter() >= deadline:
                 break
             for task in pending:
                 task.cancel()
-            await asyncio.wait(pending, timeout=deadline - loop.time())
+            while not all(t.done() for t in pending) and perf_counter() < deadline:
+                await asyncio.sleep(0)
         await SqliteWorkers.answered(deadline)
 
     @staticmethod
@@ -61,12 +64,11 @@ class SqliteWorkers:
             # Behind everything queued; it answers no loop, so it cannot outlive one.
             thread._args[0].put_nowait((None, reached.set))  # type: ignore[attr-defined]
             marks.append((thread, reached))
-        loop = asyncio.get_running_loop()
         # A worker told to stop ends before it reaches the mark.
         while any(t.is_alive() and not r.is_set() for t, r in marks):
-            if loop.time() >= deadline:
+            if perf_counter() >= deadline:
                 return
-            await asyncio.sleep(0.001)
+            await asyncio.sleep(0)
 
 
 __all__ = ["SqliteWorkers"]
