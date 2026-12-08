@@ -3,11 +3,6 @@
 import os
 import shutil
 import tempfile
-
-# Imported once here: pytest's thread-exception hook imports it on first use, and several aiosqlite
-# workers dying at once (a leaked connection collected after its loop closed) raced that first
-# import into a KeyError that failed whichever test was running.
-import tracemalloc  # noqa: F401
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -28,8 +23,10 @@ from igni_core.core.paths import CONFIG_DIR
 from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.signals import SchedulerSignals
 from tests.egress_guard import EgressGuard, InternalNetwork
+from tests.leaked_connections import LeakedConnections
 from tests.logging_state import LoggingState
 from tests.root_guard import RootGuard
+from tests.sqlite_databases import SqliteDatabases
 from tests.storage_backends import ThrowawayPostgres
 
 # Load environment variables from .env at the repo root before any test
@@ -63,6 +60,16 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         reporter.write_sep("=", "stray files in the repository root", red=True)
         reporter.write_line(guard.report(strays))
     session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+@pytest.fixture(autouse=True)
+def _sqlite_databases_closed(monkeypatch) -> Iterator[None]:
+    """Close every Agno SQLite database the test opened; fail one that leaks a connection."""
+    databases = SqliteDatabases()
+    databases.recording(monkeypatch)
+    with LeakedConnections.failing():
+        yield
+        databases.close_all()
 
 
 #: The marker a test carries when reaching the internet is what it is for.

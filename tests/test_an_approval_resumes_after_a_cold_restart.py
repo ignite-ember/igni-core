@@ -58,6 +58,7 @@ from igni_core.core.tools.orchestrate import OrchestrateTools
 from igni_core.core.tools.orchestrate_budget import SpawnBudget
 from igni_core.core.tools.spawn_context import ParentCall
 from igni_core.protocol import messages as msg
+from tests.abandoned_run import AbandonedRun
 from tests.storage_backends import Scopes
 
 _TAG = re.compile(
@@ -588,8 +589,7 @@ async def test_a_sub_agents_approval_is_answered_after_a_cold_restart(
     assert after.hitl.waiting_messages() == []
     assert ApprovalJournal(store.state()).spawns.get(paused.run_id) is None
 
-    running.cancel()
-    del dead
+    await AbandonedRun.end(running, dead.agno_db)
 
 
 async def test_a_spawn_waits_for_its_approval_as_long_as_the_person_takes(
@@ -754,8 +754,7 @@ async def test_a_nested_chain_continued_after_a_restart_asks_again_and_finishes(
     assert "cleaner says build removed and cache removed" in final
     assert after.hitl.waiting_messages() == []
 
-    running.cancel()
-    del dead
+    await AbandonedRun.end(running, dead.agno_db)
 
 
 def _turn_tools(side: Side) -> list[Any]:
@@ -846,8 +845,7 @@ async def test_a_turn_shared_with_other_calls_continues_complete_after_a_restart
     main_run_id = after.collect.events[-1].run_id
     assert ApprovalJournal(store.state()).turns.of_run(main_run_id) == {}, "forgotten once used"
 
-    running.cancel()
-    del dead
+    await AbandonedRun.end(running, dead.agno_db)
 
 
 class LeaderRegistry:
@@ -898,8 +896,7 @@ async def test_a_paused_team_is_continued_after_a_restart(
     assert "writer says notes written" in final
     assert after.hitl.waiting_messages() == []
 
-    running.cancel()
-    del dead
+    await AbandonedRun.end(running, dead.agno_db)
 
 
 async def test_a_continuation_cut_by_a_restart_is_reported_and_the_parent_goes_on(
@@ -937,8 +934,7 @@ async def test_a_continuation_cut_by_a_restart_is_reported_and_the_parent_goes_o
     assert side.calls == ["remove build started"], "the cut-off tool is not run again"
     assert [m async for m in after.hitl.resume_interrupted()] == [], "reported once"
 
-    running.cancel()
-    del dead
+    await AbandonedRun.end(running, dead.agno_db)
 
 
 async def test_a_team_members_approval_is_answered_without_a_restart(
@@ -1050,8 +1046,7 @@ async def test_a_main_agent_run_cut_while_continuing_is_reported_once(
             answers.append(str(event.content))
     assert answers == ["here to help"]
 
-    answering.cancel()
-    del dead
+    await AbandonedRun.end(answering, dead.agno_db)
 
 
 def test_stored_results_are_replayed_wrapped_as_untrusted():

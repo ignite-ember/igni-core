@@ -13,7 +13,9 @@ The fixtures (``database_url``, ``postgres_url``) are in ``conftest.py``.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
@@ -65,7 +67,10 @@ class ThrowawayPostgres:
         engine.dispose()
 
     def drop(self) -> None:
-        engines.dispose_sync()
+        # Awaited, on a loop of its own beside any running one: ``dispose_sync``
+        # drops the async engines with their connections still open.
+        with ThreadPoolExecutor(max_workers=1) as aside:
+            aside.submit(asyncio.run, engines.dispose()).result()
         admin = self._admin()
         with admin.connect() as connection:
             connection.execute(text(f'DROP DATABASE IF EXISTS "{self._name}" WITH (FORCE)'))
