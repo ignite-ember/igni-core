@@ -20,7 +20,6 @@ events from before the pause still in the session's event log.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -53,6 +52,7 @@ from igni_core.core.tools.orchestrate_resumed_agent_stream import ResumedSubAgen
 from igni_core.core.tools.orchestrate_stream_context import ResumeSpec, StreamContext
 from igni_core.core.tools.orchestrate_stream_finalize import RunFinalizer
 from igni_core.protocol import messages as msg
+from tests.abandoned_run import AbandonedRun
 from tests.test_an_approval_resumes_after_a_cold_restart import (
     SESSION,
     Collect,
@@ -335,7 +335,7 @@ async def test_a_spawn_continued_after_a_restart_keeps_what_it_did_before_the_pa
     assert len(replay) > len(kept)
     assert {e.payload.card_id for e in replay} == {card_id}
 
-    await _ended(running, dead)
+    await AbandonedRun.end(running, dead.agno_db)
 
 
 @pytest.mark.parametrize("mode", ["coordinate", "broadcast"])
@@ -372,19 +372,7 @@ async def test_a_team_continued_after_a_restart_keeps_what_it_did_before_the_pau
     replay = after.cards()
     assert replay[: len(kept)] == kept and len(replay) > len(kept)
 
-    await _ended(running, dead)
-
-
-async def _ended(running: asyncio.Task, dead: Backend) -> None:
-    """Cancel the dead backend's run, let Agno store it as cancelled, then close its database."""
-    running.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await running
-    await asyncio.gather(
-        *(t for t in asyncio.all_tasks() if t is not asyncio.current_task()),
-        return_exceptions=True,
-    )
-    await dead.agno_db.close()
+    await AbandonedRun.end(running, dead.agno_db)
 
 
 async def _continuing(store: Store, side: Side, script: Script) -> tuple[Backend, asyncio.Task]:
@@ -417,7 +405,7 @@ async def test_a_spawn_cut_while_continuing_answers_with_what_it_wrote(
     assert answer.count(BEFORE_NOTE) == 1
     assert side.calls == ["note layout", "remove build started"], "nothing is run again"
 
-    await _ended(running, dead)
+    await AbandonedRun.end(running, dead.agno_db)
 
 
 @pytest.mark.parametrize("mode", ["coordinate", "broadcast"])
@@ -443,7 +431,7 @@ async def test_a_team_cut_while_continuing_answers_with_what_it_wrote(
         assert "[Agent: writer]\nResponse:\nwriter wrote the notes" in answer
     assert side.calls == ["note layout", "remove build started"]
 
-    await _ended(running, dead)
+    await AbandonedRun.end(running, dead.agno_db)
 
 
 def test_what_a_run_wrote_is_its_own_assistant_text_in_order():

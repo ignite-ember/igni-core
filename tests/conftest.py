@@ -23,9 +23,10 @@ from igni_core.core.paths import CONFIG_DIR
 from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.signals import SchedulerSignals
 from tests.egress_guard import EgressGuard, InternalNetwork
+from tests.leaked_connections import LeakedConnections
 from tests.logging_state import LoggingState
 from tests.root_guard import RootGuard
-from tests.sqlite_connections import LeakedConnections, SqliteDatabases
+from tests.sqlite_databases import SqliteDatabases
 from tests.storage_backends import ThrowawayPostgres
 
 # Load environment variables from .env at the repo root before any test
