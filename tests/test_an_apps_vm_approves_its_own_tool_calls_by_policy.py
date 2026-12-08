@@ -68,9 +68,9 @@ FORCE_PUSH = "git push --force origin main"
 def _no_vm_policy(monkeypatch):
     """No stray managed file, and no VM policy left behind by a test."""
     monkeypatch.setattr(ManagedPolicySource, "platform_path", staticmethod(lambda: None))
-    ApprovalsInEffect.set_vm(None)
+    ApprovalsInEffect.publish(None, None)
     yield
-    ApprovalsInEffect.set_vm(None)
+    ApprovalsInEffect.publish(None, None)
 
 
 # ── the rig ─────────────────────────────────────────────────────────
@@ -407,6 +407,42 @@ async def test_under_rules_what_would_ask_is_refused_at_once_and_nothing_waits(
     assert "Blocked:" in str(reply.result)
 
 
+# ── loads that never read the pack (FR-2 on a real VM, core 1.0.23) ──────
+
+
+def _a_load_that_never_reads_the_pack() -> None:
+    """A settings load with no pack in it, as an MCP approval or the first pass of every load is."""
+    SettingsLoader.load()
+
+
+async def test_a_load_that_never_read_the_pack_leaves_the_audit_naming_the_apps_policy(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path, _vm("sandbox"), [("deploy", {"target": "staging"})])
+    _a_load_that_never_reads_the_pack()
+
+    reply = await rig.bridge(Transport()).answer(_call())
+
+    assert reply.ok is True, reply.error
+    [details] = rig.log.calls("deploy")
+    assert details.mode == PermissionMode.BYPASS_PERMISSIONS.value
+    assert details.approvals == f"sandbox, {APP}"
+
+
+async def test_a_load_that_never_read_the_pack_leaves_a_guard_stop_declined_after_the_wait(
+    tmp_path: Path,
+) -> None:
+    rig = Rig(tmp_path, _vm("sandbox", wait=0.2), [("run_shell_command", {"command": FORCE_PUSH})])
+    _a_load_that_never_reads_the_pack()
+    transport = Transport()
+
+    reply = await asyncio.wait_for(rig.bridge(transport).answer(_call()), timeout=5)
+
+    assert rig.ran == []
+    assert "nobody was available to give it" in str(reply.result)
+    assert len(transport.asked()) == 1
+
+
 # ── a run's own policy ──────────────────────────────────────────────
 
 
@@ -464,14 +500,14 @@ async def test_a_run_without_its_own_policy_asks_as_the_session_does(tmp_path: P
     ],
 )
 def test_a_run_is_at_most_as_permissive_as_its_vm(vm, wanted, refused) -> None:
-    ApprovalsInEffect.set_vm(ApprovalsPolicy(mode=vm, set_on=APP) if vm else None)
-    assert (ApprovalsInEffect.run_refusal(wanted, None) is not None) is refused
+    ApprovalsInEffect.publish(ApprovalsPolicy(mode=vm, set_on=APP) if vm else None, None)
+    assert (ApprovalsInEffect.run_refusal(wanted) is not None) is refused
 
 
 def test_a_group_that_turns_auto_off_refuses_a_sandbox_run() -> None:
-    ApprovalsInEffect.set_vm(ApprovalsPolicy(mode=ApprovalsMode.SANDBOX, set_on=APP))
     policy = ModePolicy.from_tiers(None, {"permissions": {"allow_bypass": False}})
-    why = ApprovalsInEffect.run_refusal(ApprovalsMode.SANDBOX, policy)
+    ApprovalsInEffect.publish(ApprovalsPolicy(mode=ApprovalsMode.SANDBOX, set_on=APP), policy)
+    why = ApprovalsInEffect.run_refusal(ApprovalsMode.SANDBOX)
     assert why is not None and "allow_bypass" in why
 
 

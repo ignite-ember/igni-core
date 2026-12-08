@@ -22,6 +22,7 @@ from igni_core.core.activity import background
 from igni_core.core.auth.portal_client import PortalClient
 from igni_core.core.config.group_policy.policy_settings import PolicySettingsLoader
 from igni_core.core.config.group_policy.revalidation import PolicyRevalidation
+from igni_core.core.config.organisation_policy import OrganisationPolicy
 from igni_core.core.layer import layers
 from igni_core.core.observability import OtelRuntime
 from igni_core.core.shell_secrets.holder import ShellSecrets
@@ -211,6 +212,8 @@ class GroupPolicySync:
         """
         await self._refresh_shell_secrets(token)
         landed = await self._hydrator.hydrate(token, force=force)
+        # Landed or not: a pack that did not verify before (nobody signed in yet) may now.
+        OrganisationPolicy.refresh(self._settings)
         if landed:
             self._follow_telemetry()
         if not landed and not self._reload_owed:

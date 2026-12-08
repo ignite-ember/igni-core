@@ -48,6 +48,7 @@ from igni_core.core.config.permission_eval.schemas import (
 )
 from igni_core.core.config.permission_eval.strategies import PermissionModeStrategy
 from igni_core.core.hooks.bypass_rules import flag_url
+from igni_core.core.sandbox_approvals.mode_limits import ModeLimits
 from igni_core.core.sandbox_approvals.run_mode import RunPermissionMode
 
 if TYPE_CHECKING:
@@ -141,9 +142,11 @@ class PermissionEvaluator:
         run_mode = RunPermissionMode.current()
         if run_mode is not None:
             # A workflow run's own approvals policy decides the calls it makes.
-            return run_mode
+            return ModeLimits.clamp(run_mode)
         with self._mode_lock:
-            return self._mode
+            mode = self._mode
+        # The organisation's limits as they are now, not as they were when the session started.
+        return ModeLimits.clamp(mode)
 
     def set_mode(self, value: PermissionMode) -> None:
         """The one way to move the mode. Acquires ``_mode_lock`` so

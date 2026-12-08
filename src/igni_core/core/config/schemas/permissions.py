@@ -132,6 +132,17 @@ class PermissionsConfig(BaseModel):
     #: (see :meth:`category_rules`). Private so no config file can write it.
     _final_fields: frozenset[str] = PrivateAttr(default=frozenset())
 
+    #: The mode the tiers asked for, before the VM's approvals policy and the organisation's limits.
+    _configured_mode: PermissionMode | None = PrivateAttr(default=None)
+
+    @property
+    def configured_mode(self) -> PermissionMode:
+        """The mode the tiers asked for; the current mode when no loader recorded one."""
+        return self._configured_mode or PermissionMode(self.mode)
+
+    def set_configured_mode(self, mode: PermissionMode) -> None:
+        self._configured_mode = mode
+
     @property
     def final_fields(self) -> frozenset[str]:
         return self._final_fields

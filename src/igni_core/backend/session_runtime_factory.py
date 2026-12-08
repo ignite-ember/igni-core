@@ -16,7 +16,9 @@ from igni_core.backend.session_pool import SessionRuntime
 from igni_core.backend.session_stamping_transport import SessionStampingTransport
 from igni_core.backend.workspace_trust_controller import reload_settings
 from igni_core.core.config.cli_overrides import CliOverrides
+from igni_core.core.config.organisation_policy import OrganisationPolicy
 from igni_core.core.config.settings import Settings
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.workspace_trust import process_trust
 
 
@@ -148,7 +150,11 @@ class SessionRuntimeFactory:
             self._trusted(project_dir) != self._settings_trusted
         ):
             return reload_settings(project_dir, self._cli_overrides)
-        return self._settings.model_copy(deep=True)
+        settings = self._settings.model_copy(deep=True)
+        # The organisation's policy as it is now: a pack verifiable only since boot, or refreshed since.
+        OrganisationPolicy.refresh(settings)
+        ApprovalsInEffect.start_in_effect(settings.permissions)
+        return settings
 
     def _is_boot_folder(self, project_dir: Path) -> bool:
         return Path(project_dir).resolve() == Path(self._dirs.project_dir).resolve()

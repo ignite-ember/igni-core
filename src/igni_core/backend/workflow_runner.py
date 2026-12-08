@@ -34,6 +34,7 @@ from igni_core.backend.workflow_run_retention import WorkflowRunRetention
 from igni_core.backend.workflow_runtime_process import RUNTIME_PATH, WorkflowRuntime
 from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.config.organisation_policy import OrganisationPolicy
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 
 if TYPE_CHECKING:
@@ -118,9 +119,8 @@ class WorkflowRunner:
         identity = WorkflowRunIdentity.new(request.name)
         approvals = None
         if request.approvals is not None:
-            why = ApprovalsInEffect.run_refusal(
-                request.approvals, session.settings.permissions.mode_policy
-            )
+            OrganisationPolicy.refresh(session.settings)
+            why = ApprovalsInEffect.run_refusal(request.approvals)
             if why is not None:
                 return WorkflowStartResult.approvals_refused(why)
             approvals = ApprovalsInEffect.grant(request.approvals, identity.workflow_run_id)

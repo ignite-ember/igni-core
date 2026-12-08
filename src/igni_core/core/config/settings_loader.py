@@ -22,7 +22,6 @@ mode policies, are :class:`OrganisationTiers`.
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -40,9 +39,6 @@ if TYPE_CHECKING:
 
     from igni_core.core.config.cli_overrides import CliOverrides
     from igni_core.core.config.group_policy.pack import GroupPolicyPack
-
-
-logger = logging.getLogger(__name__)
 
 
 class SettingsLoader:
@@ -92,29 +88,19 @@ class SettingsLoader:
 
     @staticmethod
     def _apply_mode_policy(settings: Settings, organisation: OrganisationTiers) -> None:
-        """Record the organisation's mode policy and clamp the starting mode.
+        """Clamp the starting mode by the organisation's policy, and publish it when this load read the pack.
 
         Clamped here, after every tier, so ``--auto-approve`` cannot start a
         session in ``bypassPermissions`` when the organisation forbids it.
         """
         policy = organisation.mode_policy()
-        perms = settings.permissions
-        perms.set_mode_policy(policy)
         approvals = organisation.approvals_policy()
-        ApprovalsInEffect.set_vm(approvals)
-        if approvals is not None and approvals.mode.is_unattended:
-            # The VM's approvals policy is its sessions' mode; the group's limits still clamp it.
-            perms.mode = approvals.mode.permission_mode
-        start = PermissionMode(perms.mode)
-        clamped = policy.clamp_start(start)
-        if clamped is not start:
-            logger.warning(
-                "Starting permission mode %s is not allowed by your organisation's "
-                "policy; starting in %s instead.",
-                start.value,
-                clamped.value,
-            )
-            perms.mode = clamped
+        if organisation.group_policy_fetcher is not None:
+            # A load that never read the pack says nothing about it, so it publishes nothing.
+            ApprovalsInEffect.publish(approvals, policy)
+        perms = settings.permissions
+        perms.set_configured_mode(PermissionMode(perms.mode))
+        ApprovalsInEffect.start(perms, approvals, policy)
 
 
 __all__ = ["SettingsLoader"]

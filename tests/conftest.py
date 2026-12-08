@@ -21,6 +21,7 @@ from igni_core.core.db.urls import DatabaseUrl, Dialect
 from igni_core.core.hooks.extension_gate import extension_hook_gate
 from igni_core.core.layer import Layers, layers
 from igni_core.core.paths import CONFIG_DIR
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.signals import SchedulerSignals
 from tests.egress_guard import EgressGuard, InternalNetwork
@@ -69,6 +70,14 @@ def pytest_asyncio_loop_factories(
 ) -> dict[str, Callable[[], asyncio.AbstractEventLoop]]:
     """Each async test's loop waits for its aiosqlite workers before it closes."""
     return {"settled": SqliteWorkers.settled_loop}
+
+
+@pytest.fixture(autouse=True)
+def _no_organisation_policy_in_effect() -> Iterator[None]:
+    """No VM approvals policy or mode limits published by one test reach the next."""
+    ApprovalsInEffect.publish(None, None)
+    yield
+    ApprovalsInEffect.publish(None, None)
 
 
 @pytest.fixture(autouse=True)
