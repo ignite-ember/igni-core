@@ -363,6 +363,11 @@ async def test_a_timed_renewal_is_busy_until_its_credential_is_written(
     assert vm.token.read_text() == "token-2"
     assert "vm-credential" in vm.igni.busy_seen[-1], "busy while the exchange is in flight"
     assert all("vm-credential" in seen for seen in written_busy[-2:]), "and through the write"
+    # The token file is written off the loop: the renewal lets go when its coroutine runs again.
+    for _ in range(100):
+        if "vm-credential" not in holders():
+            break
+        await asyncio.sleep(0.01)
     assert "vm-credential" not in holders(), "let go once the credential is on the disk"
     await vm.keeper.stop()
 
