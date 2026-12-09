@@ -88,6 +88,9 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         """The key a session is stored under: the scope, then the id."""
         return self._session_ids.stored(session_id)
 
+    async def close(self) -> None:
+        """Leave the engine open: every session on this database shares it."""
+
     # ── Tables ────────────────────────────────────────────────────
 
     async def _get_table(
