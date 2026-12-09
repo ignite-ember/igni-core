@@ -91,6 +91,7 @@ class TeamSpawn(SpawnRunner):
                 depth=scope.current_depth + 1,
                 hook_executor=self._context.wiring.hook_executor,
                 bypass_guard=self._context.wiring.bypass_guard,
+                unchecked=self._context.wiring.unchecked,
                 session_id=self._context.wiring.session_id,
             ),
             self._context.deps,
@@ -125,6 +126,7 @@ class TeamSpawn(SpawnRunner):
                 request.session_id,
                 request.bypass_guard,
                 safety_of(request.settings),
+                request.unchecked,
             )
             members.append(member)
 

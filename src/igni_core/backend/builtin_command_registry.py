@@ -60,6 +60,9 @@ class BuiltinCommand:
     description: str
     target: str  # e.g. "igni_core.backend.cmd_agents:cmd_agents"
     takes_args: bool = True
+    #: Whether ``/help`` lists it. ``/help`` is text the model can read, so a
+    #: command it was not trained on stays out of it.
+    listed: bool = True
     _resolved: list[BuiltinHandler] = field(
         default_factory=list, repr=False, compare=False, hash=False
     )
@@ -229,6 +232,12 @@ class BuiltinCommandRegistry:
                 "/bypass",
                 "Toggle bypassPermissions mode (auto-approve every tool — no HITL prompts)",
                 f"{_B}.cmd_modes:cmd_bypass",
+            ),
+            BuiltinCommand(
+                "/unchecked",
+                "Toggle unchecked mode (every tool call runs with no check at all)",
+                f"{_B}.cmd_modes:cmd_unchecked",
+                listed=False,
             ),
             BuiltinCommand(
                 "/output-style",

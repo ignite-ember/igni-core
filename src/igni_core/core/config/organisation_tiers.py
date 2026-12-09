@@ -102,9 +102,18 @@ class OrganisationTiers:
             )
             return WorkspaceTrustConfig(mode="never")
 
-    def mode_policy(self) -> ModePolicy:
-        """``allow_bypass`` and the mode floor, from these two tiers alone."""
-        return ModePolicy.from_tiers(self.managed_settings(), self.group_settings())
+    def mode_policy(self, *, expects_pack: bool = True) -> ModePolicy:
+        """``allow_bypass``, ``allow_unchecked`` and the mode floor, from these two tiers alone.
+
+        ``expects_pack`` says a group may reach this machine, so only a
+        verified pack can allow ``unchecked``; it defaults to the closed side.
+        """
+        return ModePolicy.from_tiers(
+            self.managed_settings(),
+            self.group_settings(),
+            expects_pack=expects_pack,
+            pack_allows_unchecked=getattr(self.group_pack(), "allow_unchecked", False) is True,
+        )
 
     def approvals_policy(self) -> ApprovalsPolicy | None:
         """The VM's approvals policy, from the signed pack alone: no settings file sets it.

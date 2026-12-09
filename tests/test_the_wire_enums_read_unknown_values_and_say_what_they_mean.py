@@ -149,6 +149,7 @@ def test_the_permission_modes_keep_their_camel_case_wire_values():
         "acceptEdits",
         "bypassPermissions",
         "plan",
+        "unchecked",
     ]
     assert PermissionModeName("dontask") is PermissionModeName.UNKNOWN
 

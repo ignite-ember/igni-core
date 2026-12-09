@@ -7252,7 +7252,7 @@
         {
           "name": "mode",
           "type": "str",
-          "doc": "`default`, `plan`, `acceptEdits` or `bypassPermissions`.",
+          "doc": "`default`, `plan`, `acceptEdits`, `bypassPermissions` or `unchecked`.",
           "writable": false,
           "changed_by": [
             "mode_changed"

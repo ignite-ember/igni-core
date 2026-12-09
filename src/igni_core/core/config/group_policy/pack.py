@@ -82,6 +82,8 @@ class SignedPolicy(BaseModel):
     mode: GroupMode = GroupMode.local_and_cloud
     #: The approvals policy of the app's or the space's VM; absent for a person.
     approvals: ApprovalsPolicy | None = None
+    #: The group's admin allows ``unchecked`` mode; only a literal ``true`` does.
+    allow_unchecked: bool = False
 
     @field_validator("group_id", "group_name", mode="before")
     @classmethod
@@ -107,6 +109,11 @@ class SignedPolicy(BaseModel):
     @classmethod
     def _known_approvals(cls, value: object) -> ApprovalsPolicy | None:
         return ApprovalsPolicy.read(value)
+
+    @field_validator("allow_unchecked", mode="before")
+    @classmethod
+    def _only_true_allows(cls, value: object) -> bool:
+        return value is True
 
 
 class GroupPolicyPack(BaseModel):
@@ -138,6 +145,10 @@ class GroupPolicyPack(BaseModel):
     #: rest (``docs/design/sandbox-approvals.md``); ``None`` for a person's.
     approvals: ApprovalsPolicy | None = None
 
+    #: The group's admin allows ``unchecked`` mode (no checks at all), signed
+    #: with the rest; a pack without it, or with anything but ``true``, does not.
+    allow_unchecked: bool = False
+
     #: The same pack as igni server signed it — a compact JWS, kept exactly
     #: as received. Only a pack that arrived with one, and whose signature
     #: verified, is ever applied (``group_policy/signature.py``).
@@ -166,6 +177,7 @@ class GroupPolicyPack(BaseModel):
             theme=policy.theme,
             mode=policy.mode,
             approvals=policy.approvals,
+            allow_unchecked=policy.allow_unchecked,
             etag=etag,
             signed_pack=signed_pack,
         )
@@ -174,6 +186,11 @@ class GroupPolicyPack(BaseModel):
     @classmethod
     def _known_mode(cls, value: object) -> GroupMode:
         return GroupMode.read(value)
+
+    @field_validator("allow_unchecked", mode="before")
+    @classmethod
+    def _only_true_allows(cls, value: object) -> bool:
+        return value is True
 
     def to_settings_dict(self) -> dict:
         """The enabled ``settings`` entries, deep-merged, for the accumulator.

@@ -212,6 +212,7 @@ class ColdSpawnResume:
                 depth=tools.current_depth + 1,
                 hook_executor=tools.wiring.hook_executor,
                 bypass_guard=tools.wiring.bypass_guard,
+                unchecked=tools.wiring.unchecked,
                 session_id=tools.wiring.session_id,
             ),
             tools.spawn_deps(),

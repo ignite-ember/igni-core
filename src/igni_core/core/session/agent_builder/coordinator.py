@@ -120,6 +120,7 @@ class MainAgentBuilder:
                 spawn_budget=s.spawn_budget,
                 sub_agent_hitl=s.sub_agent_hitl,
                 bypass_guard=lambda: s.tool_hook_factory.bypass_guard,
+                unchecked=lambda: s.tool_hook_factory.in_unchecked,
             ),
             mcp_manager=s.mcp_manager,
             lsp_manager=s.lsp_manager,

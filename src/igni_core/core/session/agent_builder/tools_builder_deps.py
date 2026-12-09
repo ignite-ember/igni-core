@@ -47,7 +47,7 @@ from igni_core.core.broadcast_schema import BroadcastSink
 from igni_core.core.config.settings import Settings
 from igni_core.core.config.tool_permissions import ToolPermissions
 from igni_core.core.hooks.executor import HookExecutor
-from igni_core.core.hooks.subagent_tool_hook import BypassGuardRef
+from igni_core.core.hooks.subagent_tool_hook import BypassGuardRef, UncheckedRef
 from igni_core.core.lsp import LspServerManager
 from igni_core.core.mcp.client import MCPClientManager
 from igni_core.core.monitors import MonitorManager
@@ -128,6 +128,9 @@ class OrchestrationDeps:
     #: The session's Bypass guard, read per call: a sub-agent's calls
     #: answer to it as the main agent's do.
     bypass_guard: BypassGuardRef | None = None
+    #: Whether the session is in ``unchecked`` mode, read per call: a
+    #: sub-agent's calls skip the safety checks exactly when the main agent's do.
+    unchecked: UncheckedRef | None = None
 
 
 @dataclass(frozen=True)

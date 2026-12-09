@@ -40,7 +40,7 @@ from igni_core.backend import command_handler as cmd_mod
 from igni_core.backend.builtin_command_registry import BuiltinCommandRegistry
 from igni_core.core.tools.slash import SlashCommandTool
 
-MODE_COMMANDS = ["/plan", "/accept", "/bypass"]
+MODE_COMMANDS = ["/plan", "/accept", "/bypass", "/unchecked"]
 
 
 def _make_session(project_dir: Path):

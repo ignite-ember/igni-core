@@ -17,6 +17,8 @@ class BypassGuardStage(PermissionStage):
     blocked command wins first; a hook's ``allow`` skips it.
     """
 
+    skipped_when_unchecked = True
+
     skipped_by_hook_allow = True
 
     def __init__(self, guard: BypassGuard) -> None:

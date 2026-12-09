@@ -152,7 +152,7 @@ def test_allow_terminal_from_user_or_project_config_is_ignored(tmp_path):
 
     settings = SettingsLoader.load(project_dir=tmp_path)
 
-    assert settings.permissions.mode_policy == ModePolicy()
+    assert settings.permissions.mode_policy == ModePolicy(allow_unchecked=True)
     assert settings.permissions.mode_policy.terminal_refusal() is None
 
 

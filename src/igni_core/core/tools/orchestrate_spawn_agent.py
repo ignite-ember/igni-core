@@ -106,6 +106,7 @@ class AgentSpawn(SpawnRunner):
             wiring.session_id,
             wiring.bypass_guard,
             safety_of(self._context.scope.settings),
+            wiring.unchecked,
         )
         coordinator = self._context.wiring.sinks.hitl_coordinator
         if isinstance(coordinator, TurnResultSink):

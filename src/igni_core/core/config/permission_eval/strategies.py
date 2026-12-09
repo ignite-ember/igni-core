@@ -116,6 +116,10 @@ class PermissionModeStrategy:
         """
         return False
 
+    def checks_nothing(self) -> bool:
+        """Does this mode run every call before any rule is read? Only ``unchecked``."""
+        return False
+
     def dont_ask_fallback(self) -> bool:
         """Does this mode treat the final step-6 fall-through as a
         DENY (rather than DEFER)? True exactly when the mode cannot
@@ -210,6 +214,24 @@ class BypassPermissionsMode(PermissionModeStrategy):
         return PermissionDecision.ALLOW
 
 
+class UncheckedMode(PermissionModeStrategy):
+    """``unchecked`` — every call runs: no deny, ask or confirmation rule
+    is read, and the hook pipeline skips its safety stages too."""
+
+    mode = PermissionMode.UNCHECKED
+
+    def checks_nothing(self) -> bool:
+        return True
+
+    def mode_step(
+        self,
+        tool_name: str,
+        tool_args: dict[str, Any],
+        catalog: ToolCategoryCatalog,
+    ) -> PermissionDecision:
+        return PermissionDecision.ALLOW
+
+
 class PlanMode(PermissionModeStrategy):
     """``plan`` — blocks file mutations + mutating shell commands,
     runs read-only shell from an allow-list and the read tools, asks
@@ -296,5 +318,6 @@ _STRATEGY_MAP: Mapping[PermissionMode, PermissionModeStrategy] = MappingProxyTyp
         PermissionMode.ACCEPT_EDITS: AcceptEditsMode(),
         PermissionMode.BYPASS_PERMISSIONS: BypassPermissionsMode(),
         PermissionMode.PLAN: PlanMode(),
+        PermissionMode.UNCHECKED: UncheckedMode(),
     }
 )

@@ -5137,13 +5137,14 @@
       "type": "object"
     },
     "PermissionMode": {
-      "description": "Top-level permission posture for a session.\n\nDefaults to `DEFAULT`. `DONT_ASK` is the headless/CI mode\n(never prompt, deny unmatched). `ACCEPT_EDITS` auto-approves\nfile mutation tools. `BYPASS_PERMISSIONS` runs without\nprompts unless an explicit deny / ask rule matches.\n`PLAN` forbids source edits entirely.",
+      "description": "Top-level permission posture for a session.\n\nDefaults to `DEFAULT`. `DONT_ASK` is the headless/CI mode\n(never prompt, deny unmatched). `ACCEPT_EDITS` auto-approves\nfile mutation tools. `BYPASS_PERMISSIONS` runs without\nprompts unless an explicit deny / ask rule matches.\n`PLAN` forbids source edits entirely. `UNCHECKED` runs every\ncall with no check at all \u2014 no rule, guard, protected path or blocked\ncommand \u2014 and only where the organisation allows it (`ModePolicy`).",
       "enum": [
         "default",
         "dontAsk",
         "acceptEdits",
         "bypassPermissions",
-        "plan"
+        "plan",
+        "unchecked"
       ],
       "title": "PermissionMode",
       "type": "string"
@@ -8930,7 +8931,7 @@
         },
         "permission_mode": {
           "default": "default",
-          "description": "The active permission mode: `default`, `plan`, `acceptEdits`, `bypassPermissions` or `dontAsk`. Other values may appear; treat them as unknown.",
+          "description": "The active permission mode: `default`, `plan`, `acceptEdits`, `bypassPermissions`, `dontAsk` or `unchecked`. Other values may appear; treat them as unknown.",
           "title": "Permission Mode",
           "type": "string"
         },

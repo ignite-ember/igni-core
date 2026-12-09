@@ -280,6 +280,14 @@ class PermissionEvaluator:
         is the only thing in :meth:`evaluate_outcome`."""
         strategy = self._strategy()
 
+        # Step 1: ``unchecked`` runs every call; no rule below is read.
+        if strategy.checks_nothing():
+            return PermissionOutcome(
+                decision=PermissionDecision.ALLOW,
+                reason=f"{strategy.mode.value} mode runs every call",
+                source="mode",
+            )
+
         # Step 2: deny
         deny_rule = self._first_match_any_part(self.deny, tool_name, tool_args)
         if deny_rule is not None:

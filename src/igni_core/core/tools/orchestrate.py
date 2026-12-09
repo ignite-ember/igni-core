@@ -64,7 +64,7 @@ if TYPE_CHECKING:
     from igni_core.core.agents import AgentPool
     from igni_core.core.config.settings import Settings
     from igni_core.core.hooks.executor import HookExecutor
-    from igni_core.core.hooks.subagent_tool_hook import BypassGuardRef
+    from igni_core.core.hooks.subagent_tool_hook import BypassGuardRef, UncheckedRef
 
 
 def _build_agno_team(spec: TeamSpec) -> Any:
@@ -108,6 +108,7 @@ def _build_nested_toolkit(spec: NestedToolkitSpec) -> OrchestrateTools:
         current_depth=spec.depth,
         hook_executor=wiring.hook_executor,
         bypass_guard=wiring.bypass_guard,
+        unchecked=wiring.unchecked,
         session_id=wiring.session_id,
         hitl_coordinator=wiring.sinks.hitl_coordinator,
         project_dir=scope.project_dir,
@@ -139,6 +140,7 @@ class OrchestrateTools(Toolkit):
         project_dir: Path | None = None,
         budget: SpawnBudget | None = None,
         bypass_guard: BypassGuardRef | None = None,
+        unchecked: UncheckedRef | None = None,
     ):
         super().__init__(name="ember_orchestrate")
         self.scope = OrchestrateScope(
@@ -162,6 +164,7 @@ class OrchestrateTools(Toolkit):
             session_id=session_id,
             hook_executor=hook_executor,
             bypass_guard=bypass_guard,
+            unchecked=unchecked,
             sinks=StreamSinks(hitl_coordinator=hitl_coordinator),
         )
         self.register(self.spawn_agent)

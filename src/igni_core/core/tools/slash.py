@@ -86,6 +86,7 @@ _BLOCKED_MODE_COMMANDS: frozenset[str] = frozenset(
         "/plan",
         "/accept",
         "/bypass",
+        "/unchecked",
     }
 )
 

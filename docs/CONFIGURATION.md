@@ -906,6 +906,42 @@ permissions:
   keep running until they close. Opening and closing a terminal
   are written to the audit log ([SECURITY.md](SECURITY.md#6-audit-logging)).
 
+### Unchecked mode: `allow_unchecked`
+
+`unchecked` is the mode with **no checks at all**: every tool call runs.
+Turning it on removes, for that session:
+
+- every approval prompt;
+- the Bypass guard (`safety.bypass_guard`, rules and the Laya model);
+- the protected paths (`safety.protected_paths`, `.igni/settings*.json`
+  included) and the blocked commands (`safety.blocked_commands`);
+- the confirmation list (`safety.require_confirmation`: `git push`,
+  `pip install`, `docker run`, `terraform apply`, …);
+- every `deny` and `ask` rule, and the per-category levels.
+
+`PreToolUse` hooks still run, and so do the turn's limits. Every call made
+in it is written to the audit log with `"mode": "unchecked"`.
+
+It is closed unless something opens it, and only the person enters it: in
+the app's mode picker, or with `/unchecked on` (`/unchecked off` leaves it).
+It is never a starting mode — `permissions.mode: unchecked` starts in
+`default` — and a scheduled task, an app's workflow (`approvals`) or the
+agent itself cannot select it. Who may enter it:
+
+- **Under an organisation**, every tier that reaches the machine must
+  allow it. When igni is set up for an igni server (`api_url`, a signed-in
+  person or `group_policy.required`), the group's verified pack must carry
+  `allow_unchecked: true` — an org admin's switch on the group's page in
+  the portal. A pack that is missing or does not verify allows nothing.
+  Where a managed-settings file is deployed, it must itself say
+  `permissions.allow_unchecked: true`. `allow_bypass: false` or a mode
+  floor in either tier closes it too.
+- **On a desktop with no organisation** (no igni server set up, no
+  managed file) the person may enter it.
+
+When the organisation stops allowing it mid-session, the next call is
+decided in `default` (Ask) again.
+
 ## Air-gapped mode
 
 One switch for a deployment whose network has no route out. Once set, igni
@@ -1429,6 +1465,9 @@ igni --strict
 # CI/CD — auto-allows everything (use with caution)
 igni --auto-approve
 ```
+
+`unchecked` has no flag: it is entered only from a running session, and only
+where it is allowed — see [Unchecked mode](#unchecked-mode-allow_unchecked).
 
 ## Custom Agents
 

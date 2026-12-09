@@ -25,6 +25,7 @@ DONT_ASK = PermissionMode.DONT_ASK
 DEFAULT = PermissionMode.DEFAULT
 EDITS = PermissionMode.ACCEPT_EDITS
 BYPASS = PermissionMode.BYPASS_PERMISSIONS
+UNCHECKED = PermissionMode.UNCHECKED
 
 
 def _tier(**permissions) -> dict:
@@ -33,7 +34,7 @@ def _tier(**permissions) -> dict:
 
 class TestTheRanking:
     def test_plan_and_dont_ask_share_the_bottom_rank_then_it_loosens(self):
-        assert MODE_RANK == {PLAN: 0, DONT_ASK: 0, DEFAULT: 1, EDITS: 2, BYPASS: 3}
+        assert MODE_RANK == {PLAN: 0, DONT_ASK: 0, DEFAULT: 1, EDITS: 2, BYPASS: 3, UNCHECKED: 4}
 
     @pytest.mark.parametrize("mode", list(PermissionMode))
     def test_a_mode_is_always_as_strict_as_itself(self, mode):
@@ -133,8 +134,11 @@ class TestReadingTheTiers:
 
 
 class TestWhatIsRefused:
-    def test_an_empty_policy_refuses_nothing(self):
-        assert all(ModePolicy().refusal(mode) is None for mode in PermissionMode)
+    def test_an_empty_policy_refuses_nothing_but_unchecked(self):
+        assert all(
+            ModePolicy().refusal(mode) is None for mode in PermissionMode if mode is not UNCHECKED
+        )
+        assert ModePolicy().refusal(UNCHECKED) is not None
 
     def test_the_bypass_refusal_names_the_tier(self):
         policy = ModePolicy.from_tiers(None, _tier(allow_bypass=False))

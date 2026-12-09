@@ -303,6 +303,7 @@ Every built-in command, in the order the registry lists them:
 | `/plan` | Toggle plan mode (read-only sandbox, plan-then-execute) |
 | `/accept` | Toggle acceptEdits mode (auto-approve file edits) |
 | `/bypass` | Toggle bypassPermissions mode (auto-approve every tool — no HITL prompts) |
+| `/unchecked` | Toggle unchecked mode (every tool call runs with no check at all); only where allowed, and not listed by `/help` |
 | `/output-style` | List or switch the active output style (tone / verbosity) |
 | `/mcp` | Open the MCP servers panel |
 | `/programs` | Let a program answer approval requests |

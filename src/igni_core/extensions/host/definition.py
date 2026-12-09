@@ -2709,7 +2709,7 @@ OBJECTS = (
             prop(
                 "mode",
                 "str",
-                "`default`, `plan`, `acceptEdits` or `bypassPermissions`.",
+                "`default`, `plan`, `acceptEdits`, `bypassPermissions` or `unchecked`.",
                 changed_by=["mode_changed"],
             ),
         ),

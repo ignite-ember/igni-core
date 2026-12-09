@@ -34,10 +34,17 @@ class OrganisationPolicy:
                 managed_path_provider=ManagedPolicySource.platform_path,
                 group_policy_fetcher=lambda: cls._verified_pack(settings),
             )
-            ApprovalsInEffect.publish(organisation.approvals_policy(), organisation.mode_policy())
+            expects_pack = PackTrust.from_settings(settings).expects_pack
+            ApprovalsInEffect.publish(
+                organisation.approvals_policy(), organisation.mode_policy(expects_pack=expects_pack)
+            )
         except Exception as exc:  # noqa: BLE001 — what cannot be read is no policy: ask
             logger.warning("the organisation's policy could not be read (%s); asking", exc)
-            ApprovalsInEffect.publish(None, ApprovalsInEffect.limits())
+            limits = ApprovalsInEffect.limits()
+            if limits is not None:
+                # What cannot be read allows nothing new: unchecked closes.
+                limits = limits.model_copy(update={"allow_unchecked": False})
+            ApprovalsInEffect.publish(None, limits)
 
     @staticmethod
     def _verified_pack(settings: Settings) -> GroupPolicyPack | None:

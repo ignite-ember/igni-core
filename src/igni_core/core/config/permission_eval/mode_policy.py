@@ -16,12 +16,20 @@ project's config:
 With neither set — the case for anyone not under an organisation's
 policy — every mode is reachable, ``bypassPermissions`` included.
 
+``unchecked`` — every call runs, with no check at all — is the one mode
+that is closed unless something opens it. Every organisation tier that
+reaches the machine must allow it: a deployed managed-settings file with
+``permissions.allow_unchecked: true``, and, when igni is set up for an igni
+server, a verified group pack with ``allow_unchecked: true``. With neither
+tier present (a desktop with no organisation) it is open. Either way it is
+never a starting mode: only a live switch by the person enters it.
+
 The ranking
 -----------
 
 From strictest to loosest::
 
-    plan, dontAsk  <  default  <  acceptEdits  <  bypassPermissions
+    plan, dontAsk  <  default  <  acceptEdits  <  bypassPermissions  <  unchecked
 
 ``plan`` and ``dontAsk`` share the bottom rank and are deliberately not
 ordered against each other: ``plan`` runs read-only shell and web reads
@@ -47,6 +55,7 @@ MODE_RANK: dict[PermissionMode, int] = {
     PermissionMode.DEFAULT: 1,
     PermissionMode.ACCEPT_EDITS: 2,
     PermissionMode.BYPASS_PERMISSIONS: 3,
+    PermissionMode.UNCHECKED: 4,
 }
 
 
@@ -72,8 +81,9 @@ class ModePolicy(BaseModel):
     ``floors`` holds each organisation tier that set ``permissions.mode``,
     strictest first; a mode must satisfy every one of them, so the
     stricter of managed and group always wins. ``allow_bypass`` is
-    ``False`` if either tier says so. The sources name the tier, for the
-    refusal message.
+    ``False`` if either tier says so. ``allow_unchecked`` is ``False``
+    unless every tier that reaches the machine allows it, and so by
+    default. The sources name the tier, for the refusal message.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -86,18 +96,27 @@ class ModePolicy(BaseModel):
     bypass_source: str | None = None
     allow_terminal: bool = True
     terminal_source: str | None = None
+    allow_unchecked: bool = False
+    unchecked_source: str | None = None
 
     @classmethod
     def from_tiers(
         cls,
         managed: dict[str, Any] | None,
         group: dict[str, Any] | None,
+        *,
+        expects_pack: bool = True,
+        pack_allows_unchecked: bool = False,
     ) -> ModePolicy:
         """Build from the raw ``managed`` and ``group`` settings dicts.
 
         Not the merge's precedence: for a limit the stricter tier wins,
         whichever it is. A mode that does not parse sets no floor, and an
         ``allow_bypass`` or ``allow_terminal`` that is not a boolean is ignored.
+
+        ``expects_pack`` says igni is set up for an igni server, so a group
+        may reach this machine; ``pack_allows_unchecked`` says a verified
+        pack allows ``unchecked``. Both default to the closed side.
         """
         floors: list[ModeFloor] = []
         bypass_sources: list[str] = []
@@ -114,12 +133,22 @@ class ModePolicy(BaseModel):
             if perms.get("allow_terminal") is False:
                 terminal_sources.append(source)
         floors.sort(key=lambda f: MODE_RANK[f.mode])
+        unchecked_sources: list[str] = []
+        managed_perms = (managed or {}).get("permissions")
+        if managed and not (
+            isinstance(managed_perms, dict) and managed_perms.get("allow_unchecked") is True
+        ):
+            unchecked_sources.append(cls.MANAGED)
+        if expects_pack and pack_allows_unchecked is not True:
+            unchecked_sources.append(cls.GROUP)
         return cls(
             floors=tuple(floors),
             allow_bypass=not bypass_sources,
             bypass_source=" and ".join(bypass_sources) or None,
             allow_terminal=not terminal_sources,
             terminal_source=" and ".join(terminal_sources) or None,
+            allow_unchecked=not unchecked_sources,
+            unchecked_source=" and ".join(unchecked_sources) or None,
         )
 
     @property
@@ -146,10 +175,16 @@ class ModePolicy(BaseModel):
 
     def refusal(self, mode: PermissionMode) -> str | None:
         """Why ``mode`` may not be entered, or ``None`` if it may."""
-        if mode is PermissionMode.BYPASS_PERMISSIONS and not self.allow_bypass:
+        loosest = mode in (PermissionMode.BYPASS_PERMISSIONS, PermissionMode.UNCHECKED)
+        if loosest and not self.allow_bypass:
             return (
-                f"Error: bypassPermissions is turned off by your organisation's "
+                f"Error: {mode.value} is turned off by your organisation's "
                 f"{self.bypass_source or 'policy'} (permissions.allow_bypass: false)."
+            )
+        if mode is PermissionMode.UNCHECKED and not self.allow_unchecked:
+            return (
+                f"Error: unchecked is not allowed here: your organisation's "
+                f"{self.unchecked_source or 'policy'} does not allow it (allow_unchecked)."
             )
         for floor in self.floors:
             if not is_at_least_as_strict(mode, floor.mode):
@@ -162,6 +197,14 @@ class ModePolicy(BaseModel):
 
     def clamp_start(self, mode: PermissionMode) -> PermissionMode:
         """The mode a session starts in, given that it asked for ``mode``.
+
+        ``unchecked`` is never a starting mode: it starts as ``default``.
+        Otherwise as :meth:`clamp`.
+        """
+        return self.clamp(PermissionMode.DEFAULT if mode is PermissionMode.UNCHECKED else mode)
+
+    def clamp(self, mode: PermissionMode) -> PermissionMode:
+        """``mode`` as the policy allows it, for a session already running.
 
         A mode the policy refuses becomes the strictest floor the policy
         itself accepts, or ``default``, or — if even ``default`` is

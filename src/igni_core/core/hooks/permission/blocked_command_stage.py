@@ -26,6 +26,8 @@ class BlockedCommandStage(PermissionStage):
     Always runs — same threat model as :class:`ProtectedPathStage`.
     """
 
+    skipped_when_unchecked = True
+
     #: The functions that spawn shell commands.
     SHELL_TOOL_FUNCTIONS: ClassVar[frozenset[str]] = frozenset({"run_shell_command"})
 
