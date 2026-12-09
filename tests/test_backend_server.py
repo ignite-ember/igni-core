@@ -148,6 +148,8 @@ class TestFromParts:
             "_commands",
             # The folder's trust controller, built with the server.
             "_workspace_trust",
+            # Closes the session's Agno database once, after its last write.
+            "_database",
         }
         assert server.runtime is None
         assert (

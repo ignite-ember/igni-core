@@ -340,6 +340,8 @@ class BackendSupervisor:
         elif self._backend is not None:
             with contextlib.suppress(Exception):
                 await self._backend.shutdown()
+            with contextlib.suppress(Exception):
+                await self._backend.close_database()
 
         # Background processes are igni's, not one session's: every
         # session's window lists and stops them. They end with igni, once
