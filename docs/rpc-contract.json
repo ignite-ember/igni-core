@@ -14553,7 +14553,7 @@
         "$ref": "#/defs/NoArgs"
       },
       "correlate": null,
-      "doc": "List the sessions kept in this session's project.\n\nTakes no arguments. Returns a `session_list_result` message, sent\nin place of an `rpc_response`: each session's id, name, when it\nwas created and last updated, how many runs it has, a summary and\nthe agent it runs. A storage failure answers an empty list.",
+      "doc": "List the sessions of every project folder igni has kept sessions in.\n\nTakes no arguments. Returns a `session_list_result` message, sent\nin place of an `rpc_response`: each session's id, name, when it\nwas created and last updated, how many runs it has, a summary, the\nagent it runs and the project folder it is in. A folder that no\nlonger exists is left out. A storage failure answers an empty list.",
       "duration": "io",
       "may_stream": [],
       "reply": "message",
@@ -14562,7 +14562,7 @@
       },
       "scope": "session",
       "streams": [],
-      "summary": "List the sessions kept in this session's project.",
+      "summary": "List the sessions of every project folder igni has kept sessions in.",
       "timeout_seconds": 30
     },
     "list_workflow_events": {

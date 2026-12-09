@@ -50,6 +50,7 @@ class SessionsController:
         waiting_sessions: Callable[[], set[str]] | None = None,
         session_dir_lookup: Callable[[str], str | None] | None = None,
         session_marks: Callable[[], list[SessionReadRow]] | None = None,
+        other_folder_sessions: Callable[[str], Awaitable[list[SessionListRow]]] | None = None,
     ) -> None:
         self._session = session
         # session_id → the project folder it is bound to, so the sidebar
@@ -71,11 +72,15 @@ class SessionsController:
         # (:class:`~igni_core.core.session.session_reads.SessionReadStore`).
         # None → no chat is unread, and the list keeps persistence's order.
         self._session_marks = session_marks
+        # The chats of the other folders this backend's sessions were
+        # opened in, so the sidebar keeps every folder after a switch.
+        # None → only this session's folder is listed.
+        self._other_folder_sessions = other_folder_sessions
 
     async def list_sessions(self) -> msg.SessionListResult:
-        """List all sessions for this project. No cap — the FE has
-        virtualisation."""
+        """List the chats of this project and of every other folder used. No cap."""
         rows = await self._session.persistence.list_sessions(limit=None)
+        rows = rows + await self._other_folders_rows({r.session_id for r in rows})
         waiting = self._paused_sessions()
         marks = {m.session_id: m for m in self._marks()}
 
@@ -109,6 +114,17 @@ class SessionsController:
                 for row in rows
             ]
         )
+
+    async def _other_folders_rows(self, listed: set[str]) -> list[SessionListRow]:
+        """The other folders' chats not already listed; none when nothing reads them."""
+        if self._other_folder_sessions is None:
+            return []
+        try:
+            others = await self._other_folder_sessions(str(self._session.project_dir))
+        except Exception as exc:
+            logger.debug("session list: could not read the other folders' chats: %s", exc)
+            return []
+        return [row for row in others if row.session_id not in listed]
 
     def _marks(self) -> list[SessionReadRow]:
         """Each chat's read mark and last message; none when nothing keeps them."""
