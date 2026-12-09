@@ -66,6 +66,8 @@ from igni_core.core.hooks.turn_results import TurnResultHook
 from igni_core.core.mcp.hints import ToolHintsRegistry
 from igni_core.core.prompts.contributions import PromptContributions
 from igni_core.core.prompts.loader import PromptLoader
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
+from igni_core.core.sandbox_approvals.live_session import LiveSessionPolicy
 from igni_core.core.session.event_log_schema import (
     SessionEvent,
     SessionEventAppendResult,
@@ -138,6 +140,15 @@ class Session(SessionSurface):
                 tool_hints=tool_hints,
             ),
         ).compose()
+        # From here on the session follows the VM's approvals policy: a pack
+        # that lands after it started moves its mode, as a session starting
+        # then would have started.
+        self.live_policy = LiveSessionPolicy(
+            lambda: self.settings.permissions,
+            on_move=lambda mode: self.mode.set_permission_mode(mode.value),
+        )
+        self.live_policy.start()
+        ApprovalsInEffect.watch(self.live_policy)
 
     # ── Rebuilds ───────────────────────────────────────────────
 
