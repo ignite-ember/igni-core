@@ -51,6 +51,7 @@ class TestBackendRunMessageErrors:
         session = MagicMock()
         session.settings = SimpleNamespace(models=ModelsConfig(default="m"), limits=LimitsConfig())
         session.main_team = MagicMock()
+        session.refresh_group_for_step = AsyncMock()
 
         async def _failing_arun(*args, **kwargs):
             raise RuntimeError("Model API failure")
@@ -84,6 +85,7 @@ class TestBackendRunMessageErrors:
     async def test_hook_blocks_message(self):
         """UserPromptSubmit hook blocking should yield error, not crash."""
         session = MagicMock()
+        session.refresh_group_for_step = AsyncMock()
         session._inject_learnings = AsyncMock()
         # The run path checks guardrails before handing the message to the
         # model; a bare MagicMock returns something unawaitable.
