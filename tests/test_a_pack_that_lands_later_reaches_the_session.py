@@ -15,10 +15,15 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
+from igni_core.backend.server_context import ContextController
+from igni_core.core.config.group_policy.layout import GroupPolicyLayout
+from igni_core.core.config.group_policy.meta import PackMetaStore
 from igni_core.core.config.managed_policy import ManagedPolicySource
+from igni_core.core.config.models import ModelRegistry
 from igni_core.core.config.permission_eval.schemas import PermissionDecision, PermissionMode
 from igni_core.core.sandbox_approvals.enums import ApprovalsMode
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
@@ -124,6 +129,23 @@ def test_an_unchanged_policy_leaves_the_mode_the_person_chose_alone(tmp_path: Pa
     ApprovalsInEffect.publish(_sandbox(), None)
 
     assert session.permission_mode_value == PermissionMode.PLAN.value
+
+
+def test_a_client_can_see_the_mode_a_session_is_in_once_the_pack_landed(tmp_path: Path) -> None:
+    """What a runner reads before it starts an unattended run: already on the wire."""
+    session = build_session(tmp_path)
+    status = ContextController(
+        session=session,
+        settings=session.settings,
+        pending_store=MagicMock(),
+        models=ModelRegistry(session.settings),
+        pack_meta=PackMetaStore(GroupPolicyLayout(root=tmp_path / "gp")),
+    )
+    assert status.get_status().permission_mode == PermissionMode.DEFAULT.value
+
+    ApprovalsInEffect.publish(_sandbox(), None)
+
+    assert status.get_status().permission_mode == PermissionMode.BYPASS_PERMISSIONS.value
 
 
 # ── workflow runs ───────────────────────────────────────────────────
