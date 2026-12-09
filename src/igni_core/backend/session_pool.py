@@ -190,9 +190,9 @@ class SessionRuntime:
     # ── Lifetime ─────────────────────────────────────────────────
 
     async def shutdown_safely(self) -> ShutdownReport:
-        """Close the router, then shut the backend down, capturing failures into a typed
-        :class:`ShutdownReport` so the pool's evictor can surface
-        real teardown bugs instead of DEBUG-swallowing them.
+        """Close the router, shut the backend down, then close its database, capturing
+        failures into a typed :class:`ShutdownReport` so the pool's evictor can
+        surface real teardown bugs instead of DEBUG-swallowing them.
         """
         sid = self.backend.session_id
         try:
@@ -201,7 +201,18 @@ class SessionRuntime:
             await self.backend.shutdown()
         except Exception as exc:
             return ShutdownReport(ok=False, session_id=sid, error=str(exc))
+        finally:
+            await self._close_database()
         return ShutdownReport(ok=True, session_id=sid)
+
+    async def _close_database(self) -> None:
+        """Close the session's database after its naming task; a failure is only logged."""
+        try:
+            await self.backend.close_database(writing=set(self._auto_name_tasks))
+        except Exception:
+            logger.warning(
+                "closing session %s's database failed", self.backend.session_id, exc_info=True
+            )
 
     async def replay_waiting_approvals(self, request_id: str = "") -> None:
         """Show the session's approvals still waiting, to a window attaching.

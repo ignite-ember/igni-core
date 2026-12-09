@@ -28,14 +28,15 @@ Consumers:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from pydantic import BaseModel
 
 from igni_core.protocol import messages as msg
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    import asyncio
+    from collections.abc import AsyncIterator, Iterable
     from pathlib import Path
 
     from igni_core.backend.activity import SessionActivity
@@ -156,6 +157,7 @@ class BackendLike(Protocol):
     controllers: Controllers
 
     async def shutdown(self) -> None: ...
+    async def close_database(self, writing: Iterable[asyncio.Task[Any]] = ()) -> bool: ...
     def wire_queue_hook(self, queue: list[str]) -> None: ...
     def wire_orchestrate_progress(self, callback: OnProgress) -> None: ...
     def attach_runtime(self, runtime: SessionRuntime) -> None: ...

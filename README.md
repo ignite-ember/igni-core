@@ -120,7 +120,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.24**, and it is this repository's build: the `igni_core` module,
+**v1.0.25**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service, and the Homebrew formula
 installs the same package. The old name, `ignite-ember`, is retired: its
 releases are yanked from PyPI and there is no formula or command by it.
@@ -329,6 +329,10 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.25
+
+- **A session the server evicts, closes or shuts down closes its Agno database** (1.0.25), once its last save has finished: a long-running server no longer keeps one SQLite connection and worker thread per evicted session. See [v1.0.25.md](docs/releases/v1.0.25.md).
 
 ### v1.0.24
 

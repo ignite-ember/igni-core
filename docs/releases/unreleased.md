@@ -2,7 +2,11 @@
 
 What is merged on main since the last release. At the release it moves into `docs/releases/v<version>.md`.
 
-## Unchecked mode
+## Since 1.0.25
+
+1.0.25 is the latest release ([v1.0.25.md](v1.0.25.md)).
+
+### Unchecked mode
 
 A new permission mode, `unchecked`, runs every tool call with no check at
 all: no approval prompt, no Bypass guard, no protected paths, no blocked

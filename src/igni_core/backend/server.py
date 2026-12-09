@@ -14,10 +14,11 @@ controllers. Callers with a single use reach the controller directly
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import AsyncIterator, MutableSequence
+from collections.abc import AsyncIterator, Iterable, MutableSequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from igni_core.backend.activity import SessionActivity
 from igni_core.backend.backend_bootstrap import BackendBootstrap
@@ -29,6 +30,7 @@ from igni_core.backend.schemas_visualization import (
     VisualizationActionResult,
     VisualizationVerdictResult,
 )
+from igni_core.backend.session_database import SessionDatabase
 from igni_core.backend.workspace_trust_controller import WorkspaceTrustController, reload_settings
 from igni_core.core.broadcast_schema import BroadcastSink
 from igni_core.core.config.group_policy.gate import RunGate
@@ -180,6 +182,7 @@ class BackendServer:
         #: Messages typed during a run, durable — the runtime's queue.
         self.message_queue = message_queue
         self._runtime: SessionRuntime | None = None
+        self._database = SessionDatabase()
         # The slash-command router, built once. It holds the session
         # and two dispatchers, and neither carries state between
         # commands: the markdown tier discovers its commands per call,
@@ -286,6 +289,15 @@ class BackendServer:
 
     async def shutdown(self) -> None:
         await self.controllers.lifecycle.shutdown()
+
+    async def close_database(self, writing: Iterable[asyncio.Task[Any]] = ()) -> bool:
+        """Close the session's Agno database once ``writing`` and its saves are done."""
+        return await self._database.close(
+            self._session.db,
+            session_id=self.session_id,
+            run_going=self.processing,
+            writing=writing,
+        )
 
     def start_boot_background_services(self) -> None:
         self._session.startup.start_marketplace_refresh_background()
