@@ -20,7 +20,7 @@ import logging
 import time
 from pathlib import Path
 
-from sqlalchemy import Integer, PrimaryKeyConstraint, String, Text, select
+from sqlalchemy import Integer, PrimaryKeyConstraint, String, Text, func, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
@@ -94,3 +94,20 @@ class SessionDirectoryStore:
         except Exception as exc:
             logger.debug("get_dir failed for %s: %s", session_id, exc)
             return None
+
+    def folders(self) -> list[str]:
+        """Every folder a session was recorded in, the most recently used first."""
+        try:
+            with self._db.sync_session() as session:
+                latest = func.max(SessionDirectoryModel.updated_at)
+                return list(
+                    session.scalars(
+                        select(SessionDirectoryModel.project_dir)
+                        .where(self._db.scope.tenant_where(SessionDirectoryModel))
+                        .group_by(SessionDirectoryModel.project_dir)
+                        .order_by(latest.desc(), SessionDirectoryModel.project_dir)
+                    )
+                )
+        except Exception as exc:
+            logger.debug("folders failed: %s", exc)
+            return []

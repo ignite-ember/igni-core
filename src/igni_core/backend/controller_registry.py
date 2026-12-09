@@ -205,6 +205,7 @@ class ControllerRegistry:
             waiting_sessions=journal.waiting_sessions if journal is not None else None,
             session_dir_lookup=stores.directory_of,
             session_marks=stores.session_marks,
+            other_folder_sessions=stores.other_folder_sessions,
         )
 
         # One portal client, shared: sign-in and the group-policy fetch
