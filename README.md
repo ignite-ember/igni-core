@@ -120,7 +120,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.25**, and it is this repository's build: the `igni_core` module,
+**v1.0.26**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service, and the Homebrew formula
 installs the same package. The old name, `ignite-ember`, is retired: its
 releases are yanked from PyPI and there is no formula or command by it.
@@ -329,6 +329,11 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.26
+
+- **An "unchecked" permission mode** (1.0.26): every tool call runs with no check at all, only where the organisation allows it — the group's signed pack must carry `allow_unchecked` and a managed-settings file must allow it. It is entered only by the person, and a session that cannot use it stays where it was. See [v1.0.26.md](docs/releases/v1.0.26.md).
+- **The session list keeps every folder** (1.0.26): in Local mode, switching the working folder no longer empties the sidebar of the other folders' chats.
 
 ### v1.0.25
 
