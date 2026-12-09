@@ -40,6 +40,8 @@ preserve the existing ``list[dict]`` RPC contract):
 * :class:`WorkflowTurn` — a workflow run's card, spliced from the
   session event log's ``workflow_event`` entries, so a chat reopened
   after the run shows the run again.
+* :class:`UserShellTurn` — a ``$`` command and its output, spliced from
+  the session event log's ``user_shell`` entries where it was run.
 """
 
 from __future__ import annotations
@@ -54,6 +56,7 @@ from igni_core.backend.schemas_history import (
     PlanTurn,
     TeamTurn,
     ToolTurn,
+    UserShellTurn,
     VisualizationTurn,
     WorkflowTurn,
 )
@@ -62,6 +65,7 @@ from igni_core.backend.server_history_walker import RunWalker
 from igni_core.core.session.event_log_schema import (
     SessionEvent,
     TeamProgressEntry,
+    UserShellEntry,
     VisualizationDeltaPayload,
     WorkflowEventEntry,
 )
@@ -148,6 +152,7 @@ class ChatHistoryRebuilder:
         self._splice_team_cards(out, event_log)
         self._splice_visualizations(out, event_log)
         self._splice_workflow_runs(out, event_log)
+        self._splice_user_shell(out, event_log)
         return out
 
     async def _event_log_of(self, session_id: str) -> list[SessionEvent]:
@@ -364,6 +369,26 @@ class ChatHistoryRebuilder:
         # pushed the turns that follow down by ``n``.
         for n, (target, _, turn) in enumerate(placements):
             out.insert(target + n, turn)
+
+    def _splice_user_shell(self, out: list[ChatTurn], event_log: list[SessionEvent]) -> None:
+        """Put each ``$`` command back where it was run.
+
+        A ``$`` command is an RPC, not a run: Agno keeps no trace of it,
+        so a reopened chat lost it. The event log keeps one entry per
+        command, and each goes after the last chat turn written before it.
+        """
+        commands = [entry for entry in event_log if isinstance(entry, UserShellEntry)]
+        for entry in sorted(commands, key=lambda e: e.seq):
+            finished_at = entry.timestamp_ms // 1000
+            turn = UserShellTurn(
+                created_at=finished_at,
+                command=entry.payload.command,
+                output=entry.payload.output,
+                exit_code=entry.payload.exit_code,
+                backgrounded=entry.payload.backgrounded,
+                seq=entry.seq,
+            )
+            out.insert(self._position_of(out, finished_at), turn)
 
     @staticmethod
     def _position_of(out: list[ChatTurn], started_at: int) -> int:

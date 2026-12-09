@@ -346,6 +346,8 @@
       "run_id",
       "session_id",
       "summary",
+      "tool_call_id",
+      "tool_name",
       "type"
     ],
     "tool_error": [
@@ -355,16 +357,20 @@
       "parent_run_id",
       "run_id",
       "session_id",
+      "tool_call_id",
+      "tool_name",
       "type"
     ],
     "tool_started": [
       "args_summary",
+      "edit",
       "event_seq",
       "friendly_name",
       "id",
       "parent_run_id",
       "run_id",
       "session_id",
+      "tool_call_id",
       "tool_name",
       "type"
     ],

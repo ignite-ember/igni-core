@@ -219,6 +219,7 @@ class TestToolEvents:
         await handler.run()
         (done,) = sinks.of(ToolCompletedEvent)
         assert done.result == "r" * 60 + "..."
+        assert done.output == result
         assert done.is_error is False
         assert done.tool_call_id == "c1"
         assert handler.state.log[-1].endswith(result)
@@ -270,6 +271,7 @@ class TestToolEvents:
         (done,) = sinks.of(ToolCompletedEvent)
         assert done.is_error is True
         assert done.result == "e" * 200
+        assert done.output == err
         assert done.tool == "edit" and done.tool_call_id == "c9"
         assert handler.state.log[-1].endswith("ERROR: " + err)
         assert handler.state.current_tool is None

@@ -28,6 +28,8 @@ from typing import Annotated, Literal
 import jiter
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from igni_core.protocol.wire_text_cap import WireTextCap
+
 
 class OrchestrateEventBase(BaseModel):
     """What every orchestrate event carries.
@@ -86,7 +88,37 @@ class ToolCompletedEvent(OrchestrateEventBase):
         default="",
         description="Preview of the tool output, or the error message when `is_error` is true; may be truncated. Empty when none.",
     )
+    output: str = Field(
+        default="",
+        description="The tool's whole output, or the whole error message when `is_error` is "
+        "true, cut only at the wire's size cap. Empty when none.",
+    )
+    output_truncated: bool = Field(
+        default=False, description="True when `output` was cut at the wire's size cap."
+    )
     is_error: bool = Field(default=False, description="True when the tool call failed.")
+
+    @classmethod
+    def of_call(
+        cls,
+        *,
+        agent_path: str,
+        tool: str,
+        tool_call_id: str | None,
+        preview: str,
+        output: str,
+        is_error: bool,
+    ) -> ToolCompletedEvent:
+        """The event for a finished call, its whole ``output`` cut at the wire's cap."""
+        return cls(
+            agent_path=agent_path,
+            tool=tool,
+            tool_call_id=tool_call_id,
+            result=preview,
+            output=WireTextCap.cut(output),
+            output_truncated=WireTextCap.exceeds(output),
+            is_error=is_error,
+        )
 
 
 class AgentStartedEvent(OrchestrateEventBase):

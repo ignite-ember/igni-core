@@ -174,6 +174,7 @@ class TestTools:
         )
         message = _handler(ToolCompletedHandler).build(event)
         assert message == msg.ToolCompleted(
+            tool_name="t",
             summary="the summary",
             full_result="all fine",
             has_markup=True,

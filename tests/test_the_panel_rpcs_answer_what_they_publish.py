@@ -58,6 +58,9 @@ class _Backend:
         self.project_dir = project_dir
         self.asked: list[tuple[str, Any]] = []
 
+    async def record_event(self, draft: Any) -> None:
+        self.asked.append(("record_event", draft))
+
     def read_file(self, path: str) -> dict[str, Any]:
         self.asked.append(("read_file", path))
         return {"path": path, "contents": "x", "size": 1, "language": "text"}
