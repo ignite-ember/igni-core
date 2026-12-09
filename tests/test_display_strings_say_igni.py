@@ -1,7 +1,7 @@
 """Text a user reads says `igni`, never a bare `Ember`.
 
 The product is `igni`; `ignite-ember` is the organisation (the GitHub
-org, the npm scope, the tap), and a bare `ember` is neither. `test_env_var_prefix.py` enforces that for
+org, the npm scope), and a bare `ember` is neither. `test_env_var_prefix.py` enforces that for
 environment variables. This file does it for the other class that reaches
 people: **display strings in the client shells.**
 

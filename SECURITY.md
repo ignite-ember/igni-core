@@ -27,7 +27,7 @@ you rather than going quiet.
 ## Please do not open a public issue first
 
 The source is public, so it is fair to ask why. Because every copy of igni
-is **installed** — from PyPI, Homebrew or a desktop installer — and each one is upgraded when its
+is **installed** — from PyPI or a desktop installer — and each one is upgraded when its
 owner gets round to it. A public report is exploitable against every
 installation that has not upgraded yet, and there is no vendor-operated
 service anybody can patch centrally to protect them. Only the macOS desktop
@@ -70,8 +70,7 @@ Security tab is for.
 
 **In scope:** everything this repository publishes —
 
-* the `igni-core` package on PyPI (the `igni` CLI and backend), and its
-  Homebrew formula;
+* the `igni-core` package on PyPI (the `igni` CLI and backend);
 * the desktop app (macOS, Windows, Linux installers on the GitHub
   release) and its updater;
 * the shared web UI in `clients/web`;

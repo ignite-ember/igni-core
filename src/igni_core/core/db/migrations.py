@@ -63,7 +63,7 @@ class Migrator:
         # ``alembic.ini`` and ``migrations/`` live inside the
         # ``igni_core`` package (``src/igni_core/alembic.ini``,
         # ``src/igni_core/migrations/``) so non-source-tree installs
-        # (Homebrew, pipx, system pip) ship them as package data.
+        # (pipx, uv tool, system pip) ship them as package data.
         # ``parents[2]`` walks ``db/migrations.py → db → core → igni_core``.
         self._package_root: Path = (
             package_root if package_root is not None else Path(__file__).resolve().parents[2]
@@ -89,8 +89,7 @@ class Migrator:
         raise FileNotFoundError(
             f"alembic.ini and migrations/ missing from package at {self._package_root}. "
             "This usually means the wheel was built without package-data — "
-            "reinstall via `pip install --force-reinstall igni-core` or "
-            "`brew reinstall igni-core`."
+            "reinstall via `pip install --force-reinstall igni-core`."
         )
 
     def upgrade_to_head(self, target: DatabaseTarget) -> None:

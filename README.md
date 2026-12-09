@@ -105,25 +105,24 @@ of its own.
 ## Quick Start
 
 ```bash
-brew install ignite-ember/tap/igni-core  # or: pip install igni-core, or: uv tool install igni-core
+uv tool install igni-core  # or: pip install igni-core
 cd your-project
 igni --read-only -m "In one sentence, what does this project do?"
 ```
 
-`igni` is the command, and the only one pip, uv and the Homebrew formula
-install. igni is supported on Apple Silicon macOS and x86-64 Linux: it
-searches code with ripgrep: the formula brings Homebrew's, pip
-and uv bring the PyPI package on macOS arm64 and Linux x86_64, and
-elsewhere you install `rg` yourself (`brew install ripgrep`, `sudo apt
-install ripgrep`) — see [Quickstart](QUICKSTART.md#install). On the command line it runs **one task and exits** (`-m`, or `-p` for a
+`igni` is the command, and the only one pip and uv install. igni is
+supported on Apple Silicon macOS and x86-64 Linux: it searches code with
+ripgrep: pip and uv bring the PyPI package on macOS arm64 and Linux
+x86_64, and elsewhere you install `rg` yourself (`brew install ripgrep`,
+`sudo apt install ripgrep`) — see [Quickstart](QUICKSTART.md#install). On the command line it runs **one task and exits** (`-m`, or `-p` for a
 pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
 **v1.0.26**, and it is this repository's build: the `igni_core` module,
-the `igni` command and the decisions service, and the Homebrew formula
-installs the same package. The old name, `ignite-ember`, is retired: its
-releases are yanked from PyPI and there is no formula or command by it.
+the `igni` command and the decisions service. The old name,
+`ignite-ember`, is retired: its releases are yanked from PyPI and there
+is no command by it.
 
 **Why `--read-only`.** A headless run cannot ask before it runs a command,
 so decide up front what it may do. igni reads files with the shell, which
@@ -373,13 +372,13 @@ are the highlights an upgrade has to know about.
 ### v1.0.5 → v1.0.14
 
 - **A change an admin makes to a person's group reaches igni at once** (1.0.14). igni server's notification stream now sends a `policy` event when the person is moved to another group, taken out of one, or their group is deleted, and when their group's mode changes. igni fetches the group pack the moment it arrives, rather than at its next poll, so the desktop app switches between the computer and the cloud within seconds. The account-only backend the desktop runs while igni runs in the cloud follows the stream for this event too, and fetches the pack again after every reconnect.
-- **The `ignite-ember` name and command are retired** (1.0.5). The package is `igni-core` and the command is `igni`; nothing is published or installed under the old name any more. Every `ignite-ember` release on PyPI is yanked, the `ignite-ember` console script is gone from the package, and the Homebrew tap has a single formula, `igni-core` — `ignite-ember/tap/ignite-ember` no longer resolves. Install with `pip install igni-core`, `uv tool install igni-core` or `brew install ignite-ember/tap/igni-core`; a script that runs `ignite-ember` has to run `igni`.
+- **The `ignite-ember` name and command are retired** (1.0.5). The package is `igni-core` and the command is `igni`; nothing is published or installed under the old name any more. Every `ignite-ember` release on PyPI is yanked and the `ignite-ember` console script is gone from the package. Install with `pip install igni-core` or `uv tool install igni-core`; a script that runs `ignite-ember` has to run `igni`.
 - **On Linux, `ripgrep` installs from a wheel on Ubuntu 22.04, Debian 12 and RHEL 9 too** (1.0.6). igni-core required `ripgrep~=15.1.0`, whose only Linux wheel is `manylinux_2_39` (glibc 2.39, Ubuntu 24.04 and later); on an older glibc, `pip install igni-core` and the desktop app's first-launch install fell to the sdist and had to compile it with Rust. Linux x86_64 now pins `ripgrep==14.1.0`, whose `manylinux_2_17` wheel runs on any glibc since 2.17; macOS arm64 keeps 15.1. An `rg` on `PATH` is still used first.
 - **`pip install igni-core` works where PyPI's `ripgrep` has no wheel** (1.0.5). The `ripgrep` package is required only on macOS arm64 and Linux x86_64, the platforms it ships wheels for; its sdist needs Rust, so on Linux arm64 and Intel macOS the install used to fail. An `rg` on `PATH` is always used first; the package's binary is found even when the venv is not on `PATH` (a `uv tool` install, the desktop app) and is put on the agent shell's `PATH` after the user's own. With no `rg` at all, code search falls back to a slower walk and the log says how to install ripgrep (`brew install ripgrep`, `sudo apt install ripgrep`).
 
 ### The split release (v1.0.3 → v1.0.4)
 
-- **`igni-core` is on PyPI.** v1.0.4 is the first release published under igni's own name: `pip install 'igni-core[decisions]==1.0.4'` installs the `igni_core` module, the `igni` command and the decisions service. The `ignite-ember` name that 1.0.4 also shipped as an alias is retired since: its PyPI releases are yanked, and the Homebrew formula is `igni-core`.
+- **`igni-core` is on PyPI.** v1.0.4 is the first release published under igni's own name: `pip install 'igni-core[decisions]==1.0.4'` installs the `igni_core` module, the `igni` command and the decisions service. The `ignite-ember` name that 1.0.4 also shipped as an alias is retired since: its PyPI releases are yanked.
 - **The cloud layer is its own package.** `igni-cloud` holds the PostgreSQL storage and the producer/guest binding, found through the `igni.layers` and `igni.storage` entry points, rather than inside the core.
 - **The wire contract is typed.** The messages the backend and the app exchange have one definition, checked from both sides — the app's client is igni-core's contract, byte for byte.
 - **One module per concern.** The backend is split into modules that each own one thing — settings, auth, the cloud, the tools, the transport — behind interfaces the tests can substitute. Nothing reaches into another's internals.
@@ -472,12 +471,12 @@ are the highlights an upgrade has to know about.
 To upgrade igni to the latest version:
 
 ```bash
-brew upgrade ignite-ember/tap/igni-core
+uv tool upgrade igni-core
 ```
 
-If `brew upgrade` doesn't work or you encounter issues, manually reinstall:
+or, for a pip install:
 
 ```bash
-brew uninstall igni-core && brew untap ignite-ember/tap && brew install ignite-ember/tap/igni-core
+pip install --upgrade igni-core
 ```
 

@@ -1,7 +1,7 @@
 """Where ``rg`` comes from.
 
 ripgrep is the user's own install first: an ``rg`` on ``PATH`` (Homebrew,
-apt, the formula's ``depends_on "ripgrep"``) always wins. The PyPI
+apt, dnf) always wins. The PyPI
 ``ripgrep`` package is the second source. igni-core requires it only where
 it has a wheel (macOS arm64, Linux x86_64) — elsewhere its sdist needs Rust,
 and requiring it made ``pip install igni-core`` fail there. When it is

@@ -19,8 +19,8 @@ Cross-tool support is **enabled by default** — igni reads `CLAUDE.md` files, `
 ## Quick Start (for Claude Code users)
 
 ```bash
-brew install ignite-ember/tap/igni-core
-# or: pip install 'igni-core[decisions]==1.0.4'
+pip install 'igni-core[decisions]==1.0.4'
+# or: uv tool install igni-core
 
 igni login                            # sign in to your igni server account
 igni -m "explain this repository"      # run one task from the terminal
@@ -194,7 +194,7 @@ models:
 
 ### Minimal (just switch)
 
-- [ ] `brew install ignite-ember/tap/igni-core` (or `pip install igni-core`, or `uv tool install igni-core`)
+- [ ] `pip install igni-core` or `uv tool install igni-core`
 - [ ] `igni login` — sign in to your igni server account
 - [ ] Run `igni -m "…"` — it automatically picks up:
   - `.mcp.json` (your MCP servers)
