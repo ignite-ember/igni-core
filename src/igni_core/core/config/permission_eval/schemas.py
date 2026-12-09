@@ -49,7 +49,9 @@ class PermissionMode(StrEnum):
     (never prompt, deny unmatched). ``ACCEPT_EDITS`` auto-approves
     file mutation tools. ``BYPASS_PERMISSIONS`` runs without
     prompts unless an explicit deny / ask rule matches.
-    ``PLAN`` forbids source edits entirely.
+    ``PLAN`` forbids source edits entirely. ``UNCHECKED`` runs every
+    call with no check at all — no rule, guard, protected path or blocked
+    command — and only where the organisation allows it (``ModePolicy``).
     """
 
     DEFAULT = "default"
@@ -57,6 +59,7 @@ class PermissionMode(StrEnum):
     ACCEPT_EDITS = "acceptEdits"
     BYPASS_PERMISSIONS = "bypassPermissions"
     PLAN = "plan"
+    UNCHECKED = "unchecked"
 
 
 class PermissionDecision(Enum):

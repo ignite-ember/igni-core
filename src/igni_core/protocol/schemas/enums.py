@@ -247,6 +247,9 @@ class PermissionModeName(StrEnum):
     * ``bypassPermissions``: run everything without asking, unless a rule
       says to refuse or to ask.
     * ``plan``: plan only; source files are not edited.
+    * ``unchecked``: run every tool call with no check at all — no rule,
+      safety guard, protected path or blocked command; only where the
+      organisation allows it.
     * ``unknown``: a value this version does not recognise.
     """
 
@@ -258,6 +261,7 @@ class PermissionModeName(StrEnum):
     ACCEPT_EDITS = "acceptEdits"
     BYPASS_PERMISSIONS = "bypassPermissions"
     PLAN = "plan"
+    UNCHECKED = "unchecked"
     UNKNOWN = "unknown"
 
     @classmethod

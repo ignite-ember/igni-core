@@ -26,6 +26,7 @@ from igni_core.core.config.permission_eval.strategies import (
     DontAskMode,
     PermissionModeStrategy,
     PlanMode,
+    UncheckedMode,
 )
 from igni_core.core.mcp.hints import ToolHints, ToolHintsRegistry
 
@@ -78,6 +79,7 @@ def test_for_mode_returns_the_one_shared_strategy_of_each_mode() -> None:
         PermissionMode.ACCEPT_EDITS: AcceptEditsMode,
         PermissionMode.BYPASS_PERMISSIONS: BypassPermissionsMode,
         PermissionMode.PLAN: PlanMode,
+        PermissionMode.UNCHECKED: UncheckedMode,
     }
     assert set(expected) == set(PermissionMode)
     for mode, cls in expected.items():
@@ -126,6 +128,7 @@ HINT_TABLE = {
     PermissionMode.ACCEPT_EDITS: [DEFER, DEFER, ALLOW, DEFER, DEFER],
     PermissionMode.BYPASS_PERMISSIONS: [ALLOW, ALLOW, ALLOW, ALLOW, ALLOW],
     PermissionMode.PLAN: [ALLOW, ALLOW, DENY, DENY, DENY],
+    PermissionMode.UNCHECKED: [ALLOW, ALLOW, ALLOW, ALLOW, ALLOW],
 }
 
 

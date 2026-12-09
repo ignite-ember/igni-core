@@ -55,7 +55,9 @@ class HelpCommand:
         from igni_core.backend.builtin_command_registry import BUILTIN_REGISTRY
 
         lines = ["## Commands", ""]
-        lines += [f"- `{e.slash}` — {e.description}" for e in BUILTIN_REGISTRY.entries()]
+        lines += [
+            f"- `{e.slash}` — {e.description}" for e in BUILTIN_REGISTRY.entries() if e.listed
+        ]
         lines += ["", "## Topics", ""]
         lines.append(", ".join(f"`/help {name}`" for name in self._catalog.names()))
         return "\n".join(lines)

@@ -29,9 +29,15 @@ class ModeLimits:
 
     @classmethod
     def clamp(cls, mode: PermissionMode) -> PermissionMode:
-        """``mode`` as the limits in effect allow it."""
+        """``mode`` as the limits in effect allow it; ``unchecked`` needs limits that allow it."""
         limits = cls._limits
-        return limits.clamp_start(mode) if limits is not None else mode
+        if limits is None:
+            # Late: this leaf imports nothing back at load time. No limits read
+            # is no organisation's word, and the empty policy keeps unchecked shut.
+            from igni_core.core.config.permission_eval.mode_policy import ModePolicy
+
+            limits = ModePolicy()
+        return limits.clamp(mode)
 
 
 __all__ = ["ModeLimits"]

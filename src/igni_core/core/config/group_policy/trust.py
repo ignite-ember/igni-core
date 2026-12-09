@@ -59,6 +59,11 @@ class PackTrust(BaseModel):
             required=required if isinstance(required, bool) else False,
         )
 
+    @property
+    def expects_pack(self) -> bool:
+        """Whether a group may reach this machine: an igni server set up, someone signed in, or a pack required."""
+        return self.api_url is not None or self.session.subject is not None or self.required
+
     def may_fetch_unpinned_keys(self) -> bool:
         """Whether a JWKS fetched from ``api_url`` may be trusted without a pin.
 

@@ -486,7 +486,8 @@ class StatusUpdate(Message):
         default="default",
         description=(
             "The active permission mode: `default`, `plan`, `acceptEdits`, "
-            "`bypassPermissions` or `dontAsk`. Other values may appear; treat them as unknown."
+            "`bypassPermissions`, `dontAsk` or `unchecked`. Other values may appear; treat "
+            "them as unknown."
         ),
     )
     # Passed through untyped: the BE has no use for these values, and

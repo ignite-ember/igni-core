@@ -31,6 +31,8 @@ class ProtectedPathStage(PermissionStage):
     CC's bypass-resistant scoped-deny threat model.
     """
 
+    skipped_when_unchecked = True
+
     #: The file-toolkit functions that write to the filesystem.
     WRITE_TOOL_FUNCTIONS: ClassVar[frozenset[str]] = frozenset(
         {

@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from igni_core.core.config.accumulator import SettingsAccumulator
+from igni_core.core.config.group_policy.trust import PackTrust
 from igni_core.core.config.managed_policy import ManagedPolicySource
 from igni_core.core.config.merge_plan import SettingsMergePlan
 from igni_core.core.config.organisation_tiers import OrganisationTiers
@@ -93,7 +94,9 @@ class SettingsLoader:
         Clamped here, after every tier, so ``--auto-approve`` cannot start a
         session in ``bypassPermissions`` when the organisation forbids it.
         """
-        policy = organisation.mode_policy()
+        policy = organisation.mode_policy(
+            expects_pack=PackTrust.from_settings(settings).expects_pack
+        )
         approvals = organisation.approvals_policy()
         if organisation.group_policy_fetcher is not None:
             # A load that never read the pack says nothing about it, so it publishes nothing.

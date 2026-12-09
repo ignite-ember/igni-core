@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, ClassVar
 
+from igni_core.core.config.permission_eval.schemas import PermissionMode
 from igni_core.core.sandbox_approvals.enums import ApprovalsMode
 from igni_core.core.sandbox_approvals.mode_limits import ModeLimits
 from igni_core.core.sandbox_approvals.run_mode import RunPermissionMode
@@ -62,7 +63,11 @@ class ApprovalsInEffect:
         if vm is not None and vm.mode.is_unattended:
             # The VM's approvals policy is its sessions' mode; the group's limits still clamp it.
             mode = vm.mode.permission_mode
-        clamped = limits.clamp_start(mode) if limits is not None else mode
+        if limits is not None:
+            clamped = limits.clamp_start(mode)
+        else:
+            # Unchecked is never a starting mode, policy or none.
+            clamped = PermissionMode.DEFAULT if mode is PermissionMode.UNCHECKED else mode
         if clamped is not mode:
             logger.warning(
                 "Starting permission mode %s is not allowed by your organisation's "

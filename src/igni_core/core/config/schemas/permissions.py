@@ -97,6 +97,11 @@ class PermissionsConfig(BaseModel):
     #: open one. Honoured only from the managed-settings file or the group
     #: policy, exactly like ``allow_bypass``.
     allow_terminal: bool = True
+    #: ``true`` in the managed-settings file lets ``unchecked`` mode be
+    #: entered where that file is deployed (the group pack has its own
+    #: ``allow_unchecked``). Read only from the managed file, like
+    #: ``allow_bypass``; a user's or a project's value changes nothing.
+    allow_unchecked: bool = False
     #: ``--read-only``: plan-mode reads for the whole session, with no
     #: questions. A shell command built only from the read-only allow-list
     #: runs, as do the web tools (a search or a GET) and an extension's tools

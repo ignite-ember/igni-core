@@ -56,7 +56,8 @@ class TestTheOverview:
         text = help_overview()
         assert text.startswith("## Commands\n")
         for entry in BUILTIN_REGISTRY.entries():
-            assert f"- `{entry.slash}` — {entry.description}" in text
+            listed = f"- `{entry.slash}` — {entry.description}" in text
+            assert listed is entry.listed, entry.slash
 
     def test_it_lists_every_topic(self):
         text = help_overview()

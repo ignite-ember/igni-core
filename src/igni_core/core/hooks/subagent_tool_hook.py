@@ -46,6 +46,8 @@ from igni_core.core.limits.tool_gate import ToolLimitGate
 
 #: The session's Bypass guard, read per call: a reload builds a new one.
 BypassGuardRef = Callable[[], BypassGuard | None]
+#: Whether the session is in ``unchecked`` mode, read per call.
+UncheckedRef = Callable[[], bool]
 
 
 class SafetyLists(Protocol):
@@ -80,11 +82,13 @@ class SubAgentToolHook(AgnoCallableAdapter):
         session_id: str,
         bypass_guard: BypassGuardRef | None = None,
         safety: SafetyLists | None = None,
+        unchecked: UncheckedRef | None = None,
     ) -> None:
         self._mark_as_coroutine()
         self._firer = HookFirer(executor, session_id) if executor is not None else None
         self._bypass_guard = bypass_guard
         self._safety_stages = _safety_stages(safety)
+        self._unchecked = unchecked
         self._gate = ToolLimitGate()
 
     @classmethod
@@ -95,6 +99,7 @@ class SubAgentToolHook(AgnoCallableAdapter):
         session_id: str,
         bypass_guard: BypassGuardRef | None = None,
         safety: SafetyLists | None = None,
+        unchecked: UncheckedRef | None = None,
     ) -> list[Any]:
         """``hooks`` with this one first, outermost; unchanged with no
         executor, no guard and no safety lists."""
@@ -103,7 +108,7 @@ class SubAgentToolHook(AgnoCallableAdapter):
             return existing
         if any(isinstance(h, cls) for h in existing):
             return existing
-        return [cls(executor, session_id, bypass_guard, safety), *existing]
+        return [cls(executor, session_id, bypass_guard, safety, unchecked), *existing]
 
     async def __call__(
         self,
@@ -129,13 +134,15 @@ class SubAgentToolHook(AgnoCallableAdapter):
                 return refusal
             hook_allowed = pre.permission_decision is PermissionDecision.ALLOW
         # Always run, as in the main pipeline: a hook's allow does not unlock them.
+        # Only ``unchecked`` mode skips them, and the guard with them.
         ctx = ToolCallContext(name=name, func=func, args=call_args, agent=agent, team=team)
-        for stage in self._safety_stages:
+        unchecked = self._unchecked is not None and self._unchecked()
+        for stage in () if unchecked else self._safety_stages:
             outcome = await stage.evaluate(ctx)
             if isinstance(outcome, Block):
                 return outcome.message
         # As in the main agent's pipeline: last, and a hook's allow skips it.
-        guard = self._bypass_guard() if self._bypass_guard is not None else None
+        guard = self._bypass_guard() if self._bypass_guard is not None and not unchecked else None
         if guard is not None and not hook_allowed:
             caller = getattr(agent, "name", None)
             refusal = await guard.check(name, call_args, [caller] if caller else [])
@@ -179,4 +186,4 @@ class SubAgentToolHook(AgnoCallableAdapter):
         return None
 
 
-__all__ = ["BypassGuardRef", "SafetyLists", "SubAgentToolHook", "safety_of"]
+__all__ = ["BypassGuardRef", "SafetyLists", "SubAgentToolHook", "UncheckedRef", "safety_of"]

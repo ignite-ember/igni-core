@@ -210,6 +210,20 @@ class BypassModeToggle(ModeToggle):
     )
 
 
+class UncheckedModeToggle(ModeToggle):
+    """``/unchecked`` — enter/exit :attr:`PermissionMode.UNCHECKED`."""
+
+    command_name: str = "/unchecked"
+    target: PermissionMode = PermissionMode.UNCHECKED
+    enter_tail: str = (
+        "\n\nYou are now in **unchecked mode**. Every tool call runs with no "
+        "check at all: no approval, no Bypass guard, no protected paths, no "
+        "blocked commands, no confirmation list and no deny or ask rules. "
+        "Use `/unchecked off` to leave the mode."
+    )
+    exit_tail: str = "\n\nUnchecked mode exited. Tool calls are checked again."
+
+
 class ModesCommand:
     """Coordinator for the three permission-mode toggles.
 
@@ -224,6 +238,7 @@ class ModesCommand:
     PLAN: ClassVar[ModeToggle] = PlanModeToggle()
     ACCEPT: ClassVar[ModeToggle] = AcceptModeToggle()
     BYPASS: ClassVar[ModeToggle] = BypassModeToggle()
+    UNCHECKED: ClassVar[ModeToggle] = UncheckedModeToggle()
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -261,6 +276,14 @@ class ModesCommand:
         ``ask`` step is skipped.
         """
         return await self._run(args, type(self).BYPASS)
+
+    async def unchecked(self, args: str) -> CommandResult:
+        """Toggle the session in/out of unchecked mode: every call runs, nothing is checked.
+
+        Refused unless the organisation allows it (``ModePolicy``); the
+        agent cannot reach it (``slash_command`` blocks it).
+        """
+        return await self._run(args, type(self).UNCHECKED)
 
     # ── Shared toggle mechanics ─────────────────────────────────
 
@@ -323,6 +346,11 @@ class ModesCommand:
         """See :meth:`bypass`."""
         return await cls(handler.session).bypass(args)
 
+    @classmethod
+    async def unchecked_command(cls, handler: CommandHandler, args: str) -> CommandResult:
+        """See :meth:`unchecked`."""
+        return await cls(handler.session).unchecked(args)
+
 
 # Module-level bindings for the builtin-command-registry import
 # contract. Python's classmethod descriptor auto-binds ``cls``, so
@@ -332,3 +360,4 @@ class ModesCommand:
 cmd_plan = ModesCommand.plan_command
 cmd_accept = ModesCommand.accept_command
 cmd_bypass = ModesCommand.bypass_command
+cmd_unchecked = ModesCommand.unchecked_command

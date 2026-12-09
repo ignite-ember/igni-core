@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
-from igni_core.core.config.permission_eval import PermissionEvaluator
+from igni_core.core.config.permission_eval import PermissionEvaluator, PermissionMode
 from igni_core.core.hooks.bypass_guard import BypassGuard
 from igni_core.core.hooks.hook_firer import HookFirer
 from igni_core.core.hooks.permission.blocked_command_stage import BlockedCommandStage
@@ -24,11 +24,22 @@ class PermissionPipeline:
     """Runs its stages in order; the first :class:`Block` decides.
 
     After an :class:`AllowSkip` the stages a hook's ``allow`` may skip
-    are skipped, and the rest still run.
+    are skipped, and the rest still run. In ``unchecked`` mode, read once
+    per call, the safety stages are skipped.
     """
 
-    def __init__(self, stages: Sequence[PermissionStage]) -> None:
+    def __init__(
+        self, stages: Sequence[PermissionStage], unchecked: Callable[[], bool] | None = None
+    ) -> None:
         self._stages = tuple(stages)
+        self._unchecked = unchecked
+
+    @staticmethod
+    def unchecked_of(evaluator: PermissionEvaluator | None) -> Callable[[], bool] | None:
+        """Whether ``evaluator`` is in ``unchecked`` mode, read per call; ``None`` without one."""
+        if evaluator is None:
+            return None
+        return lambda: evaluator.mode is PermissionMode.UNCHECKED
 
     @classmethod
     def build(
@@ -53,7 +64,7 @@ class PermissionPipeline:
         stages.append(PermissionEvaluatorStage(permission_evaluator, firer, ask_person))
         if bypass_guard is not None:
             stages.append(BypassGuardStage(bypass_guard))
-        return cls(stages)
+        return cls(stages, cls.unchecked_of(permission_evaluator))
 
     async def evaluate(self, ctx: ToolCallContext) -> str | None:
         """The first block message, or ``None`` when every stage lets the call through."""
@@ -71,8 +82,11 @@ class PermissionPipeline:
         allowed_by = DecidedBy.POLICY
         reason = ""
         guard = None
+        unchecked = self._unchecked is not None and self._unchecked()
         for stage in self._stages:
             if hook_allowed and stage.skipped_by_hook_allow:
+                continue
+            if unchecked and stage.skipped_when_unchecked:
                 continue
             outcome = await stage.evaluate(ctx)
             if isinstance(outcome, Block):

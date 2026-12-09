@@ -98,6 +98,11 @@ class ToolEventHookFactory:
         """Whether the live evaluator is in Bypass mode, read per call."""
         return self.permission_evaluator.mode is PermissionMode.BYPASS_PERMISSIONS
 
+    @property
+    def in_unchecked(self) -> bool:
+        """Whether the live evaluator is in ``unchecked`` mode, read per call."""
+        return self.permission_evaluator.mode is PermissionMode.UNCHECKED
+
     def build_bypass_guard(
         self, ask: Ask, model_ref: Callable[[], Any], tool_hints: ToolHintsRegistry
     ) -> BypassGuard:

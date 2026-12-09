@@ -229,7 +229,7 @@ class TestBypassCanBeForbidden:
             cli_overrides=CliOverrides.from_options(CliOptions(auto_approve=True)),
             project_dir=tmp_path,
         )
-        assert settings.permissions.mode_policy == ModePolicy()
+        assert settings.permissions.mode_policy == ModePolicy(allow_unchecked=True)
         assert settings.permissions.mode == "bypassPermissions"
         assert "→" in _session(settings).mode.set_permission_mode("default").text
 
@@ -277,7 +277,7 @@ class TestWithNoPolicyFullyAutomaticIsOneStepAway:
     @pytest.mark.asyncio
     async def test_bypass_runs_a_shell_command_without_asking(self, tmp_path):
         settings = SettingsLoader.load(project_dir=tmp_path)
-        assert settings.permissions.mode_policy == ModePolicy()
+        assert settings.permissions.mode_policy == ModePolicy(allow_unchecked=True)
         session = _session(settings)
 
         await CommandHandler(session).handle("/bypass on")
