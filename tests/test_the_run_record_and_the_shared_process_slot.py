@@ -129,6 +129,7 @@ def _controller(stream_messages: list[msg.Message]) -> tuple[RunController, _Jou
         event_log_store=SessionEventLog(),
         take_session_start_context=lambda: "",
         memory_mirror=None,
+        refresh_group_for_step=_noop_step,
     )
     controller._stream_factory = _stream
     controller._message_queue = None
@@ -148,6 +149,10 @@ async def _forever(team, *args, **kwargs) -> None:
 
 
 async def _noop_async(team) -> None:
+    return None
+
+
+async def _noop_step() -> None:
     return None
 
 
