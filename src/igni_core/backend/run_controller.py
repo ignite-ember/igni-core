@@ -938,6 +938,9 @@ class RunController:
         # run would use the team without the MCP tools.
         await self._ensure_mcp()
 
+        # The group as it is now, before the team is read: a turn is a step.
+        await self._session.refresh_group_for_step()
+
         # A turn that beat igni server's model list waits for it, then
         # reads the team that list rebuilt.
         await self._models.until_loaded()

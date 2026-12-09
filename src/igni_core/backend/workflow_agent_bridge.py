@@ -25,7 +25,7 @@ from igni_core.core.session.message_pause_policy import PausePolicyResolver
 from igni_core.core.tools.orchestrate_spawn_types import AgentBuildResult
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Awaitable, Callable
 
     from igni_core.backend.workflow_hitl import WorkflowApprovalRelay
     from igni_core.core.sandbox_approvals.schemas import RunApprovals
@@ -48,8 +48,12 @@ class WorkflowAgentBridge:
         relay: WorkflowApprovalRelay | None = None,
         *,
         approvals: RunApprovals | None = None,
+        before_step: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self._session = session
+        # Brings the group up to date before each agent call; ``None`` for a
+        # bridge built without a session that can.
+        self._before_step = before_step
         # The run's own approvals policy: its calls are decided in it, not the session's mode.
         self._approvals = approvals
         # The run gate of the backend process: no agent call answers
@@ -73,6 +77,10 @@ class WorkflowAgentBridge:
         refusal = self._gate.reason
         if refusal:
             return AgentResponseMessage.refusal(payload.id, refusal)
+        # Each agent() call is a step of its own: the group as it is now
+        # decides this one, and the run in flight moves with it.
+        if self._before_step is not None:
+            await self._before_step()
         team = self._session.main_team
         if team is None:
             return AgentResponseMessage.refusal(payload.id, "session.main_team not available")

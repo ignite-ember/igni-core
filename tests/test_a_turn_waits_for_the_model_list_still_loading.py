@@ -78,6 +78,10 @@ class Session:
         self.teams_read.append(bool(self.settings.models.registry))
         return MagicMock()
 
+    async def refresh_group_for_step(self) -> None:
+        """The group is already fresh here."""
+        return None
+
 
 def controller(session: Session) -> RunController:
     return RunController(

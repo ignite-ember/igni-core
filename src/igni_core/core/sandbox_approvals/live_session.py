@@ -19,14 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class LiveSessionPolicy:
-    """One live session's permissions, moved to the VM's policy whenever that policy changes.
-
-    A session's mode is written once, when it starts, so a pack that
-    lands afterwards never reached it — the normal case for a client
-    that connects as soon as its VM is running. This keeps the block in
-    step: an unchanged policy leaves the person's own mode alone, and a
-    changed one moves the session as a session starting now would.
-    """
+    """One live session's permissions, moved to the VM's approvals policy whenever that policy changes."""
 
     def __init__(
         self,

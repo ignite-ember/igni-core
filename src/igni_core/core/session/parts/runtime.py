@@ -116,6 +116,7 @@ class RuntimeBuilder:
                 permission_evaluator_ref=lambda: session.permission_evaluator,
                 tool_audit=session.tool_audit,
                 limits=session.settings.limits,
+                before_step=session.refresh_group_for_step,
             )
         )
 

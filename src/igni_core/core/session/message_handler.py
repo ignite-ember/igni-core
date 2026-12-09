@@ -119,6 +119,8 @@ class MessageHandlerDeps:
     tool_audit: ToolAudit | None = None
     #: What one turn may spend: its tool calls, its wall clock, its tokens.
     limits: LimitsConfig = field(default_factory=LimitsConfig)
+    #: Brings the group up to date before the turn; ``None`` for a handler built without one.
+    before_step: Callable[[], Awaitable[None]] | None = None
 
 
 class SessionMessageHandler:
@@ -161,6 +163,10 @@ class SessionMessageHandler:
         ``UserPromptSubmit`` hook's is, after the text.
         """
         self.last_failure = ""
+        # The group as it is now: a turn is a step, and the next one must
+        # see the agents and the policy the group has by then.
+        if self._deps.before_step is not None:
+            await self._deps.before_step()
         await self._deps.ensure_mcp()
 
         verdict = await extension_hook_gate.ask(
