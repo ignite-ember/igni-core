@@ -15,12 +15,6 @@ uv pip install -e ".[dev]"      # `uv pip` needs the venv: without it, "No virtu
 source .venv/bin/activate       # puts `igni` on your PATH
 ```
 
-**Homebrew:**
-
-```bash
-brew install ignite-ember/tap/igni-core
-```
-
 **pip:**
 
 ```bash
@@ -35,18 +29,16 @@ uv tool install igni-core
 
 Each of these installs **v1.0.26** — this repository's build: the
 `igni_core` module, the `igni` command and the decisions service. The
-package is `igni-core` on PyPI and the formula is `igni-core` in the tap;
-`igni` is the one command they install. The old name, `ignite-ember`, is
-retired: its PyPI releases are yanked and there is no formula or command
-by it.
+package is `igni-core` on PyPI, and `igni` is the one command it
+installs. The old name, `ignite-ember`, is retired: its PyPI releases are
+yanked and there is no command by it.
 
 **ripgrep.** igni searches code with `rg`, and an `rg` on your `PATH` is
 always the one it uses. igni is supported on
-Apple Silicon macOS and x86-64 Linux, and the Homebrew formula depends on
-Homebrew's ripgrep. pip and uv install the PyPI `ripgrep` package only on macOS
-arm64 and Linux x86_64, the platforms it has wheels for, and igni finds
-that binary even when it is not on `PATH`. Anywhere else (Linux arm64,
-Intel macOS) install it yourself — without it code search falls back to a
+Apple Silicon macOS and x86-64 Linux. pip and uv install the PyPI
+`ripgrep` package only on macOS arm64 and Linux x86_64, the platforms it
+has wheels for, and igni finds that binary even when it is not on `PATH`.
+Anywhere else (Linux arm64, Intel macOS) install it yourself — without it code search falls back to a
 slower walk and the agent's `rg` commands fail:
 
 ```bash
