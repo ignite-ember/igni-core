@@ -42,6 +42,10 @@ class _Session:
         self._order.append("team")
         return MagicMock()
 
+    async def refresh_group_for_step(self) -> None:
+        """The group is already fresh here."""
+        return None
+
 
 def _controller(session: _Session) -> RunController:
     return RunController(

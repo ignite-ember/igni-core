@@ -144,6 +144,9 @@ class _Rig:
             async def settle(self, db) -> None:
                 rig.settled.append(db)
 
+        async def _noop_step() -> None:
+            """The group is already fresh here."""
+
         class _Mirror:
             def sync(self) -> None:
                 rig.mirror_syncs += 1
@@ -183,6 +186,7 @@ class _Rig:
             db="the-db",
             event_log_store=SessionEventLog(),
             session_id="s-1",
+            refresh_group_for_step=_noop_step,
         )
         c._stream_factory = _stream
         c._message_queue = _Queue()

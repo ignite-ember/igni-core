@@ -102,6 +102,10 @@ async def _forever(team, *args, **kwargs) -> None:
     await asyncio.sleep(3600)
 
 
+async def _noop_step() -> None:
+    """The group is already fresh here."""
+
+
 async def _noop_async(team) -> None:
     return None
 
@@ -147,6 +151,7 @@ def _controller(stream_messages: list[msg.Message] | None) -> RunController:
         session_id="s-1",
         take_session_start_context=lambda: "",
         memory_mirror=None,
+        refresh_group_for_step=_noop_step,
     )
     controller._stream_factory = _stream
     controller._message_queue = None

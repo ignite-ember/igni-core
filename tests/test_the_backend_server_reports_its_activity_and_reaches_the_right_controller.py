@@ -80,7 +80,9 @@ def _controllers(
             waiting_messages=lambda: [SimpleNamespace(requirements=[0] * n) for n in waiting or []]
         ),
         team_wiring=SimpleNamespace(active_subagent_runs=lambda: subagent_runs),
-        group_policy=SimpleNamespace(revalidate_for_new_dialogue=revalidate or ok),
+        group_policy=SimpleNamespace(
+            revalidate_for_new_dialogue=revalidate or ok, revalidate_for_step=ok
+        ),
     )
 
 
@@ -189,6 +191,15 @@ def test_a_new_dialogue_revalidates_the_group_policy() -> None:
     _server(controllers=controllers, session=session)
 
     assert session.on_new_dialogue is revalidate  # type: ignore[attr-defined]
+
+
+def test_an_agentic_step_revalidates_the_group_policy() -> None:
+    controllers = _controllers()
+    session = SimpleNamespace(project_dir=Path("."))
+
+    _server(controllers=controllers, session=session)
+
+    assert session.on_agentic_step is controllers.group_policy.revalidate_for_step  # type: ignore[attr-defined]
 
 
 def test_leaving_a_chat_ends_the_turn_paused_there() -> None:

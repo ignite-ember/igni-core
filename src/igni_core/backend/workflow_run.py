@@ -137,7 +137,11 @@ class WorkflowRun:
             process=process,
             sink=WorkflowEventSink(session, push),
             bridge=WorkflowAgentBridge(
-                session, gate, WorkflowApprovalRelay(session, push), approvals=approvals
+                session,
+                gate,
+                WorkflowApprovalRelay(session, push),
+                approvals=approvals,
+                before_step=session.refresh_group_for_step,
             ),
         )
 

@@ -2,8 +2,9 @@
 
 :class:`GroupPolicySync` owns the three moments a session asks the
 server about its group: once at start (:meth:`GroupPolicySync.start`),
-on a timer (:meth:`start_polling`), and when a new dialogue opens
-(:meth:`revalidate_for_new_dialogue`). Sign-in asks too, through
+on a timer (:meth:`start_polling`), when a new dialogue opens
+(:meth:`revalidate_for_new_dialogue`), and before every agentic step
+(:meth:`revalidate_for_step`). Sign-in asks too, through
 :meth:`hydrate`, which every one of those funnels into.
 
 It used to live inside ``AuthController``, which is why the comments in
@@ -50,6 +51,8 @@ class GroupPolicySync:
     #: cache is that a session starts without the portal, and blocking
     #: startup on a slow network would undo it.
     NEW_DIALOGUE_TIMEOUT = 3.0
+    #: The same bound for the check before an agentic step.
+    STEP_TIMEOUT = 3.0
 
     def __init__(self, session: SignInHolder, settings: Settings, portal: PortalClient) -> None:
         self._session = session
@@ -203,14 +206,32 @@ class GroupPolicySync:
             return PolicyRevalidation(error=str(exc))
         return PolicyRevalidation(changed=changed)
 
-    async def hydrate(self, token: str, *, force: bool = False) -> bool:
+    async def revalidate_for_step(self) -> PolicyRevalidation:
+        """Ask the server whether the group changed: one conditional request, bounded, and the failure is a value."""
+        token = self._session.cloud_auth.access_token
+        if not token:
+            return PolicyRevalidation()
+        try:
+            changed = await asyncio.wait_for(
+                self.hydrate(token, force=True, with_secrets=False), timeout=self.STEP_TIMEOUT
+            )
+        except asyncio.TimeoutError:
+            return PolicyRevalidation(
+                error=f"the server did not answer within {self.STEP_TIMEOUT}s"
+            )
+        except Exception as exc:  # noqa: BLE001 — a step that starts outranks the update
+            return PolicyRevalidation(error=str(exc))
+        return PolicyRevalidation(changed=changed)
+
+    async def hydrate(self, token: str, *, force: bool = False, with_secrets: bool = True) -> bool:
         """Refresh the cached group pack; ``True`` when a new one landed.
 
         The fetch, check and write are :class:`GroupPackHydrator`'s; what
         this adds is the session's half — an admin moving somebody between
         groups should change what they have, not tell them to restart.
         """
-        await self._refresh_shell_secrets(token)
+        if with_secrets:
+            await self._refresh_shell_secrets(token)
         landed = await self._hydrator.hydrate(token, force=force)
         # Landed or not: a pack that did not verify before (nobody signed in yet) may now.
         OrganisationPolicy.refresh(self._settings)
