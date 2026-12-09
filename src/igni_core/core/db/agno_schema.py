@@ -45,6 +45,32 @@ class AgnoSchema:
     _lock: ClassVar[threading.Lock] = threading.Lock()
     _current: ClassVar[set[str]] = set()
 
+    #: The upgrades in flight, and the level ``agno`` had before the first of
+    #: them raised it. The silence is shared: it ends with the last upgrade in
+    #: flight, not with whichever of them happens to finish first.
+    _quiet_lock: ClassVar[threading.Lock] = threading.Lock()
+    _quiet_in_flight: ClassVar[int] = 0
+    _quiet_level: ClassVar[int] = logging.NOTSET
+
+    @classmethod
+    def _quiet_agno(cls) -> None:
+        """Raise ``agno`` to WARNING for as long as any upgrade is in flight."""
+        agno_log = logging.getLogger("agno")
+        with cls._quiet_lock:
+            if cls._quiet_in_flight == 0:
+                cls._quiet_level = agno_log.level
+                agno_log.setLevel(max(cls._quiet_level, logging.WARNING))
+            cls._quiet_in_flight += 1
+
+    @classmethod
+    def _unquiet_agno(cls) -> None:
+        """Put ``agno``'s level back once the last upgrade in flight has ended."""
+        agno_log = logging.getLogger("agno")
+        with cls._quiet_lock:
+            cls._quiet_in_flight -= 1
+            if cls._quiet_in_flight == 0:
+                agno_log.setLevel(cls._quiet_level)
+
     @classmethod
     def ensure_current(cls, path: Path, *, session_table: str, memory_table: str) -> None:
         """Migrate ``path``'s Agno tables to Agno's current schema, if it has any."""
@@ -114,16 +140,14 @@ class AgnoSchema:
         )
         # Agno narrates each step at INFO on stdout — the stream the backend's
         # ready line and its protocol travel on. Its warnings still show.
-        agno_log = logging.getLogger("agno")
-        level = agno_log.level
-        agno_log.setLevel(max(level, logging.WARNING))
+        cls._quiet_agno()
         try:
             migrations = MigrationManager(db)
             for table_type in cls.TABLE_TYPES:
                 await migrations.up(table_type=table_type)
             await cls.retire_legacy_runs(db, session_table)
         finally:
-            agno_log.setLevel(level)
+            cls._unquiet_agno()
             await db.db_engine.dispose()
 
 
