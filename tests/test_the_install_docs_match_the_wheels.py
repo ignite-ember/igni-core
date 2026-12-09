@@ -1,16 +1,12 @@
-"""README and QUICKSTART say what the formula and the wheels install.
+"""The wheels the install docs rely on, and the platforms they run on.
 
-They called ``ignite-ember/tap/ignite-ember`` an alias of the formula
-(the tap deleted it), said the formula links both commands (it links
-``igni``), and gave brew as the install everywhere, while the
-``ripgrep`` dependency has wheels for macOS arm64 and Linux x86-64 only
-(campaign R003).
-
-The Linux wheel must also run on the glibc the supported distributions
-ship: ``ripgrep`` 15.x has only a ``manylinux_2_39`` wheel (glibc 2.39),
-so on Ubuntu 22.04 (2.35), Debian 12 (2.36) or RHEL 9 (2.34) the
-desktop's first-launch install fell to the sdist and had to compile it
-with Rust (igni-app enterprise suite, F10).
+The ``ripgrep`` dependency has wheels for macOS arm64 and Linux x86-64
+only (campaign R003), and the Linux wheel has to run on the glibc the
+supported distributions ship: ``ripgrep`` 15.x has only a
+``manylinux_2_39`` wheel (glibc 2.39), so on Ubuntu 22.04 (2.35),
+Debian 12 (2.36) or RHEL 9 (2.34) the desktop's first-launch install
+fell to the sdist and had to compile it with Rust (igni-app enterprise
+suite, F10).
 """
 
 from __future__ import annotations
@@ -67,19 +63,6 @@ def test_the_linux_ripgrep_is_pinned_to_one_version():
     deps = tomllib.loads((_ROOT / "pyproject.toml").read_text())["project"]["dependencies"]
     (linux,) = [d for d in deps if d.startswith("ripgrep") and "linux" in d]
     assert re.match(r"ripgrep==[\d.]+;", linux), linux
-
-
-def test_no_page_calls_the_deleted_formula_an_alias():
-    for page in ("README.md", "QUICKSTART.md"):
-        text = (_ROOT / page).read_text()
-        assert "ignite-ember/tap/ignite-ember is an alias" not in text
-        assert "installs\n   the same package from either" not in text
-        assert "works for both)" not in text
-        assert "Homebrew formula both install both names" not in text
-        assert (
-            "Homebrew and pip both\ninstall the `igni` command and the `ignite-ember` alias"
-            not in text
-        )
 
 
 def test_both_pages_state_the_supported_platforms():

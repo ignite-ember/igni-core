@@ -3,8 +3,10 @@
 `igni-core` is on PyPI from v1.0.4, and it is this repository's build:
 the `igni_core` module, the `igni` command, the decisions service. The
 old name, `ignite-ember`, is retired: every release under it is yanked
-from PyPI, the tap has no formula by it and there is no command by it,
-so no document may tell a reader to install or run it.
+from PyPI and there is no command by it, so no document may tell a reader
+to install or run it. Homebrew is retired too: the tap's formula sat
+releases behind, so no document may tell a reader to install `igni-core`
+through it.
 
 Three rules, stated over the markdown files rather than over a list
 somebody audited:
@@ -155,36 +157,10 @@ def test_the_install_note_says_what_is_published_today(name):
     assert _PUBLISHED_VERSION in text, f"{name} does not name the published version."
 
 
-#: The Homebrew formula `release.yml` writes (`Formula/igni-core.rb`, the
-#: tap's only formula), and the tap it lives in.
-_FORMULA = "ignite-ember/tap/igni-core"
-_BREW_INSTALL = re.compile(r"brew install\s+([^\s`;]+)")
-
-
-@pytest.mark.parametrize("doc", _DOCS, ids=lambda d: d.name)
-def test_every_brew_install_names_the_formula_the_release_writes(doc):
-    """README said `ignite-ember/tap/igni-core` and QUICKSTART
-    `ignite-ember/tap/ignite-ember` for the same install, and the project
-    overview a bare `brew install ignite-ember`. Neither of those names is
-    a formula any more."""
-    text = doc.read_text(encoding="utf-8")
-    named = {name for name in _BREW_INSTALL.findall(text) if "ign" in name}
-    assert named <= {_FORMULA}, f"{doc.name} installs {sorted(named)}, not {_FORMULA}"
-
-
-def test_the_release_writes_the_formula_the_docs_name_and_links_only_igni():
-    workflow = (_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    assert "Formula/igni-core.rb" in workflow
-    assert 'bin.install_symlink libexec/"bin/igni"' in workflow
-    assert "ignite-ember.rb" not in workflow
-    assert 'libexec/"bin/ignite-ember"' not in workflow
-    assert "Aliases/" not in workflow
-
-
 #: Ways a document could still send a reader to the retired name: install
 #: it, upgrade to it, or run it as a command at the start of a line.
 _RETIRED = re.compile(
-    r"(?:pip install|uv tool install|brew (?:install|upgrade))\s+['\"]?ignite-ember\b(?!/)"
+    r"(?:pip install|uv tool install)\s+['\"]?ignite-ember\b(?!/)"
     r"|^\s*\$?\s*ignite-ember\b(?!/)",
     re.M,
 )
@@ -199,8 +175,22 @@ def test_no_doc_installs_or_runs_the_retired_name(doc):
     )
 
 
-@pytest.mark.parametrize(
-    "doc", [_ROOT / "README.md", _ROOT / "QUICKSTART.md"], ids=lambda d: d.name
+#: A brew command that names an igni package or the tap. ripgrep's own
+#: formula (`brew install ripgrep`) is not this.
+_BREW_IGNI = re.compile(
+    r"brew\s+(?:install|upgrade|reinstall|uninstall|untap)\s+[^\n`;]*"
+    r"(?:igni-core|ignite-ember|ignite-ember/tap)",
+    re.I,
 )
-def test_no_doc_says_homebrew_links_only_one_command(doc):
-    assert "symlinks one" not in doc.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("doc", _DOCS, ids=lambda d: d.name)
+def test_no_doc_installs_igni_through_homebrew(doc):
+    """The tap's formula has not been updated since 2026-11-15 and is
+    retired: a reader who followed a `brew install` line would get a
+    release 22 versions old."""
+    found = _BREW_IGNI.findall(doc.read_text(encoding="utf-8"))
+    assert not found, (
+        f"{doc.name} still says {found}. Homebrew is retired: install "
+        f"`igni-core` with `pip install igni-core` or `uv tool install igni-core`."
+    )
