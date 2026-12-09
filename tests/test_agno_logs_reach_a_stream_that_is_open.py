@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import logging
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +20,9 @@ from tests.agno_logging import point_closed_streams_at_stdout
 
 #: The handler one test leaves behind, as a test that imported Agno would.
 _LEFT_BEHIND: list[logging.Handler] = []
+
+#: The handler one test leaves behind with no stream yet.
+_LEFT_WITHOUT_A_STREAM: list[logging.Handler] = []
 
 
 def _closed() -> logging.StreamHandler:
@@ -73,3 +77,19 @@ def test_the_next_test_finds_it_pointed_at_an_open_stream() -> None:
         assert handler.stream is sys.stdout
     finally:
         logging.getLogger("agno").removeHandler(handler)
+
+
+def test_a_test_may_leave_a_handler_that_has_no_stream_yet(tmp_path: Path) -> None:
+    """A ``FileHandler`` opened with ``delay`` has no stream until its first record."""
+    handler = logging.FileHandler(tmp_path / "agno.log", delay=True)
+    logging.getLogger("agno").addHandler(handler)
+    _LEFT_WITHOUT_A_STREAM.append(handler)
+
+
+def test_the_next_test_starts_with_it_still_without_one() -> None:
+    (handler,) = _LEFT_WITHOUT_A_STREAM
+    try:
+        assert handler.stream is None
+    finally:
+        logging.getLogger("agno").removeHandler(handler)
+        handler.close()
