@@ -62,11 +62,22 @@ class AgentDefinitionLoader:
         self._prompt_loader = prompt_loader or PromptLoader(PromptFragments())
 
     def load(self) -> LoadReport:
-        """Scan the five standard roots and return an aggregated
+        """Scan the standard roots and return an aggregated
         :class:`LoadReport`.
 
         Roots are hit in priority order; higher-priority entries
-        upsert lower-priority ones with the same name.
+        upsert lower-priority ones with the same name. Which roots they
+        are is :meth:`roots`, so a caller can ask what a load would read
+        without reading it.
+        """
+        report = LoadReport()
+        for directory, priority in self.roots():
+            partial = self.load_directory(directory, priority)
+            report.merge(partial)
+        return report
+
+    def roots(self) -> list[tuple[Path, AgentPriority]]:
+        """The directories a load reads, highest priority first.
 
         A group's agents are a root of their own, read straight from the
         policy cache and ranked above the user's globals but below
@@ -79,9 +90,7 @@ class AgentDefinitionLoader:
         one file. Reading the cache directly gets the same outcome from
         ordering, and leaves nothing of the server's in the repository.
         """
-        settings = self._settings
         project_dir = self._project_dir
-
         dirs: list[tuple[Path, AgentPriority]] = [
             (Path.home() / CONFIG_DIR / "agents", AgentPriority.USER_EMBER),
         ]
@@ -91,16 +100,10 @@ class AgentDefinitionLoader:
             (project_dir / CONFIG_DIR / "agents.local", AgentPriority.PROJECT_LOCAL),
             (project_dir / CONFIG_DIR / "agents", AgentPriority.PROJECT_EMBER),
         ]
-
-        if settings.agents.cross_tool_support:
+        if self._settings.agents.cross_tool_support:
             dirs.append((project_dir / ".claude" / "agents", AgentPriority.PROJECT_CLAUDE))
             dirs.append((Path.home() / ".claude" / "agents", AgentPriority.USER_CLAUDE))
-
-        report = LoadReport()
-        for directory, priority in dirs:
-            partial = self.load_directory(directory, priority)
-            report.merge(partial)
-        return report
+        return dirs
 
     @staticmethod
     def _typed_priority(

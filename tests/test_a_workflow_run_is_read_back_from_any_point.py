@@ -125,6 +125,10 @@ class _Session:
     def event_log(self) -> list[Any]:
         return self.event_log_store.events
 
+    async def refresh_group_for_step(self) -> None:
+        """The group is already fresh here."""
+        return None
+
 
 class _Rig:
     """A runner, its registry, and the pushes its runs sent."""

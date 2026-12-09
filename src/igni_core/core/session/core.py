@@ -54,6 +54,7 @@ from pathlib import Path
 from agno.db.base import SessionType
 
 from igni_core.backend.schemas_model import ModelSwitchResult
+from igni_core.core.agents.roster_revision import RosterRevision
 from igni_core.core.broadcast_schema import BroadcastEvent, BroadcastSink
 from igni_core.core.config.group_policy.revalidation import PolicyRevalidation
 from igni_core.core.config.permission_eval import PermissionEvaluator, PermissionMode
@@ -66,6 +67,8 @@ from igni_core.core.hooks.turn_results import TurnResultHook
 from igni_core.core.mcp.hints import ToolHintsRegistry
 from igni_core.core.prompts.contributions import PromptContributions
 from igni_core.core.prompts.loader import PromptLoader
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
+from igni_core.core.sandbox_approvals.live_session import LiveSessionPolicy
 from igni_core.core.session.event_log_schema import (
     SessionEvent,
     SessionEventAppendResult,
@@ -117,6 +120,9 @@ class Session(SessionSurface):
         # The backend installs this; a session nobody drives has none.
         self.on_new_dialogue = None
         self.on_leave_dialogue = None
+        #: The backend installs this too: asks igni server whether the group
+        #: changed, before a step. ``None`` for a session nobody drives.
+        self.on_agentic_step: Callable[[], Awaitable[PolicyRevalidation]] | None = None
         #: The session ids the ``SessionStart`` hook fired for, and what it
         #: last said for the agent, until a turn carries it.
         self._session_start_fired: set[str] = set()
@@ -138,6 +144,44 @@ class Session(SessionSurface):
                 tool_hints=tool_hints,
             ),
         ).compose()
+        # From here on the session follows the VM's approvals policy: a pack
+        # that lands after it started moves its mode, as a session starting
+        # then would have started.
+        self.live_policy = LiveSessionPolicy(
+            lambda: self.settings.permissions,
+            on_move=lambda mode: self.mode.set_permission_mode(mode.value),
+        )
+        self.live_policy.start()
+        ApprovalsInEffect.watch(self.live_policy)
+        #: What the agent roots held when the session started; a step compares against it.
+        self._roster_revision = self._roster_now()
+
+    # ── The group, fresh for every step ────────────────────────
+
+    def _roster_now(self) -> tuple[tuple[str, int, int], ...]:
+        """What the agent-definition roots hold now."""
+        return RosterRevision.of(
+            self.settings, self.project_dir, self.group_policy.shipped_dir("agents")
+        )
+
+    async def refresh_group_for_step(self) -> None:
+        """Refresh the group before an agentic step — one agent run, not a tool call; never raises."""
+        revision = self._roster_now()
+        if revision != self._roster_revision and self.reload_group_agents():
+            # Only a rebuild that worked is recorded: one that failed is
+            # tried again by the next step.
+            self._roster_revision = revision
+            logger.info("the agents on disk changed; reloaded for the next step")
+        revalidate = self.on_agentic_step
+        if revalidate is None:
+            return
+        try:
+            outcome = await revalidate()
+        except Exception as exc:  # noqa: BLE001 — a step outranks an update
+            logger.debug("the group could not be revalidated before a step: %s", exc)
+            return
+        if outcome.error is not None:
+            logger.debug("the group stands as cached (%s)", outcome.error)
 
     # ── Rebuilds ───────────────────────────────────────────────
 

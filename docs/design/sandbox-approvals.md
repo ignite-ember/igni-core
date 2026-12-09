@@ -79,11 +79,12 @@ pack without one, means `ask`: today's behaviour.
 The latest one that verifies for whoever is signed in, read when a session
 starts, when a run asks for its own policy, and after every pack check. A
 fresh VM loads its settings before its token exists: the pack cannot be
-matched to anybody yet, so the VM asks, and the next session after the
-token comes starts in the pack's mode. A settings load that does not read
-the pack changes nothing. The organisation's limits clamp every tool call
-of a running session as they are now; a changed policy reaches new
-sessions and runs.
+matched to anybody yet, so the VM asks, and the session moves to the pack's
+mode as soon as the pack lands. A session that already exists is moved as a
+session starting then would be, a run in flight moves with it, and a run
+granted more than the VM's policy allows now loses the grant. A settings
+load that does not read the pack changes nothing. The organisation's limits
+clamp every tool call of a running session as they are now.
 
 ## Audit
 

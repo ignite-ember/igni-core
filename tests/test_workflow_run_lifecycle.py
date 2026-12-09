@@ -134,6 +134,10 @@ class _Session:
         self.appended.append(draft.payload)
         return SessionEventAppendResult(persisted=True)
 
+    async def refresh_group_for_step(self) -> None:
+        """The group is already fresh here."""
+        return None
+
 
 def _run(
     proc: _Process,

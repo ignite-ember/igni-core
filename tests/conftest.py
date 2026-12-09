@@ -24,6 +24,7 @@ from igni_core.core.paths import CONFIG_DIR
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.signals import SchedulerSignals
+from tests.agno_logging import point_closed_streams_at_stdout
 from tests.egress_guard import EgressGuard, InternalNetwork
 from tests.leaked_connections import LeakedConnections
 from tests.logging_state import LoggingState
@@ -331,6 +332,12 @@ def _loggers_put_back() -> Iterator[None]:
     state = LoggingState.take()
     yield
     state.restore()
+
+
+@pytest.fixture(autouse=True)
+def _agno_logs_to_a_stream_that_is_open() -> None:
+    """Agno's loggers keep the stream of the test that first imported them; pytest closed it with that test."""
+    point_closed_streams_at_stdout()
 
 
 @pytest.fixture(autouse=True)

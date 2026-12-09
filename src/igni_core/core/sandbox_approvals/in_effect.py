@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -21,6 +22,7 @@ from igni_core.core.sandbox_approvals.schemas import (
 if TYPE_CHECKING:
     from igni_core.core.config.permission_eval.mode_policy import ModePolicy
     from igni_core.core.config.schemas.permissions import PermissionsConfig
+    from igni_core.core.sandbox_approvals.live_session import LiveSessionPolicy
 
 logger = logging.getLogger(__name__)
 
@@ -32,15 +34,29 @@ class ApprovalsInEffect:
 
     Every decision reads them here, when it is made; nothing published means ask.
     A run's policy is held in a context variable around the run's agent calls.
+    The sessions running in this process are told of every publish, so a pack
+    that lands after one of them started reaches it.
     """
 
     _vm: ClassVar[ApprovalsPolicy | None] = None
+    #: The live sessions' permission blocks; a session nobody holds any more is dropped.
+    _live: ClassVar[weakref.WeakSet[LiveSessionPolicy]] = weakref.WeakSet()
 
     @classmethod
     def publish(cls, vm: ApprovalsPolicy | None, limits: ModePolicy | None) -> None:
         """Put in effect what the organisation's tiers say now: the VM's policy and the mode limits."""
         cls._vm = vm
         ModeLimits.set(limits)
+        for live in list(cls._live):
+            try:
+                live.apply(vm, limits)
+            except Exception as exc:  # noqa: BLE001 — a session that could not be moved still has a policy
+                logger.warning("a live session could not take the policy in effect: %s", exc)
+
+    @classmethod
+    def watch(cls, live: LiveSessionPolicy) -> None:
+        """Keep ``live`` in step with the policy in effect from now on."""
+        cls._live.add(live)
 
     @classmethod
     def vm(cls) -> ApprovalsPolicy | None:
@@ -90,7 +106,21 @@ class ApprovalsInEffect:
     @classmethod
     @contextmanager
     def for_run(cls, run: RunApprovals | None) -> Iterator[None]:
-        """Decide the calls made inside in ``run``'s policy; nothing changes for ``None``."""
+        """Decide the calls made inside in ``run``'s policy; nothing changes for ``None``.
+
+        A run's policy is held to the VM's as it is now: a policy tightened
+        since the run was granted takes the run's calls with it, and they
+        are decided as the session's are, in the mode the VM's policy set.
+        """
+        if run is not None and run.mode.is_looser_than(cls.ceiling()):
+            logger.warning(
+                "workflow run %s was granted %s, which this VM's approvals policy (%s) "
+                "no longer allows; its calls are decided by the VM's policy",
+                run.run_id,
+                run.mode.value,
+                cls.ceiling().value,
+            )
+            run = None
         if run is None:
             yield
             return
