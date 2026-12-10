@@ -119,7 +119,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.26**, and it is this repository's build: the `igni_core` module,
+**v1.0.27**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service. The old name,
 `ignite-ember`, is retired: its releases are yanked from PyPI and there
 is no command by it.
@@ -328,6 +328,11 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.27
+
+- **A pack that lands late reaches the session** (1.0.27): a signed group pack that arrives after a session started now moves it to the pack's mode, and the group in effect is re-checked before every agentic step. See [v1.0.27.md](docs/releases/v1.0.27.md).
+- **Agno stays quiet until the last migration in flight has finished** (1.0.27), and a release no longer writes a Homebrew formula: install with `uv tool install igni-core` or `pip install igni-core`.
 
 ### v1.0.26
 

@@ -18,7 +18,7 @@ source .venv/bin/activate       # puts `igni` on your PATH
 **pip:**
 
 ```bash
-pip install 'igni-core[decisions]==1.0.26'
+pip install 'igni-core[decisions]==1.0.27'
 ```
 
 **uv:**
@@ -27,7 +27,7 @@ pip install 'igni-core[decisions]==1.0.26'
 uv tool install igni-core
 ```
 
-Each of these installs **v1.0.26** — this repository's build: the
+Each of these installs **v1.0.27** — this repository's build: the
 `igni_core` module, the `igni` command and the decisions service. The
 package is `igni-core` on PyPI, and `igni` is the one command it
 installs. The old name, `ignite-ember`, is retired: its PyPI releases are
