@@ -119,7 +119,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.27**, and it is this repository's build: the `igni_core` module,
+**v1.0.28**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service. The old name,
 `ignite-ember`, is retired: its releases are yanked from PyPI and there
 is no command by it.
@@ -328,6 +328,11 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.28
+
+- **The group policy's poll asks whatever the cache's age** (1.0.28): a step or a new dialogue that has just stamped the cache no longer silences the poll's ask for the pack, so an admin's change reaches the session on the next poll rather than the one after. See [v1.0.28.md](docs/releases/v1.0.28.md).
+- **A VM that has not written its token yet is quiet** (1.0.28): a read that finds no token file returns an empty token without a warning; any other read failure still warns.
 
 ### v1.0.27
 
