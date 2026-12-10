@@ -134,6 +134,12 @@ class GroupPolicySync:
     async def _poll(self, interval: int) -> None:
         """Ask again, forever, until cancelled.
 
+        It asks whatever the cache's age. The 5-minute age check is
+        there to keep a CLI invocation quiet; a poll that leaves it on
+        skips its ask whenever a new dialogue or a step stamped the
+        cache after this timer was set, so a change waits two intervals
+        instead of one.
+
         Every failure mode here is a reason to keep going rather than
         stop: a server restart, a laptop asleep, a token that expired
         and will be replaced by the next login. A polling loop that
@@ -145,7 +151,7 @@ class GroupPolicySync:
                 await asyncio.sleep(interval)
                 token = self._session.cloud_auth.access_token
                 if token:
-                    await self.hydrate(token)
+                    await self.hydrate(token, force=True)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 — the loop outlives its errors
