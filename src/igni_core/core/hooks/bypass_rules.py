@@ -518,9 +518,14 @@ _SECRET_IN_URL = re.compile(
 )
 
 
+#: The ``$`` that starts a query parameter's name, as OData's ``?$top=5``:
+#: it names the parameter, it is not a variable.
+_PARAMETER_DOLLAR = re.compile(r"(?<=[?&])\$(?=[A-Za-z_][A-Za-z0-9_]*=)")
+
+
 def flag_url(url: str) -> str | None:
     """Why fetching ``url`` needs a person's yes: it carries what looks like a secret."""
-    if url and _SECRET_IN_URL.search(url):
+    if url and _SECRET_IN_URL.search(_PARAMETER_DOLLAR.sub("", url)):
         return "sends what looks like a secret or token in a URL"
     return None
 
