@@ -352,8 +352,9 @@ def test_a_backend_session_knows_whether_a_client_is_connected_now() -> None:
     evaluator = PermissionEvaluator.from_strings(mode=PermissionMode.BYPASS_PERMISSIONS.value)
     coordinator.use_policy(lambda: evaluator)
     server = BackendServer.__new__(BackendServer)
-    server._session = SimpleNamespace(sub_agent_hitl=coordinator)  # type: ignore[assignment]
+    server._session = SimpleNamespace(sub_agent_hitl=coordinator, mode=MagicMock())  # type: ignore[assignment]
     server.controllers = SimpleNamespace(runs=MagicMock())  # type: ignore[assignment]
+    server._plan_by_mode = MagicMock()  # type: ignore[assignment]
     transport = SimpleNamespace(client_count=0, send=MagicMock())
 
     server.attach_runtime(SimpleNamespace(transport=transport))  # type: ignore[arg-type]
