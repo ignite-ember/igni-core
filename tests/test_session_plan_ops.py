@@ -21,7 +21,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from igni_core.core.config.permission_eval import PermissionMode
 from igni_core.core.session.broadcast import BroadcastBus
 from igni_core.core.session.plan_ops import PlanCoordinator, PlanDeps
 from igni_core.core.session.schemas import PermissionModeSwitch, PersistResult
@@ -42,7 +41,7 @@ def _bare_session(*, has_persistence: bool = True, has_plan_store: bool = True):
         session.persistence = SimpleNamespace()
         session.persistence.save_plan_decisions = AsyncMock(return_value=PersistResult(ok=True))
     session.mode = SimpleNamespace()
-    session.mode.set_permission_mode = MagicMock(
+    session.mode.leave_plan = MagicMock(
         return_value=PermissionModeSwitch(changed=True, text="mode → default")
     )
     session.broadcast_bus = BroadcastBus()
@@ -52,8 +51,7 @@ def _bare_session(*, has_persistence: bool = True, has_plan_store: bool = True):
             persistence=getattr(session, "persistence", None),
             bus=session.broadcast_bus,
             # Read per call, so a test can swap the stub's method afterwards.
-            set_permission_mode=lambda mode: session.mode.set_permission_mode(mode),
-            starting_mode=lambda: PermissionMode.DEFAULT,
+            leave_plan=lambda: session.mode.leave_plan(),
         )
     )
     return session
@@ -67,7 +65,7 @@ class TestApprovePlan:
         # The coordinator now hands :class:`PlanDecision` to the
         # store, not a raw string — type-precision matters here.
         s.plan_store.set_decision.assert_called_once_with("run-1", PlanDecision.APPROVED)
-        s.mode.set_permission_mode.assert_called_once_with("default")
+        s.mode.leave_plan.assert_called_once_with()
         assert out.decision == PlanDecision.APPROVED
         assert out.run_id == "run-1"
         assert out.ok is True
@@ -88,7 +86,7 @@ class TestApprovePlan:
     @pytest.mark.asyncio
     async def test_persist_before_flip_mode(self):
         # Headline invariant: save_plan_decisions MUST run before
-        # set_permission_mode. A crash mid-flip should leave the DB
+        # leave_plan. A crash mid-flip should leave the DB
         # with the recorded approval so the restart doesn't
         # regress into "mode=default but no approval" — the exact
         # class-of-bug that motivated persisting decisions at all.
@@ -97,12 +95,12 @@ class TestApprovePlan:
         s.persistence.save_plan_decisions = AsyncMock(
             side_effect=lambda _: (order.append("save"), PersistResult(ok=True))[1]
         )
-        s.mode.set_permission_mode = MagicMock(
-            side_effect=lambda _: order.append("flip") or PermissionModeSwitch(text="ok")
+        s.mode.leave_plan = MagicMock(
+            side_effect=lambda: order.append("flip") or PermissionModeSwitch(text="ok")
         )
         await s.plan.approve("run-1")
         assert order == ["save", "flip"], (
-            "save_plan_decisions must run BEFORE set_permission_mode — "
+            "save_plan_decisions must run BEFORE leave_plan — "
             "a crash between the two must never leave DB behind mode."
         )
 
@@ -115,7 +113,7 @@ class TestDismissPlan:
         s = _bare_session()
         out = await s.plan.dismiss("run-1")
         s.plan_store.set_decision.assert_called_once_with("run-1", PlanDecision.DISMISSED)
-        s.mode.set_permission_mode.assert_not_called()
+        s.mode.leave_plan.assert_not_called()
         assert out.decision == PlanDecision.DISMISSED
         assert out.mode_status == ""
         assert out.ok is True
@@ -132,7 +130,7 @@ class TestRecordPlanDecision:
         assert out.error is not None and "non-empty" in out.error
         # Guardrail: no side effects on the refusal path.
         s.plan_store.set_decision.assert_not_called()
-        s.mode.set_permission_mode.assert_not_called()
+        s.mode.leave_plan.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_missing_plan_store_returns_error_envelope(self):
@@ -140,7 +138,7 @@ class TestRecordPlanDecision:
         out = await s.plan._record("run-1", PlanDecision.APPROVED, flip_mode=True)
         assert out.ok is False
         assert out.error is not None and "plan_store" in out.error
-        s.mode.set_permission_mode.assert_not_called()
+        s.mode.leave_plan.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_missing_persistence_returns_error_envelope(self):
@@ -155,7 +153,7 @@ class TestRecordPlanDecision:
         # Nothing is recorded — a decision that cannot be kept is not
         # one — and no flip and no broadcast happened.
         s.plan_store.set_decision.assert_not_called()
-        s.mode.set_permission_mode.assert_not_called()
+        s.mode.leave_plan.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_persist_failure_aborts_flip(self):
@@ -171,7 +169,7 @@ class TestRecordPlanDecision:
             return_value=PersistResult(ok=False, error="db down")
         )
         out = await s.plan._record("run-1", PlanDecision.APPROVED, flip_mode=True)
-        s.mode.set_permission_mode.assert_not_called()
+        s.mode.leave_plan.assert_not_called()
         assert out.ok is False
         assert out.error is not None and "persist failed" in out.error
 

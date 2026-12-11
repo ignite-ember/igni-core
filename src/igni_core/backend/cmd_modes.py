@@ -303,7 +303,11 @@ class ModesCommand:
             return CommandResult.error(error)
         assert target is not None  # status branch returned above
 
-        switch = self._session.mode.set_permission_mode(target.value)
+        leaving_plan = toggle.target is PermissionMode.PLAN and current is PermissionMode.PLAN
+        if leaving_plan and target is not PermissionMode.PLAN:
+            switch = self._session.mode.leave_plan()
+        else:
+            switch = self._session.mode.set_permission_mode(target.value)
         if switch.refused:
             # Refused by the organisation's mode policy — nothing changed,
             # so neither transition hook fires.

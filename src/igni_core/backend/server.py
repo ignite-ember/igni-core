@@ -24,6 +24,7 @@ from igni_core.backend.activity import SessionActivity
 from igni_core.backend.backend_bootstrap import BackendBootstrap
 from igni_core.backend.command_handler import CommandHandler
 from igni_core.backend.controller_registry import ControllerRegistry, Controllers
+from igni_core.backend.plan_approval_by_mode import PlanApprovalByMode
 from igni_core.backend.schemas_sessions import AutoNameResult
 from igni_core.backend.schemas_visualization import (
     VisualizationAction,
@@ -183,6 +184,7 @@ class BackendServer:
         self.message_queue = message_queue
         self._runtime: SessionRuntime | None = None
         self._database = SessionDatabase()
+        self._plan_by_mode = PlanApprovalByMode(session, message_queue)
         # The slash-command router, built once. It holds the session
         # and two dispatchers, and neither carries state between
         # commands: the markdown tier discovers its commands per call,
@@ -205,6 +207,9 @@ class BackendServer:
         that owns this backend is built."""
         self._runtime = runtime
         self.controllers.runs.stream_to(runtime.transport.send)
+        # After the windows' own subscription, so a plan the mode approves
+        # reaches them submitted before decided.
+        self._plan_by_mode.wire()
 
     @property
     def runtime(self) -> SessionRuntime | None:
