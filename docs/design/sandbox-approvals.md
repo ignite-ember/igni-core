@@ -60,16 +60,19 @@ signed by igni server.
 
 ## When the guard stops a call and no client answers
 
-Fail safe: under a policy (`sandbox` / `rules`, or a run's own `approvals`),
-a call the guard turns into an approval request waits **five minutes** for a
-client and is then **declined**, with the guard's existing text (`Not run:
-this call needed the user's approval because it …, and nobody was available
-to give it.`). The agent goes on with the rest of its work; the dangerous
-call never runs unapproved. A client that attaches in time sees the request
-as usual and its answer counts. The pack claim may carry another wait
-(`guard_wait_seconds`: seconds, `0` declines at once, `null` waits as today);
-igni server does not set one. Outside a policy nothing changes: a person's
-approvals never expire.
+Fail safe: in an unattended session — under a policy (`sandbox` / `rules`,
+or a run's own `approvals`), or in Auto or Strict however it was set (a
+person's `/bypass`, a scheduled task set to Auto) — a call the guard turns
+into an approval request is **declined at once** when no client is connected,
+with the guard's existing text (`Not run: this call needed the user's approval
+because it …, and nobody was available to give it.`); a sub-agent's pause ends
+its run the same way. Nothing waits on a person who is not there. The agent
+goes on with the rest of its work; the dangerous call never runs unapproved.
+A client that is connected sees the request as usual and its answer counts:
+under a policy it waits **five minutes**, or the pack claim's own wait
+(`guard_wait_seconds`: seconds, `0` declines at once, `null` waits for the
+client), and is declined as soon as the last client leaves. igni server does
+not set a wait. In Ask nothing changes: a person's approvals never expire.
 
 An approvals claim igni cannot read (an unknown mode, a newer shape), or a
 pack without one, means `ask`: today's behaviour.
@@ -79,8 +82,11 @@ pack without one, means `ask`: today's behaviour.
 The latest one that verifies for whoever is signed in, read when a session
 starts, when a run asks for its own policy, and after every pack check. A
 fresh VM loads its settings before its token exists: the pack cannot be
-matched to anybody yet, so the VM asks, and the session moves to the pack's
-mode as soon as the pack lands. A session that already exists is moved as a
+matched to anybody yet, so a step waits for the token and the first pack
+(`group_policy.first_pack_wait_seconds`, two minutes) before any of its calls
+is decided, and runs in the pack's mode. Past the wait it decides in Ask and
+logs an error; the session moves to the pack's mode as soon as the pack
+lands. A VM whose pack is on disk and verifies starts in it at once. A session that already exists is moved as a
 session starting then would be, a run in flight moves with it, and a run
 granted more than the VM's policy allows now loses the grant. A settings
 load that does not read the pack changes nothing. The organisation's limits

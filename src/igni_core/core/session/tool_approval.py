@@ -10,14 +10,12 @@ back through ``HitlController``.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from igni_core.core.activity import background
-from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.sub_agent_hitl import SubAgentHITLCoordinator
 
 FollowUp = Callable[[], Awaitable[str | None]]
@@ -86,10 +84,10 @@ class ToolCallApprovalChannel:
         return await self._put(request, follow_up)
 
     async def _put(self, request: ToolApprovalRequest, follow_up: FollowUp | None) -> bool | None:
-        # With no relay running — a headless run — nobody can answer, and
-        # waiting would hang the run for ever.
+        # Nobody can answer with no relay running (a headless run), or in an
+        # unattended session nobody is connected to: waiting would hang the run.
         hitl = self._hitl
-        if not hitl.has_relay:
+        if not hitl.has_relay or hitl.nobody_to_ask:
             return None
         requirement = GuardRequirement(
             tool_execution=GuardToolExecution(tool_name=request.tool_name, tool_args=request.args),
@@ -112,20 +110,14 @@ class ToolCallApprovalChannel:
             if follow_up
             else None
         )
-        bounded, wait = ApprovalsInEffect.unattended_wait()
         try:
-            if bounded:
-                # Under an approvals policy nobody may be there: wait as long as it says.
-                await asyncio.wait_for(hitl.wait_resolved(req_id), timeout=wait)
-            else:
-                await hitl.wait_resolved(req_id)
-        except TimeoutError:
-            return None
+            # As long as the policy says, and only while somebody is there to answer.
+            answered = await hitl.wait_answered([req_id])
         finally:
             if explaining is not None:
                 explaining.cancel()
             await hitl.cleanup(req_id)
-        return requirement.confirmed
+        return requirement.confirmed if answered else None
 
 
 __all__ = [

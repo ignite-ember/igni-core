@@ -45,7 +45,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Callable
-from typing import Any
+from typing import Any, ClassVar
 
 from agno.run.requirement import RunRequirement
 
@@ -63,6 +63,7 @@ from igni_core.core.hitl.models import (
     PushedQuestion,
     RestoredRun,
 )
+from igni_core.core.hitl.question_wait import QuestionWait
 from igni_core.core.hitl.registry import PendingRegistry
 from igni_core.core.hitl.relay import RelayCounter
 from igni_core.core.hitl.trace import HitlTrace
@@ -84,6 +85,9 @@ class SubAgentHITLCoordinator:
     See the module docstring for the full flow.
     """
 
+    #: How often a question's wait looks again whether anybody is there to answer.
+    ATTENDANCE_POLL_SECONDS: ClassVar[float] = 1.0
+
     def __init__(self, audit: ToolAudit | None = None) -> None:
         #: Where a sub-agent's paused call the person refuses is recorded:
         #: it never runs, so no tool hook sees it.
@@ -94,6 +98,8 @@ class SubAgentHITLCoordinator:
         self.relay = RelayCounter()
         self._trace = HitlTrace()
         self._evaluator_ref: Callable[[], PermissionEvaluator | None] = lambda: None
+        #: Whether a person is connected to answer now; unset, somebody always is.
+        self._attended: Callable[[], bool] = lambda: True
         #: Nobody will ever answer here (a headless ``igni -m``).
         self._unattended = False
         #: The tools of sub-agent pauses nobody could be asked about.
@@ -495,6 +501,46 @@ class SubAgentHITLCoordinator:
             args=(execution.tool_args or {}) if execution is not None else {},
             decided_by=DecidedBy.PERSON,
         )
+
+    def attend_by(self, attended: Callable[[], bool]) -> None:
+        """Read whether a person is connected to answer from ``attended``."""
+        self._attended = attended
+
+    def question_wait(self) -> float | None:
+        """How long a question pushed now waits: ``0`` not at all, ``None`` until it is answered."""
+        evaluator = self._evaluator_ref()
+        mode = evaluator.mode if evaluator is not None else None
+        return QuestionWait.seconds(mode, attended=self._attended())
+
+    @property
+    def nobody_to_ask(self) -> bool:
+        """An unattended session with nobody connected: a question is refused, not asked."""
+        return self.question_wait() == 0
+
+    async def wait_answered(self, req_ids: list[str]) -> bool:
+        """Wait for every one of ``req_ids``; ``False`` when the bound passed or nobody is there any more."""
+        loop = asyncio.get_running_loop()
+        wait = self.question_wait()
+        deadline = None if wait is None else loop.time() + wait
+        # Not busy: a question waiting on a person keeps nothing awake.
+        answered = BackgroundTasks.shared().daemon(self._every_one(req_ids), name="approval-wait")
+        try:
+            while True:
+                look = self.ATTENDANCE_POLL_SECONDS
+                if deadline is not None:
+                    look = min(look, deadline - loop.time())
+                done, _ = await asyncio.wait({answered}, timeout=max(0.0, look))
+                if done:
+                    answered.result()
+                    return True
+                if (deadline is not None and loop.time() >= deadline) or self.nobody_to_ask:
+                    return False
+        finally:
+            answered.cancel()
+
+    async def _every_one(self, req_ids: list[str]) -> None:
+        for req_id in req_ids:
+            await self.wait_resolved(req_id)
 
     async def wait_resolved(self, req_id: str) -> RunRequirement | HitlRequirement:
         """Called from the sub-agent stream handler. Blocks until user resolves."""

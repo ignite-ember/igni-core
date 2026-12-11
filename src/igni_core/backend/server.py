@@ -205,6 +205,14 @@ class BackendServer:
         that owns this backend is built."""
         self._runtime = runtime
         self.controllers.runs.stream_to(runtime.transport.send)
+        # A question asked in Auto with no window connected waits only as long as the default bound.
+        self._session.sub_agent_hitl.attend_by(lambda: self._has_windows(runtime.transport))
+
+    @staticmethod
+    def _has_windows(transport: object) -> bool:
+        """Whether a window is connected to answer; a transport that cannot say counts as one."""
+        count = getattr(transport, "client_count", None)
+        return not isinstance(count, int) or count > 0
 
     @property
     def runtime(self) -> SessionRuntime | None:

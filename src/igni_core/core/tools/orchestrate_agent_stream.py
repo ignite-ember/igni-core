@@ -36,6 +36,7 @@ from igni_core.core.tools.orchestrate_stream_handler import (
     BaseStreamHandler,
     active_requirements,
     handler_name,
+    wait_answered,
 )
 from igni_core.core.tools.orchestrate_symbols import NO_BRIDGE, VIS_SPEC_PREFIX, LogSymbols
 from igni_core.core.tools.spawn_context import SpawnCalls
@@ -189,17 +190,15 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
                 ]
             )
             coordinator = None
+        elif (
+            coordinator is not None
+            and to_ask
+            and getattr(coordinator, "nobody_to_ask", False) is True
+        ):
+            # An unattended session nobody is connected to: nothing waits on a person not there.
+            coordinator = None
         if coordinator is None or not reqs:
-            if reqs:
-                state.unfinished = NO_BRIDGE
-            self._log_line(f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.WARNING.value} {NO_BRIDGE}")
-            self._emit(
-                RunErrorEvent(
-                    agent_path=state.agent_path_id,
-                    error=NO_BRIDGE,
-                )
-            )
-            return None
+            return self._end_unanswered(reqs)
         req_ids: list[str] = []
         # Every question pushed is dropped however the wait ends — a
         # cancel during a later push included.
@@ -230,11 +229,12 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
                     count=len(req_ids),
                 )
             )
-            for req_id in req_ids:
-                await coordinator.wait_resolved(req_id)
+            answered = await wait_answered(coordinator, req_ids)
         finally:
             for req_id in req_ids:
                 await coordinator.cleanup(req_id)
+        if not answered:
+            return self._end_unanswered(reqs)
         # ``run_id`` + ``session_id`` is enough for Agno to find the
         # paused run — but only when the agent has a ``db=`` so the
         # run was actually persisted. The pool wires ``InMemoryDb``
@@ -245,6 +245,19 @@ class SubAgentStreamHandler(BaseStreamHandler[SubAgentStreamState]):
             requirements=reqs,
             stream=True,
             stream_events=True,
+        )
+
+    def _end_unanswered(self, reqs: list[Any]) -> None:
+        """End the sub-agent's run at its pause: nobody is there to answer."""
+        state = self.state
+        if reqs:
+            state.unfinished = NO_BRIDGE
+        self._log_line(f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.WARNING.value} {NO_BRIDGE}")
+        self._emit(
+            RunErrorEvent(
+                agent_path=state.agent_path_id,
+                error=NO_BRIDGE,
+            )
         )
 
     async def _on_tool_started(self, event: agent_events.ToolCallStartedEvent) -> None:
