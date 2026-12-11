@@ -16,6 +16,7 @@ from igni_core.backend import server as server_module
 from igni_core.backend.activity import ActivityState
 from igni_core.backend.server import BackendServer
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.sub_agent_hitl import SubAgentHITLCoordinator
 from igni_core.core.tools.process_supervisor_locator import SupervisorLocator
 
 
@@ -215,7 +216,8 @@ def test_a_server_has_no_runtime_until_one_is_attached() -> None:
     told: list[object] = []
     controllers = _Spy()
     controllers.runs = SimpleNamespace(stream_to=told.append, end_paused_turn=None)
-    server = _server(controllers=controllers)
+    session = SimpleNamespace(sub_agent_hitl=SubAgentHITLCoordinator())
+    server = _server(controllers=controllers, session=session)
 
     async def send(message: object) -> None:
         return None

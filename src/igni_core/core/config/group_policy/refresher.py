@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import datetime, timezone
 from enum import StrEnum
 
@@ -60,9 +61,17 @@ class PackRefresher:
     materialised but no signed pack is stored, so its ``settings`` never apply.
     """
 
-    def __init__(self, cache: GroupPolicyCache, verifier: PackVerifier | None = None) -> None:
+    def __init__(
+        self,
+        cache: GroupPolicyCache,
+        verifier: PackVerifier | None = None,
+        *,
+        on_stored: Callable[[], None] | None = None,
+    ) -> None:
         self._cache = cache
         self._verifier = verifier
+        #: Told once a verified pack is stored, before its plugins are installed.
+        self._on_stored = on_stored
 
     async def refresh_if_stale(
         self, token: str, fetcher: PackFetcher, *, force: bool = False
@@ -127,6 +136,8 @@ class PackRefresher:
         # Stored first: the settings it carries are what the next start
         # enforces, and they must not wait on a plugin clone below.
         self._cache.signed.store(accepted)
+        if self._on_stored is not None:
+            self._on_stored()
         if accepted.pack is None:
             self._cache.clear_derived()
             self._cache.meta.save(PackMeta.absence(answer.etag, datetime.now(timezone.utc)))

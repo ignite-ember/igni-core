@@ -50,6 +50,7 @@ from igni_core.core.tools.orchestrate_stream_handler import (
     BaseStreamHandler,
     active_requirements,
     handler_name,
+    wait_answered,
 )
 from igni_core.core.tools.orchestrate_symbols import (
     NO_BRIDGE,
@@ -236,11 +237,15 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
                 ]
             )
             coordinator = None
+        elif (
+            coordinator is not None
+            and to_ask
+            and getattr(coordinator, "nobody_to_ask", False) is True
+        ):
+            # An unattended session nobody is connected to: nothing waits on a person not there.
+            coordinator = None
         if coordinator is None or not reqs:
-            if reqs:
-                state.unfinished = NO_BRIDGE
-            self._log_line(f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.WARNING.value} {NO_BRIDGE}")
-            return None
+            return self._end_unanswered(reqs)
         req_ids: list[str] = []
         # Every question pushed is dropped however the wait ends — a
         # cancel during a later push included.
@@ -265,17 +270,24 @@ class TeamStreamHandler(BaseStreamHandler[TeamStreamState]):
                     count=len(req_ids),
                 )
             )
-            for req_id in req_ids:
-                await coordinator.wait_resolved(req_id)
+            answered = await wait_answered(coordinator, req_ids)
         finally:
             for req_id in req_ids:
                 await coordinator.cleanup(req_id)
+        if not answered:
+            return self._end_unanswered(reqs)
         return self._context.runnable.acontinue_run(
             run_id=run_id,
             session_id=session_id,
             requirements=reqs,
             stream=True,
         )
+
+    def _end_unanswered(self, reqs: list[Any]) -> None:
+        """End the team's run at its pause: nobody is there to answer."""
+        if reqs:
+            self.state.unfinished = NO_BRIDGE
+        self._log_line(f"  {LogSymbols.T_TRUNK.value}  {LogSymbols.WARNING.value} {NO_BRIDGE}")
 
     def _question_for(self, req: Any) -> PushedQuestion:
         """The question for ``req``, under the member Agno tagged it with, if any.
