@@ -16,6 +16,7 @@ from igni_core.backend import server as server_module
 from igni_core.backend.activity import ActivityState
 from igni_core.backend.server import BackendServer
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.session.broadcast import BroadcastBus
 from igni_core.core.sub_agent_hitl import SubAgentHITLCoordinator
 from igni_core.core.tools.process_supervisor_locator import SupervisorLocator
 
@@ -216,7 +217,13 @@ def test_a_server_has_no_runtime_until_one_is_attached() -> None:
     told: list[object] = []
     controllers = _Spy()
     controllers.runs = SimpleNamespace(stream_to=told.append, end_paused_turn=None)
-    session = SimpleNamespace(sub_agent_hitl=SubAgentHITLCoordinator())
+    released: list[bool] = []
+    session = SimpleNamespace(
+        project_dir=Path("."),
+        broadcast_bus=BroadcastBus(),
+        mode=SimpleNamespace(release_allowed=lambda: released.append(True)),
+        sub_agent_hitl=SubAgentHITLCoordinator(),
+    )
     server = _server(controllers=controllers, session=session)
 
     async def send(message: object) -> None:
@@ -228,6 +235,7 @@ def test_a_server_has_no_runtime_until_one_is_attached() -> None:
     server.attach_runtime(runtime)  # type: ignore[arg-type]
     assert server.runtime is runtime
     assert told == [send], "the runs stream what ends outside a run through its transport"
+    assert released == [True], "what waited before a restart goes if the mode allows it"
 
 
 def test_a_server_assembled_from_parts_answers_with_the_supervisor_and_gate_it_was_given() -> None:

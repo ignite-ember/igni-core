@@ -52,6 +52,8 @@ from igni_core.core.session.schemas import (
 if TYPE_CHECKING:
     from agno.agent import Agent
 
+    from igni_core.core.sandbox_approvals.live_session import LiveSessionPolicy
+
 logger = logging.getLogger(__name__)
 
 
@@ -178,6 +180,14 @@ class RuntimeModeCoordinator:
         self._policy: ModePolicy = policy if isinstance(policy, ModePolicy) else ModePolicy()
         self._release_listeners: list[Callable[[list[str]], None]] = []
         self._change_listeners: list[Callable[[], None]] = []
+        #: The mode someone chose for this session; ``None`` while nobody has.
+        self._chosen: PermissionMode | None = None
+        #: Whether plan mode was entered by a choice here, and the choice it left.
+        self._in_plan = False
+        self._before_plan: PermissionMode | None = None
+        #: Plan mode was entered by the agent, not by a person.
+        self._plan_by_agent = False
+        self._live: LiveSessionPolicy | None = None
 
     def on_released(self, listener: Callable[[list[str]], None]) -> None:
         """Tell ``listener`` the ids of approvals a mode change released."""
@@ -217,6 +227,15 @@ class RuntimeModeCoordinator:
         """The organisation's mode policy in effect now; the one recorded at session start before any was read."""
         limits = ApprovalsInEffect.limits()
         return limits if limits is not None else self._policy
+
+    @property
+    def chosen(self) -> PermissionMode | None:
+        """The mode someone chose for this session; ``None`` while it follows the policy alone."""
+        return self._chosen
+
+    def follow(self, live: LiveSessionPolicy) -> None:
+        """Hold this session's choices to ``live``, the VM's policy as it applies to the session."""
+        self._live = live
 
     @property
     def starting_mode(self) -> PermissionMode:
@@ -286,8 +305,83 @@ class RuntimeModeCoordinator:
         refusal = self.policy.refusal(new_mode)
         if refusal is not None:
             return PermissionModeSwitch(refused=True, text=refusal)
+        self._choose(new_mode)
+        return self.move(new_mode)
+
+    def enter_plan(self) -> PermissionModeSwitch:
+        """The agent's ``enter_plan_mode``: plan mode, its approval left to the mode it returns to."""
+        switch = self.set_permission_mode(PermissionMode.PLAN.value)
+        if switch.changed:
+            self._plan_by_agent = True
+        return switch
+
+    def leave_plan(self) -> PermissionModeSwitch:
+        """Leave plan mode for the mode in effect before it, held to the VM's policy now."""
+        back = self._plan_return()
+        refusal = self.policy.refusal(back) if back is not None else None
+        if refusal is not None:
+            return PermissionModeSwitch(refused=True, text=refusal)
+        self._chosen = back
+        self._in_plan = False
+        self._before_plan = None
+        self._plan_by_agent = False
+        if self._live is None:
+            start = self._starting_mode
+            fallback = PermissionMode.DEFAULT if start is PermissionMode.PLAN else start
+            return self.move(back if back is not None else fallback)
+        prev = self._deps.evaluator_ref().session_mode
+        new_mode = self._live.settle()
+        if prev == new_mode:
+            return PermissionModeSwitch(text=f"Permission mode already {new_mode.value}.")
+        return PermissionModeSwitch(
+            changed=True, text=f"Permission mode: {prev.value} → {new_mode.value}."
+        )
+
+    def plan_approved_by_mode(self) -> bool:
+        """Whether a plan the agent submitted is approved by the mode it returns to, not a person."""
+        if not (self._in_plan and self._plan_by_agent) or self._live is None:
+            return False
+        returns_to = self._live.held(self._plan_return())
+        return returns_to in (PermissionMode.BYPASS_PERMISSIONS, PermissionMode.UNCHECKED)
+
+    def release_allowed(self) -> None:
+        """Release the waiting approvals the mode in effect allows, as a mode change would."""
+        self._release_waiting()
+        self._tell_changed()
+
+    def _choose(self, mode: PermissionMode) -> None:
+        """Record ``mode`` as chosen; entering plan remembers the choice it leaves."""
+        if mode is PermissionMode.PLAN:
+            if not self._in_plan:
+                self._before_plan = self._chosen
+                self._in_plan = True
+                self._plan_by_agent = False
+        else:
+            self._in_plan = False
+            self._before_plan = None
+            self._plan_by_agent = False
+        self._chosen = mode
+
+    def _plan_return(self) -> PermissionMode | None:
+        """The choice leaving plan mode returns to; ``None`` follows the VM's policy alone."""
         evaluator = self._deps.evaluator_ref()
-        prev = evaluator.mode
+        if self._in_plan:
+            back = self._before_plan
+        elif evaluator is not None and evaluator.session_mode is PermissionMode.PLAN:
+            # In plan mode nobody chose here: the session started in it.
+            back = PermissionMode.DEFAULT
+        else:
+            back = self._chosen
+        perms = self._deps.permissions
+        configured = perms.configured_mode if perms is not None else None
+        if back is PermissionMode.PLAN or (back is None and configured is PermissionMode.PLAN):
+            return PermissionMode.DEFAULT
+        return back
+
+    def move(self, new_mode: PermissionMode) -> PermissionModeSwitch:
+        """Move the live evaluator to ``new_mode`` and tell the windows; records no choice."""
+        evaluator = self._deps.evaluator_ref()
+        prev = evaluator.session_mode
         evaluator.set_mode(new_mode)
         if prev == new_mode:
             return PermissionModeSwitch(text=f"Permission mode already {new_mode.value}.")

@@ -151,8 +151,10 @@ class Session(SessionSurface):
         # then would have started.
         self.live_policy = LiveSessionPolicy(
             lambda: self.settings.permissions,
-            on_move=lambda mode: self.mode.set_permission_mode(mode.value),
+            chosen=lambda: self.mode.chosen,
+            on_move=lambda mode: self.mode.move(mode),
         )
+        self.mode.follow(self.live_policy)
         self.live_policy.start()
         ApprovalsInEffect.watch(self.live_policy)
         #: What the agent roots held when the session started; a step compares against it.

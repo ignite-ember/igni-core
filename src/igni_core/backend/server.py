@@ -24,6 +24,7 @@ from igni_core.backend.activity import SessionActivity
 from igni_core.backend.backend_bootstrap import BackendBootstrap
 from igni_core.backend.command_handler import CommandHandler
 from igni_core.backend.controller_registry import ControllerRegistry, Controllers
+from igni_core.backend.plan_approval_by_mode import PlanApprovalByMode
 from igni_core.backend.schemas_sessions import AutoNameResult
 from igni_core.backend.schemas_visualization import (
     VisualizationAction,
@@ -183,6 +184,7 @@ class BackendServer:
         self.message_queue = message_queue
         self._runtime: SessionRuntime | None = None
         self._database = SessionDatabase()
+        self._plan_by_mode = PlanApprovalByMode(session, message_queue)
         # The slash-command router, built once. It holds the session
         # and two dispatchers, and neither carries state between
         # commands: the markdown tier discovers its commands per call,
@@ -207,6 +209,11 @@ class BackendServer:
         self.controllers.runs.stream_to(runtime.transport.send)
         # A question asked in Auto with no window connected waits only as long as the default bound.
         self._session.sub_agent_hitl.attend_by(lambda: self._has_windows(runtime.transport))
+        # After the windows' own subscription, so a plan the mode approves
+        # reaches them submitted before decided.
+        self._plan_by_mode.wire()
+        # What waited on a person before a restart goes now if the mode allows it.
+        self._session.mode.release_allowed()
 
     @staticmethod
     def _has_windows(transport: object) -> bool:
