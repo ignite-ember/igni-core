@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import functools
 import logging
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from enum import StrEnum
 
@@ -21,6 +24,9 @@ from igni_core.core.config.group_policy.pack import GroupPolicyPack
 from igni_core.core.config.group_policy.verifier import PackVerifier
 
 logger = logging.getLogger(__name__)
+
+#: Writes packs to disk off the event loop, one at a time, in the order they were stored.
+_DISK_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="group-pack")
 
 
 class RefreshStatus(StrEnum):
@@ -122,7 +128,7 @@ class PackRefresher:
         if self._verifier is None:
             if isinstance(answer, SignedAbsence):
                 return RefreshResult(status=RefreshStatus.unverifiable_absence)
-            return self._materialize(answer)
+            return await self._on_disk_worker(functools.partial(self._materialize, answer))
 
         verification = await self._verifier(answer)
         if verification.accepted is None:
@@ -139,11 +145,19 @@ class PackRefresher:
         if self._on_stored is not None:
             self._on_stored()
         if accepted.pack is None:
-            self._cache.clear_derived()
-            self._cache.meta.save(PackMeta.absence(answer.etag, datetime.now(timezone.utc)))
-            logger.info("group-policy: igni server says there is no pack; cache cleared")
-            return RefreshResult(status=RefreshStatus.withdrawn)
-        return self._materialize(accepted.pack)
+            return await self._on_disk_worker(functools.partial(self._withdraw, answer.etag))
+        return await self._on_disk_worker(functools.partial(self._materialize, accepted.pack))
+
+    @staticmethod
+    async def _on_disk_worker(work: Callable[[], RefreshResult]) -> RefreshResult:
+        """Run ``work`` on the pack's disk worker: a plugin clone must not hold the event loop."""
+        return await asyncio.get_running_loop().run_in_executor(_DISK_WORKER, work)
+
+    def _withdraw(self, etag: str | None) -> RefreshResult:
+        self._cache.clear_derived()
+        self._cache.meta.save(PackMeta.absence(etag, datetime.now(timezone.utc)))
+        logger.info("group-policy: igni server says there is no pack; cache cleared")
+        return RefreshResult(status=RefreshStatus.withdrawn)
 
     def _materialize(self, pack: GroupPolicyPack) -> RefreshResult:
         try:
