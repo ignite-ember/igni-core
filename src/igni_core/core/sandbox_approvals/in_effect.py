@@ -60,6 +60,11 @@ class ApprovalsInEffect:
         cls._live.add(live)
 
     @classmethod
+    def unwatch(cls, live: LiveSessionPolicy) -> None:
+        """Stop moving ``live``: its session was shut down."""
+        cls._live.discard(live)
+
+    @classmethod
     def vm(cls) -> ApprovalsPolicy | None:
         """The VM's policy; ``None`` without one."""
         return cls._vm

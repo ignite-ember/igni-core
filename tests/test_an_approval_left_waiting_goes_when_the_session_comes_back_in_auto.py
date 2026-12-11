@@ -15,6 +15,7 @@ real Agno agent with a scripted model.
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -125,7 +126,26 @@ class Rig(HostRig):
         raise AssertionError("it never happened")
 
 
-async def _left_waiting(tmp_path: Path, calls: list[str]) -> str:
+async def _wind_down(*rigs: Rig) -> None:
+    """Shut the backends down, let what they left going finish, end what never will, close their databases."""
+    for rig in rigs:
+        await rig.stop()
+        await rig.backend.shutdown()
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 5.0
+    while pending := [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]:
+        if loop.time() >= deadline:
+            # A paused run's relays wait for an answer that never comes.
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            break
+        await asyncio.wait(pending, timeout=0.1)
+    for rig in rigs:
+        await rig.backend._session.main_team.db.close()
+
+
+async def _left_waiting(tmp_path: Path, calls: list[str]) -> Rig:
     """A backend whose main agent's run waits on a deploy, then is gone; its session id."""
     first = await Rig(tmp_path, calls).start()
     message = msg.UserMessage(id="m-1", text="ship it")
@@ -134,33 +154,48 @@ async def _left_waiting(tmp_path: Path, calls: list[str]) -> str:
     await first.orchestrator.dispatch(message)
     await first.settle()
     assert len(first.waiting()) == 1, "the run waits on the person"
-    await first.stop()
-    return first.backend.session_id
+    return first
 
 
 async def test_a_session_that_comes_back_in_auto_runs_what_was_waiting(tmp_path: Path) -> None:
     calls: list[str] = []
-    session_id = await _left_waiting(tmp_path, calls)
+    first = await _left_waiting(tmp_path, calls)
     ApprovalsInEffect.publish(SANDBOX, None)
 
-    second = await Rig(tmp_path, calls, resume=session_id).start()
+    second = await Rig(tmp_path, calls, resume=first.backend.session_id).start()
     try:
         await second.until(lambda: calls == ["deploy prod"])
         await second.until(lambda: second.waiting() == [])
     finally:
-        await second.stop()
+        await _wind_down(first, second)
 
 
 async def test_a_session_that_comes_back_asking_still_waits_for_the_person(
     tmp_path: Path,
 ) -> None:
     calls: list[str] = []
-    session_id = await _left_waiting(tmp_path, calls)
+    first = await _left_waiting(tmp_path, calls)
 
-    second = await Rig(tmp_path, calls, resume=session_id).start()
+    second = await Rig(tmp_path, calls, resume=first.backend.session_id).start()
     try:
         await asyncio.sleep(0.2)
         assert calls == []
         assert len(second.waiting()) == 1
     finally:
-        await second.stop()
+        await _wind_down(first, second)
+
+
+async def test_a_backend_that_was_shut_down_no_longer_follows_the_policy(tmp_path: Path) -> None:
+    """An evicted session lingers until collected; a policy then must not start its run again."""
+    calls: list[str] = []
+    first = await _left_waiting(tmp_path, calls)
+    await first.backend.shutdown()
+    try:
+        ApprovalsInEffect.publish(SANDBOX, None)
+        await asyncio.sleep(0.2)
+
+        assert calls == [], "nothing runs on a backend that was shut down"
+        assert first.backend.session.permission_mode_value == "default"
+    finally:
+        await _wind_down(first)
+    gc.collect()

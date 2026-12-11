@@ -38,6 +38,7 @@ from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.mcp.hints import ToolHintsRegistry
 from igni_core.core.prompts.contributions import PromptContributions
 from igni_core.core.prompts.loader import PromptLoader
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.session.event_log_schema import (
     SessionEvent,
     SessionEventAppendResult,
@@ -304,6 +305,8 @@ class BackendServer:
         await self.controllers.lifecycle.startup()
 
     async def shutdown(self) -> None:
+        # A session shut down follows no policy: a publish must not release its approvals.
+        ApprovalsInEffect.unwatch(self._session.live_policy)
         await self.controllers.lifecycle.shutdown()
 
     async def close_database(self, writing: Iterable[asyncio.Task[Any]] = ()) -> bool:
