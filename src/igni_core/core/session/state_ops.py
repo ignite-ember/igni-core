@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from igni_core.core.agents.trained_layout import MARKDOWN_LINE
 from igni_core.core.config.permission_eval import PermissionEvaluator, PermissionMode
-from igni_core.core.config.permission_eval.mode_policy import ModePolicy
+from igni_core.core.config.permission_eval.mode_policy import ModeFloor, ModePolicy
 from igni_core.core.config.schemas.permissions import PermissionsConfig
 from igni_core.core.output_styles import OutputStyle
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
@@ -306,7 +306,15 @@ class RuntimeModeCoordinator:
         if refusal is not None:
             return PermissionModeSwitch(refused=True, text=refusal)
         self._choose(new_mode)
-        return self.move(new_mode)
+        held = self._live.held(new_mode) if self._live is not None else new_mode
+        if held is new_mode:
+            return self.move(new_mode)
+        # Looser than the VM's policy: remembered, and held to the policy while it lasts.
+        self.move(held)
+        floor = ModePolicy(
+            floors=(ModeFloor(mode=held, source=ModePolicy.GROUP),), allow_unchecked=True
+        )
+        return PermissionModeSwitch(refused=True, text=floor.refusal(new_mode) or "")
 
     def enter_plan(self) -> PermissionModeSwitch:
         """The agent's ``enter_plan_mode``: plan mode, its approval left to the mode it returns to."""
