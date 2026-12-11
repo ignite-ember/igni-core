@@ -151,7 +151,9 @@ class RunController:
         self._http_client_manager = http_client_manager or ModelHttpClientManager()
         self._prompt_builder = PromptBuilder(session)
         self._hook_gate = RunHookGate(lambda: session.hook_executor, lambda: session.session_id)
-        self._models = ModelListWait(lambda: session.settings)
+        self._models = ModelListWait(
+            lambda: session.settings, fetch=getattr(session, "fetch_server_models", None)
+        )
         self._dispatcher = StreamEventDispatcher(session, self.checkpoint)
         self._phase = RunPhase.idle
         self._interrupted_summary: InterruptedRunSummary | None = None

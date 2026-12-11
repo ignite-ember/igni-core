@@ -33,7 +33,9 @@ class ModelSwitcher:
         self._session = session
         self._session_prefs = session_prefs
         self._remembered = remembered
-        self._models = ModelListWait(lambda: session.settings)
+        self._models = ModelListWait(
+            lambda: session.settings, fetch=getattr(session, "fetch_server_models", None)
+        )
 
     async def switch_once_listed(self, model_name: str) -> msg.Info | msg.Error:
         """:meth:`switch`, once igni server's model list has loaded (bounded).
