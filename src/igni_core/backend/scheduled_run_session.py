@@ -26,6 +26,7 @@ from igni_core.backend.session_orchestrator import SessionOrchestrator
 from igni_core.backend.session_pool import SessionRuntime
 from igni_core.core.activity import ActivityRegistry
 from igni_core.core.config.permission_eval.mode_policy import ModePolicy
+from igni_core.core.config.permission_eval.schemas import PermissionMode
 from igni_core.core.scheduler.models import ScheduledTask
 from igni_core.core.scheduler.prompt import wrap_scheduled_prompt
 from igni_core.core.scheduler.run_handle import ScheduledRunHandle
@@ -117,6 +118,10 @@ class ScheduledRunSession(ScheduledRunHandle):
         modes = backend.session.mode
         clamp = RunModeClamp.at_fire(task.permission_mode, policy).held_to(modes.policy)
         modes.set_permission_mode(clamp.effective.value)
+        # The VM's approvals policy holds a looser task too: the run is what the session is in.
+        clamp = clamp.model_copy(
+            update={"effective": PermissionMode(backend.session.permission_mode_value)}
+        )
         self._run = self._run.model_copy(
             update={"effective_mode": clamp.effective.value, "clamped": clamp.clamped}
         )
