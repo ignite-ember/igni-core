@@ -41,11 +41,17 @@ def flag_file_read(path: str) -> str | None:
     return "reads a credential or secret file" if _is_secret_file(path) else None
 
 
+def reads_only(command: str) -> bool:
+    """True when every command ``command`` joins is a read-only one."""
+    segments = command_segments(command)
+    return segments is not None and all(is_read_only(part) for _joiner, part in segments)
+
+
 def flag_shell_read(command: str) -> str | None:
     """:func:`flag_file_read` for a read-only shell command that prints a file's contents."""
-    segments = command_segments(command)
-    if segments is None or not all(is_read_only(part) for _joiner, part in segments):
+    if not reads_only(command):
         return None
+    segments = command_segments(command) or []
     if any(SecretFiles.printed_by(part) for _joiner, part in segments):
         return "reads a credential or secret file"
     return None
@@ -189,11 +195,16 @@ _MAX_LENGTH = 4096
 
 
 def flag_shell(command: str, project_dir: Path | None) -> str | None:
-    """Why ``command`` needs a person's yes, or None when nothing matched."""
+    """Why ``command`` needs a person's yes, or None; a read-only command can only read a secret."""
     text = command or ""
+    reading = reads_only(text)
     for pattern, why in _SHELL_RULES:
+        if reading and not isinstance(pattern, _SecretRead):
+            continue
         if pattern.search(text):
             return why
+    if reading:
+        return None
     fetched = _downloads_then_runs(text)
     if fetched:
         return fetched
