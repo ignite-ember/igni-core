@@ -196,3 +196,80 @@ async def test_a_withdrawal_after_an_abandoned_clone_still_leaves_nothing_behind
     assert not _installed(cache).exists()
     assert not (cache.layout.root / "agents" / "reviewer.md").exists()
     assert cache.meta.stored_etag() == "e-absent"
+
+
+async def test_a_pack_write_leaves_no_thread_that_keeps_igni_running(cache):
+    result = await PackRefresher(cache, _verifier()).refresh_if_stale(
+        TOKEN, _Fetcher(KEY.signed(_pack())), force=True
+    )
+
+    assert result == RefreshResult(status=RefreshStatus.applied)
+    assert [
+        thread.name
+        for thread in threading.enumerate()
+        if thread is not threading.main_thread() and not thread.daemon
+    ] == []
+
+
+async def test_the_last_pack_stored_lands_even_when_every_caller_stopped_waiting(cache, git):
+    first = PackRefresher(cache, _verifier()).refresh_if_stale(
+        TOKEN, _Fetcher(KEY.signed(_pack())), force=True
+    )
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(first, timeout=CLONE_SECONDS / 4)
+    absence = SignedAbsence(signed_pack=KEY.sign_absence(), etag="e-absent")
+    second = PackRefresher(cache, _verifier()).refresh_if_stale(
+        TOKEN, _Fetcher(absence), force=True
+    )
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(second, timeout=CLONE_SECONDS / 4)
+
+    for _ in range(int(CLONE_SECONDS * 400)):
+        if cache.meta.stored_etag() == "e-absent":
+            break
+        await asyncio.sleep(0.01)
+
+    assert cache.meta.stored_etag() == "e-absent"
+    assert git.clones == 1
+    assert not _installed(cache).exists()
+    assert not (cache.layout.root / "agents" / "reviewer.md").exists()
+
+
+async def test_a_disk_error_while_withdrawing_still_reaches_the_caller(cache, monkeypatch):
+    def fail() -> None:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(cache, "clear_derived", fail)
+    absence = SignedAbsence(signed_pack=KEY.sign_absence(), etag="e-absent")
+
+    with pytest.raises(OSError, match="read-only file system"):
+        await PackRefresher(cache, _verifier()).refresh_if_stale(
+            TOKEN, _Fetcher(absence), force=True
+        )
+
+
+async def test_a_failed_write_nobody_waited_for_does_not_stop_the_next(cache, git, monkeypatch):
+    first = PackRefresher(cache, _verifier()).refresh_if_stale(
+        TOKEN, _Fetcher(KEY.signed(_pack())), force=True
+    )
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(first, timeout=CLONE_SECONDS / 4)
+
+    def fail() -> None:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(cache, "clear_derived", fail)
+    absence = SignedAbsence(signed_pack=KEY.sign_absence(), etag="e-absent")
+    second = PackRefresher(cache, _verifier()).refresh_if_stale(
+        TOKEN, _Fetcher(absence), force=True
+    )
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(second, timeout=CLONE_SECONDS / 4)
+
+    third = PackRefresher(cache, _verifier()).refresh_if_stale(
+        TOKEN, _Fetcher(KEY.signed(_pack(etag="e-3"))), force=True
+    )
+    result = await asyncio.wait_for(third, timeout=CLONE_SECONDS * 10)
+
+    assert result == RefreshResult(status=RefreshStatus.applied)
+    assert cache.meta.stored_etag() == "e-3"

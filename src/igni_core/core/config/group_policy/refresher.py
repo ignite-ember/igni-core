@@ -5,13 +5,16 @@ from __future__ import annotations
 import asyncio
 import functools
 import logging
+import queue
+import threading
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future
 from datetime import datetime, timezone
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
+from igni_core.core.activity import background
 from igni_core.core.config.group_policy.answers import (
     PackAnswer,
     PackFetcher,
@@ -24,9 +27,6 @@ from igni_core.core.config.group_policy.pack import GroupPolicyPack
 from igni_core.core.config.group_policy.verifier import PackVerifier
 
 logger = logging.getLogger(__name__)
-
-#: Writes packs to disk off the event loop, one at a time, in the order they were stored.
-_DISK_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="group-pack")
 
 
 class RefreshStatus(StrEnum):
@@ -57,6 +57,52 @@ class RefreshResult(BaseModel):
     def ok(self) -> bool:
         """Whether a new pack (or its signed withdrawal) was written."""
         return self.status in {RefreshStatus.applied, RefreshStatus.withdrawn}
+
+
+#: A pack write and the future its caller awaits.
+_Job = tuple[Callable[[], RefreshResult], Future[RefreshResult]]
+
+
+class _DiskWorker:
+    """One daemon thread that writes packs to disk, one at a time, in the order handed over.
+
+    A daemon, so it never keeps igni running: a write cut off by exit leaves
+    the clone in the installer's temporary directory, never a half plugin.
+    """
+
+    def __init__(self) -> None:
+        self._jobs: queue.SimpleQueue[_Job] = queue.SimpleQueue()
+        self._start = threading.Lock()
+        self._thread: threading.Thread | None = None
+
+    def submit(self, work: Callable[[], RefreshResult]) -> Future[RefreshResult]:
+        """Queue ``work``; it runs after everything queued before it, even if its caller stops waiting."""
+        done: Future[RefreshResult] = Future()
+        self._jobs.put((work, done))
+        with self._start:
+            if self._thread is None:
+                self._thread = background.thread(self._run, name="group-pack")
+        return done
+
+    def _run(self) -> None:
+        while True:
+            work, done = self._jobs.get()
+            # False when the caller stopped waiting: the write still runs, so the
+            # last pack stored is the one on disk, but nobody is told.
+            waited_for = done.set_running_or_notify_cancel()
+            try:
+                result = work()
+            except BaseException as exc:  # noqa: BLE001 — the worker outlives every write
+                if waited_for:
+                    done.set_exception(exc)
+                else:
+                    logger.warning("group-policy: a pack write nobody waited for failed: %s", exc)
+                continue
+            if waited_for:
+                done.set_result(result)
+
+
+_DISK_WORKER = _DiskWorker()
 
 
 class PackRefresher:
@@ -151,7 +197,7 @@ class PackRefresher:
     @staticmethod
     async def _on_disk_worker(work: Callable[[], RefreshResult]) -> RefreshResult:
         """Run ``work`` on the pack's disk worker: a plugin clone must not hold the event loop."""
-        return await asyncio.get_running_loop().run_in_executor(_DISK_WORKER, work)
+        return await asyncio.wrap_future(_DISK_WORKER.submit(work))
 
     def _withdraw(self, etag: str | None) -> RefreshResult:
         self._cache.clear_derived()
