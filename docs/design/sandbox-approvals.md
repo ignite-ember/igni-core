@@ -66,7 +66,8 @@ person's `/bypass`, a scheduled task set to Auto) — a call the guard turns
 into an approval request is **declined at once** when no client is connected,
 with the guard's existing text (`Not run: this call needed the user's approval
 because it …, and nobody was available to give it.`); a sub-agent's pause ends
-its run the same way. Nothing waits on a person who is not there. The agent
+its run the same way, and a main agent's pause is refused with the guard's text
+when one of its rules names the danger, otherwise with the sub-agent's outcome. Nothing waits on a person who is not there. The agent
 goes on with the rest of its work; the dangerous call never runs unapproved.
 A client that is connected sees the request as usual and its answer counts:
 under a policy it waits **five minutes**, or the pack claim's own wait

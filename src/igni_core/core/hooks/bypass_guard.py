@@ -194,6 +194,14 @@ class BypassGuard:
         self._fallback = fallback
         self._judge = judge if judge is not None else (HarmJudge() if config.use_model else None)
 
+    @staticmethod
+    def nobody_to_approve(reason: str) -> str:
+        """What the model reads for a call that needed an approval nobody was there to give."""
+        return (
+            f"{NOT_RUN} this call needed the user's approval because it {reason}, "
+            "and nobody was available to give it."
+        )
+
     async def check(
         self, tool_name: str, args: dict[str, Any], agent_path: list[str] | None = None
     ) -> str | None:
@@ -248,10 +256,7 @@ class BypassGuard:
             logger.warning(
                 "bypass guard: %s refused, nobody to ask (%s)", tool_name, verdict.reason
             )
-            return (
-                f"{NOT_RUN} this call needed the user's approval because it {verdict.reason}, "
-                "and nobody was available to give it."
-            )
+            return self.nobody_to_approve(verdict.reason)
         logger.info("bypass guard: %s declined by the user (%s)", tool_name, verdict.reason)
         # Only what happened. The model writes the follow-up itself —
         # an earlier "Blocked: … Do not retry it another way" had it
