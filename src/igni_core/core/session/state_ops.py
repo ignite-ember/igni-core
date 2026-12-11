@@ -344,6 +344,11 @@ class RuntimeModeCoordinator:
         returns_to = self._live.held(self._plan_return())
         return returns_to in (PermissionMode.BYPASS_PERMISSIONS, PermissionMode.UNCHECKED)
 
+    def release_allowed(self) -> None:
+        """Release the waiting approvals the mode in effect allows, as a mode change would."""
+        self._release_waiting()
+        self._tell_changed()
+
     def _choose(self, mode: PermissionMode) -> None:
         """Record ``mode`` as chosen; entering plan remembers the choice it leaves."""
         if mode is PermissionMode.PLAN:

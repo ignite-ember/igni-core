@@ -210,6 +210,8 @@ class BackendServer:
         # After the windows' own subscription, so a plan the mode approves
         # reaches them submitted before decided.
         self._plan_by_mode.wire()
+        # What waited on a person before a restart goes now if the mode allows it.
+        self._session.mode.release_allowed()
 
     @property
     def runtime(self) -> SessionRuntime | None:
