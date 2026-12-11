@@ -634,6 +634,9 @@ pack that failed to load is loaded again at every later poll or new chat
 until it succeeds. igni caches it under
 `<storage.data_dir>/group-policy/`, and applies its `settings` above CLI flags
 and below the managed-settings file at the next start.
+In a cloud VM that has never had its pack, a step waits for it, up to
+`group_policy.first_pack_wait_seconds` (default `120`; `0` does not wait),
+so its first calls are decided in the group's mode and not in Ask.
 
 ### How a pack is verified
 
