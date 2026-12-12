@@ -278,3 +278,21 @@ async def test_a_step_on_a_persons_computer_never_waits_for_a_pack(
 
     assert time.perf_counter() - started < 0.2
     portal.fetch_group_pack.assert_not_awaited()
+
+
+async def test_a_vm_with_no_server_set_never_waits_for_a_pack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _where(monkeypatch, in_a_vm=True)
+    settings = _settings(tmp_path)
+    settings.api_url = ""
+    sign_in(Path(settings.auth.credentials_file))
+    portal = _portal()
+    sync = GroupPolicySync(_session(), settings, portal)  # type: ignore[arg-type]
+
+    started = time.perf_counter()
+    await sync.revalidate_for_step()
+
+    assert time.perf_counter() - started < 0.2, "no pack can come with nobody to ask"
+    portal.fetch_group_pack.assert_not_awaited()
+    assert _in_effect() is None

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from igni_core.backend.group_pack_hydrator import GroupPackHydrator
 from igni_core.core.activity import background
 from igni_core.core.auth.portal_client import PortalClient
+from igni_core.core.config.endpoint import is_configured
 from igni_core.core.config.group_policy.cache import GroupPolicyCache
 from igni_core.core.config.group_policy.policy_settings import PolicySettingsLoader
 from igni_core.core.config.group_policy.revalidation import PolicyRevalidation
@@ -309,7 +310,8 @@ class GroupPolicySync:
             self._put_in_effect()
             return False
         limit = float(self._settings.group_policy.first_pack_wait_seconds)
-        if limit <= 0:
+        if limit <= 0 or not is_configured(self._settings.api_url):
+            # No igni server set: no pack can come, so there is nothing to wait for.
             return False
         started = time.monotonic()
         deadline = started + limit
