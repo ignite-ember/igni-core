@@ -31,7 +31,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from igni_core.core.config.permission_eval import PermissionMode
+from igni_core.core.activity import background
 from igni_core.core.session.broadcast import BroadcastBus
 from igni_core.core.session.persistence import SessionPersistence
 from igni_core.core.session.schemas import (
@@ -51,16 +51,15 @@ class PlanDeps:
     * ``plan_store`` / ``persistence`` — where the decision is kept and
       written; ``None`` makes a decision fail with a reason instead.
     * ``bus`` — where :class:`PlanDecidedEvent` goes.
-    * ``set_permission_mode`` / ``starting_mode`` — the mode
-      coordinator's switch (which enforces the organisation's floor)
-      and where an approval returns to.
+    * ``leave_plan`` — the mode coordinator's way out of plan mode: back
+      to the mode before it, held to the VM's policy and the
+      organisation's floor.
     """
 
     plan_store: PlanStore | None
     persistence: SessionPersistence | None
     bus: BroadcastBus
-    set_permission_mode: Callable[[str], PermissionModeSwitch]
-    starting_mode: Callable[[], PermissionMode]
+    leave_plan: Callable[[], PermissionModeSwitch]
 
 
 class PlanCoordinator:
@@ -86,6 +85,32 @@ class PlanCoordinator:
     async def approve(self, run_id: str) -> PlanDecisionResult:
         """Record the user's approval and flip out of plan mode."""
         return await self._record(run_id, PlanDecision.APPROVED, flip_mode=True)
+
+    def approve_by_mode(self, run_id: str) -> PlanDecisionResult:
+        """Approve the plan as the mode it returns to approves every ask, without a person.
+
+        The mode leaves plan at once, so the run that carries the plan out
+        is decided in it; the decision is kept in the background.
+        """
+        store = self._deps.plan_store
+        if not run_id or store is None or store.decisions.get(run_id) is not None:
+            return PlanDecisionResult(
+                run_id=run_id, decision=PlanDecision.APPROVED, ok=False, error="nothing to approve"
+            )
+        store.set_decision(run_id, PlanDecision.APPROVED)
+        persistence = self._deps.persistence
+        if persistence is not None:
+            background.start_if_running(
+                persistence.save_plan_decisions(store.decisions_snapshot()),
+                holder="plan-decision",
+                reason="keeping the plan the mode approved",
+            )
+        mode_status = self._deps.leave_plan().text
+        logger.info("plan of run %s approved by the session's mode (%s)", run_id, mode_status)
+        self._deps.bus.emit(PlanDecidedEvent(run_id=run_id, decision=PlanDecision.APPROVED))
+        return PlanDecisionResult(
+            run_id=run_id, decision=PlanDecision.APPROVED, mode_status=mode_status
+        )
 
     async def dismiss(self, run_id: str) -> PlanDecisionResult:
         """Record the user's dismissal (they want to iterate on the
@@ -168,15 +193,10 @@ class PlanCoordinator:
             logger.debug("plan decision persist failed: %s", reason)
         mode_status = ""
         if flip_mode:
-            # Out of plan mode to the mode the session started in, or
-            # ``default`` when it started in plan mode. Goes through
-            # ``set_permission_mode`` like every other switch, so an
-            # organisation's floor still holds: a plan-mode floor keeps
-            # the session in plan mode and ``mode_status`` says why.
-            start = deps.starting_mode()
-            if start is PermissionMode.PLAN:
-                start = PermissionMode.DEFAULT
-            mode_status = deps.set_permission_mode(start.value).text
+            # Out of plan mode to the mode before it. An organisation's
+            # floor still holds: a plan-mode floor keeps the session in
+            # plan mode and ``mode_status`` says why.
+            mode_status = deps.leave_plan().text
         deps.bus.emit(PlanDecidedEvent(run_id=run_id, decision=decision))
         return PlanDecisionResult(
             run_id=run_id,

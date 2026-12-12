@@ -29,7 +29,10 @@ from igni_core.core.config.group_policy.entry import GroupPolicyEntry
 from igni_core.core.config.group_policy.layout import GroupPolicyLayout
 from igni_core.core.config.group_policy.pack import GroupPolicyPack
 from igni_core.core.config.group_policy.refresher import PackRefresher, RefreshStatus
+from igni_core.core.config.managed_policy import ManagedPolicySource
 from igni_core.core.config.settings import Settings
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
+from tests.session_factory import stub_project, stub_settings
 
 
 def _pack(names: list[str], etag: str | None = None) -> GroupPolicyPack:
@@ -117,7 +120,7 @@ class TestTheTimer:
         ctrl = _controller(tmp_path)
         calls = []
 
-        async def flaky(_token):
+        async def flaky(_token, **_kwargs):
             calls.append(1)
             if len(calls) == 1:
                 raise ConnectionError("server restarting")
@@ -141,6 +144,81 @@ class TestTheTimer:
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
+
+
+class TestThePollAsksWhateverStampedTheCache:
+    """A poll that left the age check on could skip its ask.
+
+    The timer is set, then a new dialogue or a step hydrates and stamps
+    the cache. The poll wakes to find the cache a moment younger than
+    five minutes, fetches the secrets and never asks for the pack, so an
+    admin's change waits for the poll after next — twice the interval
+    (measured: 593 s on a 300 s poll).
+    """
+
+    @pytest.fixture(autouse=True)
+    def _no_stray_policy(self, monkeypatch: pytest.MonkeyPatch):
+        """No managed file on the machine, and no policy left behind by another test."""
+        monkeypatch.setattr(ManagedPolicySource, "platform_path", staticmethod(lambda: None))
+        ApprovalsInEffect.publish(None, None)
+        yield
+        ApprovalsInEffect.publish(None, None)
+
+    @pytest.mark.asyncio
+    async def test_the_poll_forces(self, tmp_path: Path):
+        ctrl = _controller(tmp_path)
+        seen: dict[str, object] = {}
+
+        async def record(token, **kwargs):
+            seen.update(kwargs)
+            return False
+
+        ctrl.hydrate = record  # type: ignore[method-assign]
+        task = asyncio.get_running_loop().create_task(ctrl._poll(0))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        task.cancel()
+
+        assert seen.get("force") is True
+
+    @pytest.mark.asyncio
+    async def test_a_step_that_stamped_the_cache_does_not_silence_the_poll(self, tmp_path: Path):
+        asked: list[str | None] = []
+        asked_again = asyncio.Event()
+
+        async def fetch(_token, etag=None):
+            asked.append(etag)
+            if len(asked) == 2:
+                asked_again.set()
+                await asyncio.sleep(30)  # the poll is waiting on the server now
+            return PACK_UNCHANGED
+
+        portal = SimpleNamespace(
+            fetch_group_pack=fetch,
+            fetch_jwks=AsyncMock(return_value={"keys": []}),
+            fetch_shell_secrets=AsyncMock(return_value={}),
+        )
+        session = MagicMock(cloud_auth=MagicMock(access_token="t"))
+        session.reload_group_agents = MagicMock(return_value=True)
+        project = stub_project(tmp_path / "proj")
+        settings = stub_settings(project, home=tmp_path / "home")
+        settings.storage.data_dir = str(tmp_path / "home")
+        cache = GroupPolicyCache.for_data_dir(tmp_path / "home")
+        cache.materialize(_pack(["reviewer"], etag='W/"1"'))
+        sync = GroupPolicySync(session=session, settings=settings, portal=portal)  # type: ignore[arg-type]
+
+        await sync.revalidate_for_step()
+        assert len(asked) == 1, "precondition: the step asked once"
+        assert not cache.meta.is_stale(), "precondition: and stamped the cache the session holds"
+
+        task = asyncio.get_running_loop().create_task(sync._poll(0))
+        try:
+            await asyncio.wait_for(asked_again.wait(), timeout=2)
+        finally:
+            task.cancel()
+
+        assert len(asked) == 2, "the poll must ask though the cache is fresh"
+        assert session.reload_group_agents.call_count == 0
 
 
 class TestAnUnchangedPack:
@@ -244,7 +322,7 @@ class TestANewDialogueAsksAgain:
 
     @pytest.mark.asyncio
     async def test_without_force_a_fresh_cache_is_not_asked_about(self, tmp_path: Path):
-        """The poller keeps the old behaviour — this is what keeps it quiet."""
+        """What keeps a CLI invocation quiet: ``igni login`` in a terminal hydrates without a session."""
         cache = GroupPolicyCache(GroupPolicyLayout(root=tmp_path / "group-policy"))
         cache.materialize(_pack(["reviewer"], etag='W/"1"'))
 

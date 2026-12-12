@@ -3,10 +3,10 @@
 ``PlanCoordinator`` records the person's decision, keeps it, and only then
 leaves plan mode. Pinned here on a real ``PlanStore``:
 
-* an approval returns to the mode the session started in, and to default
-  when it started in plan mode;
-* the switch goes through the mode coordinator, so an organisation's floor
-  that keeps the session in plan mode is reported in ``mode_status``;
+* an approval leaves plan mode through the mode coordinator, which returns
+  to the mode before it (``tests/test_leaving_plan_returns_to_the_mode_before_it.py``),
+  so an organisation's floor that keeps the session in plan mode is reported
+  in ``mode_status``;
 * a write that failed on approval puts the earlier decision back (or none)
   and says why, with the reason ``persist failed`` when the store gave none;
 * a dismissal never changes the mode and stays decided even when the write
@@ -19,9 +19,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-import pytest
-
-from igni_core.core.config.permission_eval import PermissionMode
 from igni_core.core.session.broadcast import BroadcastBus
 from igni_core.core.session.plan_ops import PlanCoordinator, PlanDeps
 from igni_core.core.session.schemas import PermissionModeSwitch, PersistResult
@@ -33,7 +30,6 @@ class Harness:
     def __init__(
         self,
         *,
-        starting: PermissionMode = PermissionMode.DEFAULT,
         persist: PersistResult | None = None,
         switch: PermissionModeSwitch | None = None,
     ) -> None:
@@ -44,8 +40,8 @@ class Harness:
         bus.register(lambda e: self.events.append((e.channel, e.to_payload())))
         reply = switch or PermissionModeSwitch(changed=True, text="now in a mode")
 
-        def set_mode(mode: str) -> PermissionModeSwitch:
-            self.switched_to.append(mode)
+        def leave_plan() -> PermissionModeSwitch:
+            self.switched_to.append("left plan")
             return reply
 
         self.coordinator = PlanCoordinator(
@@ -55,27 +51,18 @@ class Harness:
                     save_plan_decisions=AsyncMock(return_value=persist or PersistResult(ok=True))
                 ),
                 bus=bus,
-                set_permission_mode=set_mode,
-                starting_mode=lambda: starting,
+                leave_plan=leave_plan,
             )
         )
 
 
-@pytest.mark.parametrize(
-    ("starting", "returns_to"),
-    [
-        (PermissionMode.DEFAULT, "default"),
-        (PermissionMode.ACCEPT_EDITS, "acceptEdits"),
-        (PermissionMode.PLAN, "default"),
-    ],
-)
-async def test_an_approval_returns_to_the_starting_mode_or_default(starting, returns_to) -> None:
-    h = Harness(starting=starting)
+async def test_an_approval_leaves_plan_mode() -> None:
+    h = Harness()
 
     result = await h.coordinator.approve("r1")
 
     assert result.ok
-    assert h.switched_to == [returns_to]
+    assert h.switched_to == ["left plan"]
     assert result.mode_status == "now in a mode"
     assert h.store.get_decision("r1") == "approved"
 
@@ -142,8 +129,7 @@ async def test_nothing_is_decided_for_a_session_without_a_plan_store() -> None:
             plan_store=None,
             persistence=h.coordinator._deps.persistence,
             bus=BroadcastBus(),
-            set_permission_mode=h.coordinator._deps.set_permission_mode,
-            starting_mode=lambda: PermissionMode.DEFAULT,
+            leave_plan=h.coordinator._deps.leave_plan,
         )
     )
 

@@ -78,6 +78,9 @@ class EnvironmentCredentials(CredentialSource):
                 return ""
             try:
                 return Path(path).read_text(encoding="utf-8").strip()
+            except FileNotFoundError:
+                # The VM has not written its token yet, and every read is fresh.
+                return ""
             except OSError as exc:
                 logger.warning("cannot read the token at %s: %s", path, exc)
                 return ""

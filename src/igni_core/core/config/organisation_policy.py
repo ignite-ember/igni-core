@@ -6,6 +6,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from igni_core.core.config.group_policy.cache import GroupPolicyCache
+from igni_core.core.config.group_policy.layout import GroupPolicyLayout
 from igni_core.core.config.group_policy.trust import PackTrust
 from igni_core.core.config.managed_policy import ManagedPolicySource
 from igni_core.core.config.organisation_tiers import OrganisationTiers
@@ -23,7 +24,9 @@ class OrganisationPolicy:
 
     A read of disk only: no network, and nothing derived from the pack is
     rebuilt. A pack that does not verify (nobody signed in yet, another
-    person's, edited) is no pack, so the VM asks until one does.
+    person's, edited) is no pack, so the VM asks until one does. A read
+    that fails keeps the policy read last, as an unreachable server keeps
+    the cached group.
     """
 
     @classmethod
@@ -38,19 +41,28 @@ class OrganisationPolicy:
             ApprovalsInEffect.publish(
                 organisation.approvals_policy(), organisation.mode_policy(expects_pack=expects_pack)
             )
-        except Exception as exc:  # noqa: BLE001 — what cannot be read is no policy: ask
-            logger.warning("the organisation's policy could not be read (%s); asking", exc)
+        except Exception as exc:  # noqa: BLE001 — a read that failed keeps what was read last
+            logger.warning(
+                "the organisation's policy could not be read (%s); keeping the policy read last",
+                exc,
+            )
             limits = ApprovalsInEffect.limits()
             if limits is not None:
                 # What cannot be read allows nothing new: unchecked closes.
                 limits = limits.model_copy(update={"allow_unchecked": False})
-            ApprovalsInEffect.publish(None, limits)
+            ApprovalsInEffect.publish(ApprovalsInEffect.vm(), limits)
 
     @staticmethod
     def _verified_pack(settings: Settings) -> GroupPolicyPack | None:
-        """The stored pack, if it verifies for whoever is signed in now."""
+        """The stored pack, if it verifies for whoever is signed in now; raises when it is there but unreadable."""
         cache = GroupPolicyCache.for_data_dir(settings.storage.data_dir)
         read = cache.verified_pack(PackTrust.from_settings(settings))
+        if read.status == "missing":
+            stored = GroupPolicyLayout.for_data_dir(settings.storage.data_dir).file(
+                GroupPolicyLayout.SIGNED_PACK_FILE
+            )
+            if stored.exists():
+                raise OSError(f"the stored pack {stored} could not be read")
         return read.pack if read.status == "applied" else None
 
 

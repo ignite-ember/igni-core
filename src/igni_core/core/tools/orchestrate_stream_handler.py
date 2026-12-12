@@ -52,6 +52,16 @@ def active_requirements(event: Any) -> list[Any]:
         return []
 
 
+async def wait_answered(coordinator: Any, req_ids: list[str]) -> bool:
+    """Wait for every question in ``req_ids``; ``False`` when nobody answered within the bound."""
+    bounded = getattr(coordinator, "wait_answered", None)
+    if bounded is not None:
+        return bool(await bounded(req_ids))
+    for req_id in req_ids:
+        await coordinator.wait_resolved(req_id)
+    return True
+
+
 def handler_name(table: Mapping[type, str], event: object) -> str | None:
     """The name of the handler that answers ``event``, if any.
 
@@ -273,4 +283,4 @@ class BaseStreamHandler(Generic[_TState]):
         return RunFinalizer(self._context.runnable, self.state, self._context.agent_path)
 
 
-__all__ = ["BaseStreamHandler", "active_requirements", "handler_name"]
+__all__ = ["BaseStreamHandler", "active_requirements", "handler_name", "wait_answered"]

@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, ClassVar
 
+from igni_core.core.config.permission_eval.mode_policy import MODE_RANK
 from igni_core.core.config.permission_eval.schemas import PermissionMode
 from igni_core.core.sandbox_approvals.enums import ApprovalsMode
 from igni_core.core.sandbox_approvals.mode_limits import ModeLimits
@@ -59,6 +60,11 @@ class ApprovalsInEffect:
         cls._live.add(live)
 
     @classmethod
+    def unwatch(cls, live: LiveSessionPolicy) -> None:
+        """Stop moving ``live``: its session was shut down."""
+        cls._live.discard(live)
+
+    @classmethod
     def vm(cls) -> ApprovalsPolicy | None:
         """The VM's policy; ``None`` without one."""
         return cls._vm
@@ -70,20 +76,32 @@ class ApprovalsInEffect:
 
     @staticmethod
     def start(
-        perms: PermissionsConfig, vm: ApprovalsPolicy | None, limits: ModePolicy | None
+        perms: PermissionsConfig,
+        vm: ApprovalsPolicy | None,
+        limits: ModePolicy | None,
+        chosen: PermissionMode | None = None,
     ) -> None:
-        """Set the mode a session starts in: the VM's policy's, or the configured one, within ``limits``."""
+        """Set the session's mode: the stricter of ``chosen`` and the VM's policy, within ``limits``.
+
+        Without a choice it is the VM's policy's mode, or the configured one.
+        """
         if limits is not None:
             perms.set_mode_policy(limits)
         mode = perms.configured_mode
         if vm is not None and vm.mode.is_unattended:
             # The VM's approvals policy is its sessions' mode; the group's limits still clamp it.
             mode = vm.mode.permission_mode
+            if chosen is not None and MODE_RANK[chosen] <= MODE_RANK[mode]:
+                mode = chosen
+        elif chosen is not None:
+            mode = chosen
         if limits is not None:
-            clamped = limits.clamp_start(mode)
-        else:
+            clamped = limits.clamp(mode) if mode is chosen else limits.clamp_start(mode)
+        elif mode is PermissionMode.UNCHECKED and mode is not chosen:
             # Unchecked is never a starting mode, policy or none.
-            clamped = PermissionMode.DEFAULT if mode is PermissionMode.UNCHECKED else mode
+            clamped = PermissionMode.DEFAULT
+        else:
+            clamped = mode
         if clamped is not mode:
             logger.warning(
                 "Starting permission mode %s is not allowed by your organisation's "
