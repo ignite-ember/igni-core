@@ -7,6 +7,30 @@ holds.
 
 ---
 
+## Temporary sessions for extensions (next release)
+
+**What.** `host.sessions.create` takes a lifetime: an extension marks a
+session it starts as temporary, kept 7, 14 or 30 days, and igni deletes
+it after that. A session the person opens and writes in stops being
+temporary — it is theirs now. The sessions list may show temporary ones
+apart, or hide them; the person can still open, keep or delete any.
+
+**Why.** The Artifacts extension runs each document's update in a
+session of its own ("Artifacts · <document>"), so updates never share
+context. That is right, but one fix of a chain leaves a dozen sessions in
+the person's list, and an extension has no way to delete a session, so
+they pile up for ever. Asked for by the owner on 2026-12-14, to ship with
+the next release.
+
+**Where it belongs.** igni-core: the `sessions.create` host call (a
+`keep_days` argument), the session store (an expiry, and a sweep that
+deletes expired sessions with their files), the manifest grant if
+deleting needs one. igni-sdk: the host model and the Python/TypeScript
+bridges, regenerated from the core's schema. igni-app: the sessions list.
+Then the Artifacts extension passes it for its update sessions.
+
+---
+
 ## Run the group-config checks against a live server in CI
 
 **What.** Wire `scripts/check_group_config.py` and
