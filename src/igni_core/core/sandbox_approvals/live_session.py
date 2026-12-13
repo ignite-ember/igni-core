@@ -19,40 +19,54 @@ logger = logging.getLogger(__name__)
 
 
 class LiveSessionPolicy:
-    """One live session's permissions, moved to the VM's approvals policy whenever that policy changes."""
+    """One live session's mode: the stricter of the mode someone chose and the VM's policy, within the limits."""
 
     def __init__(
         self,
         perms: Callable[[], PermissionsConfig],
-        on_move: Callable[[PermissionMode], None] | None = None,
+        chosen: Callable[[], PermissionMode | None],
+        on_move: Callable[[PermissionMode], None],
     ) -> None:
         self._perms = perms
+        self._chosen = chosen
         self._on_move = on_move
-        self._applied: ApprovalsPolicy | None = None
+        self._applied: tuple[ApprovalsPolicy | None, ModePolicy | None] | None = None
 
     def start(self) -> None:
-        """Put the session in the policy in effect now, and record it as the one applied."""
-        self._applied = ApprovalsInEffect.vm()
-        ApprovalsInEffect.start_in_effect(self._perms())
+        """Put the session in the mode the policy and limits in effect now give it."""
+        self._applied = (ApprovalsInEffect.vm(), ApprovalsInEffect.limits())
+        self.settle()
 
     def apply(self, vm: ApprovalsPolicy | None, limits: ModePolicy | None) -> None:
-        """Take the policy published now: the limits always, the mode only when the VM's policy changed."""
-        perms = self._perms()
-        if vm == self._applied:
-            perms.set_mode_policy(limits)
-            return
+        """Take the policy published now; the mode moves only when the policy or the limits changed."""
         previous = self._applied
-        self._applied = vm
-        ApprovalsInEffect.start(perms, vm, limits)
-        mode = PermissionMode(perms.mode)
+        if (vm, limits) == previous:
+            return
+        self._applied = (vm, limits)
+        mode = self.settle()
+        before = previous[0] if previous is not None else None
         logger.info(
-            "approvals policy changed (%s → %s); the session's mode is now %s",
-            previous.label if previous is not None else "none",
+            "approvals policy in effect (%s → %s); the session's mode is now %s",
+            before.label if before is not None else "none",
             vm.label if vm is not None else "none",
             mode.value,
         )
-        if self._on_move is not None:
-            self._on_move(mode)
+
+    def settle(self) -> PermissionMode:
+        """Move the session to the mode the choice and the policy applied give it now."""
+        vm, limits = self._applied if self._applied is not None else (None, None)
+        perms = self._perms()
+        ApprovalsInEffect.start(perms, vm, limits, self._chosen())
+        mode = PermissionMode(perms.mode)
+        self._on_move(mode)
+        return mode
+
+    def held(self, chosen: PermissionMode | None) -> PermissionMode:
+        """The mode ``chosen`` would give the session under the policy applied, without moving it."""
+        vm, limits = self._applied if self._applied is not None else (None, None)
+        perms = self._perms().model_copy()
+        ApprovalsInEffect.start(perms, vm, limits, chosen)
+        return PermissionMode(perms.mode)
 
 
 __all__ = ["LiveSessionPolicy"]

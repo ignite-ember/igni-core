@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -34,14 +35,22 @@ logger = logging.getLogger(__name__)
 class GroupPackHydrator:
     """Refreshes the cached group pack from ``portal``, one call at a time.
 
-    Holds the hydration lock — the only state — and reads the cache
-    location, issuer and pinned keys off ``settings``. When the user picks
+    Holds the hydration lock and who is told when a pack is stored, and
+    reads the cache location, issuer and pinned keys off ``settings``. When the user picks
     another server, :meth:`use_portal` points this at the new one.
     """
 
-    def __init__(self, settings: Settings, portal: PortalClient) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        portal: PortalClient,
+        *,
+        on_stored: Callable[[], None] | None = None,
+    ) -> None:
         self._settings = settings
         self._portal = portal
+        #: Told once a verified pack is stored, before its plugins are cloned.
+        self._on_stored = on_stored
         # Serializes concurrent :meth:`hydrate` calls so a cold-start
         # fetch and a fresh login can't race on the same
         # ``pack_meta.json`` write. Lazy because ``asyncio.Lock`` binds
@@ -88,7 +97,10 @@ class GroupPackHydrator:
                 cache = GroupPolicyCache.for_data_dir(data_dir, installer=self._installer(data_dir))
                 if not force and not cache.meta.is_stale():
                     return False
-                result = await PackRefresher(cache, self._pack_verifier(token)).refresh_if_stale(
+                refresher = PackRefresher(
+                    cache, self._pack_verifier(token), on_stored=self._on_stored
+                )
+                result = await refresher.refresh_if_stale(
                     token, self._portal.fetch_group_pack, force=force
                 )
             except (OSError, ValueError) as exc:

@@ -148,6 +148,10 @@ class _StubPermissionEvaluator:
     def __init__(self) -> None:
         self.mode = PermissionMode.PLAN
 
+    @property
+    def session_mode(self) -> PermissionMode:
+        return self.mode
+
     def set_mode(self, mode: PermissionMode) -> None:
         self.mode = mode
 

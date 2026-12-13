@@ -53,6 +53,9 @@ class _RefusingMode:
             text="Error: your organisation does not allow plan mode.",
         )
 
+    def enter_plan(self) -> PermissionModeSwitch:
+        return self.set_permission_mode("plan")
+
 
 # ── PlanStore ─────────────────────────────────────────────
 

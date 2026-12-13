@@ -148,6 +148,12 @@ class PermissionEvaluator:
         # The organisation's limits as they are now, not as they were when the session started.
         return ModeLimits.clamp(mode)
 
+    @property
+    def session_mode(self) -> PermissionMode:
+        """The session's own mode, before a run's policy and the organisation's limits."""
+        with self._mode_lock:
+            return self._mode
+
     def set_mode(self, value: PermissionMode) -> None:
         """The one way to move the mode. Acquires ``_mode_lock`` so
         the write is serialised against in-flight reads — a read

@@ -18,6 +18,7 @@ from igni_core.core.auth.credentials import CloudCredentials
 from igni_core.core.config.cloud_models import (
     CloudModelCatalogClient,
     FetchReason,
+    FetchResult,
     MergeResult,
 )
 from igni_core.core.config.group_policy.layout import GroupPolicyLayout
@@ -69,10 +70,17 @@ class CloudModelCatalog:
         log the specific cause at debug — previously all failure
         modes collapsed into the same silent skip.
         """
+        return self.apply(self.fetch())
+
+    def fetch(self) -> FetchResult:
+        """Ask igni server for its catalogue with the token on disk now; blocks for up to its timeout."""
         settings = self._settings
         token = CloudCredentials(settings.auth.credentials_file).access_token
-        client = CloudModelCatalogClient(settings.api_url, token)
-        fetch_result = client.fetch()
+        return CloudModelCatalogClient(settings.api_url, token).fetch()
+
+    def apply(self, fetch_result: FetchResult) -> int:
+        """Merge what :meth:`fetch` got into the registry and pick the default; return the added-count."""
+        settings = self._settings
         if not fetch_result.ok:
             # Signed in to a named server and still nothing: that is why
             # a run will say no model is configured, so it is said aloud.
@@ -90,6 +98,7 @@ class CloudModelCatalog:
                     "cloud_models: %s lists no models; nothing to run on until it serves one",
                     settings.api_url,
                 )
+            client = CloudModelCatalogClient(settings.api_url, None)
             merge_result = client.merge_into(settings.models.registry, entries=fetch_result.entries)
         added = merge_result.added
         if added:

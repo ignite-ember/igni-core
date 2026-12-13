@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from igni_core.backend.pending_requirements_store import PendingRequirementsStore
@@ -29,8 +30,11 @@ from igni_core.backend.schemas_pause import (
     PendingRequirement,
 )
 from igni_core.core.config.permission_eval import PermissionDecision
+from igni_core.core.hooks.bypass_guard import BypassGuard
+from igni_core.core.hooks.bypass_tool_kind import ToolKind
 from igni_core.core.hooks.permission_notices import PermissionNotices
 from igni_core.core.paths import MAIN_AGENT_NAME
+from igni_core.core.tools.orchestrate_symbols import NO_BRIDGE
 from igni_core.core.utils.tool_audit import DecidedBy, ToolAudit
 from igni_core.protocol import messages as msg
 from igni_core.protocol.tool_friendly_names import ToolFriendlyNames
@@ -55,6 +59,7 @@ class PauseHandler:
         store: PendingRequirementsStore,
         audit: ToolAudit | None = None,
         notices: PermissionNotices | None = None,
+        nobody_to_ask: Callable[[], bool] = lambda: False,
     ) -> None:
         """Bind the evaluator + store the handler operates on.
 
@@ -62,7 +67,8 @@ class PauseHandler:
         fixtures wire a session without a ``permission_evaluator``);
         in that case every req falls through to the user prompt.
         ``audit`` records the calls the policy refuses here: they
-        never run, so no tool hook sees them.
+        never run, so no tool hook sees them. ``nobody_to_ask`` says the
+        session is unattended and nobody is connected to answer now.
         """
         self._evaluator = evaluator
         self._store = store
@@ -70,6 +76,7 @@ class PauseHandler:
         #: ``PermissionRequest`` for what is put to the person,
         #: ``PermissionDenied`` for what the policy refuses here.
         self._notices = notices
+        self._nobody_to_ask = nobody_to_ask
 
     async def handle(self, event: Any) -> PauseHandleResult:
         """Route each requirement through the evaluator, deferring
@@ -104,15 +111,19 @@ class PauseHandler:
                 result = self._apply(req, auto_decision, raw_name, run_id, reason)
                 if result.ok:
                     if auto_decision is AutoDecision.REJECT:
-                        self._record_refusal(raw_name, tool_args, reason, source)
-                        if self._notices is not None:
-                            self._notices.denied_later(
-                                raw_name, tool_args, PermissionNotices.BY_EVALUATOR
-                            )
+                        self._refused(raw_name, tool_args, reason, source)
                     auto_resolved.append(req)
                     continue
                 # Fall through to the user-prompt path on any
                 # ``req.confirm() / req.reject()`` failure.
+
+            if self._nobody_to_ask():
+                # An unattended session nobody is connected to: nothing waits on a person not there.
+                note = self._unasked_note(raw_name, tool_args)
+                if self._auto_reject(req, raw_name, run_id, note, note=note).ok:
+                    self._refused(raw_name, tool_args, note, "mode")
+                    auto_resolved.append(req)
+                    continue
 
             # Defer: ask the user.
             request = msg.HITLRequest(
@@ -169,6 +180,19 @@ class PauseHandler:
             return AutoDecision.CONFIRM, "", outcome.source
         return None
 
+    @staticmethod
+    def _unasked_note(raw_name: str, tool_args: dict[str, Any]) -> str:
+        """The guard's refusal when one of its rules names the danger, else the sub-agent's outcome."""
+        kind = ToolKind.of(raw_name)
+        danger = kind.rule(tool_args, None) or kind.secret_read(tool_args)
+        return BypassGuard.nobody_to_approve(danger) if danger else NO_BRIDGE
+
+    def _refused(self, raw_name: str, tool_args: dict[str, Any], reason: str, source: str) -> None:
+        """Audit a paused call refused here, and fire ``PermissionDenied`` for it."""
+        self._record_refusal(raw_name, tool_args, reason, source)
+        if self._notices is not None:
+            self._notices.denied_later(raw_name, tool_args, PermissionNotices.BY_EVALUATOR)
+
     def _record_refusal(
         self, raw_name: str, tool_args: dict[str, Any], reason: str, source: str
     ) -> None:
@@ -214,11 +238,11 @@ class PauseHandler:
         return ApplyDecisionResult(ok=True)
 
     def _auto_reject(
-        self, req: Any, raw_name: str, run_id: str | None, reason: str
+        self, req: Any, raw_name: str, run_id: str | None, reason: str, note: str | None = None
     ) -> ApplyDecisionResult:
-        """Reject a requirement on the caller's behalf."""
+        """Reject a requirement on the caller's behalf; the model reads ``note``, by default the reason."""
         try:
-            req.reject(note=f"Blocked: {reason}")
+            req.reject(note=note if note is not None else f"Blocked: {reason}")
         except Exception as exc:
             logger.warning(
                 "auto-reject raised for %s: %s — falling back to user prompt",

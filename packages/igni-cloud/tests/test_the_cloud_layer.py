@@ -274,6 +274,33 @@ def test_a_fresh_token_reaches_a_running_vm_through_the_file_the_gateway_writes(
     assert CloudCredentials().access_token == "second"
 
 
+def test_a_token_file_the_vm_has_not_written_yet_is_no_token_and_no_warning(
+    monkeypatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
+    """The file's absence is normal before the VM writes its token, and every read is fresh."""
+    monkeypatch.setenv(EnvironmentCredentials.TOKEN_FILE_ENV, str(tmp_path / "token"))
+
+    with caplog.at_level(logging.WARNING, logger="igni_cloud.credentials"):
+        assert EnvironmentCredentials().token() == ""
+
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+def test_a_token_file_that_fails_for_another_reason_still_warns(
+    monkeypatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
+    """A file that exists and cannot be read is a real problem, so the warning stays."""
+    unreadable = tmp_path / "token"
+    unreadable.mkdir()
+    monkeypatch.setenv(EnvironmentCredentials.TOKEN_FILE_ENV, str(unreadable))
+
+    with caplog.at_level(logging.WARNING, logger="igni_cloud.credentials"):
+        assert EnvironmentCredentials().token() == ""
+
+    [warning] = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert "cannot read the token" in warning.getMessage()
+
+
 def test_managed_settings_are_what_the_node_agent_wrote_to_the_run_directory(
     cloud, tmp_path: Path, monkeypatch
 ):

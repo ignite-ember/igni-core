@@ -31,6 +31,10 @@ class _Evaluator:
 
     mode = PermissionMode.DEFAULT
 
+    @property
+    def session_mode(self) -> PermissionMode:
+        return self.mode
+
     def set_mode(self, mode: PermissionMode) -> None:
         self.mode = mode
 

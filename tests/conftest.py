@@ -75,10 +75,13 @@ def pytest_asyncio_loop_factories(
 
 @pytest.fixture(autouse=True)
 def _no_organisation_policy_in_effect() -> Iterator[None]:
-    """No VM approvals policy or mode limits published by one test reach the next."""
+    """No VM approvals policy or mode limits published by one test reach the next, nor its sessions."""
     ApprovalsInEffect.publish(None, None)
     yield
     ApprovalsInEffect.publish(None, None)
+    # A finished test's sessions are never shut down: a later publish must not move them.
+    for live in list(ApprovalsInEffect._live):
+        ApprovalsInEffect.unwatch(live)
 
 
 @pytest.fixture(autouse=True)

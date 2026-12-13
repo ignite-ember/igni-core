@@ -47,6 +47,7 @@ Session persistence and chat history are delegated to Agno's native
 receive the same ``db`` and ``session_id``.
 """
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -55,6 +56,7 @@ from agno.db.base import SessionType
 
 from igni_core.backend.schemas_model import ModelSwitchResult
 from igni_core.core.agents.roster_revision import RosterRevision
+from igni_core.core.auth.credentials import CloudCredentials
 from igni_core.core.broadcast_schema import BroadcastEvent, BroadcastSink
 from igni_core.core.config.group_policy.revalidation import PolicyRevalidation
 from igni_core.core.config.permission_eval import PermissionEvaluator, PermissionMode
@@ -149,8 +151,10 @@ class Session(SessionSurface):
         # then would have started.
         self.live_policy = LiveSessionPolicy(
             lambda: self.settings.permissions,
-            on_move=lambda mode: self.mode.set_permission_mode(mode.value),
+            chosen=lambda: self.mode.chosen,
+            on_move=lambda mode: self.mode.move(mode),
         )
+        self.mode.follow(self.live_policy)
         self.live_policy.start()
         ApprovalsInEffect.watch(self.live_policy)
         #: What the agent roots held when the session started; a step compares against it.
@@ -204,6 +208,15 @@ class Session(SessionSurface):
     def refresh_models(self) -> None:
         """Read igni server's model catalogue into the settings, as a new session does."""
         self.cloud_auth.refresh_models()
+
+    async def fetch_server_models(self) -> bool:
+        """Ask igni server for its models now, off the loop; ``True`` when some came and the team took them."""
+        fetched = await asyncio.to_thread(self.cloud_catalog.fetch)
+        if not self.cloud_catalog.apply(fetched):
+            return False
+        # Made before the token was usable: the session takes it with the models.
+        self.cloud_auth.replace(CloudCredentials(self.settings.auth.credentials_file))
+        return True
 
     def rebuild_main_team(self) -> None:
         """Build a fresh main team, and re-resolve the context window.

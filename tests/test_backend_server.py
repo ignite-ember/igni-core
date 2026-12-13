@@ -150,6 +150,8 @@ class TestFromParts:
             "_workspace_trust",
             # Closes the session's Agno database once, after its last write.
             "_database",
+            # Approves a plan the agent submits when its mode returns to Auto.
+            "_plan_by_mode",
         }
         assert server.runtime is None
         assert (

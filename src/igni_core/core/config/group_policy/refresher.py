@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+import functools
 import logging
+import queue
+import threading
+from collections.abc import Callable
+from concurrent.futures import Future
 from datetime import datetime, timezone
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
+from igni_core.core.activity import background
 from igni_core.core.config.group_policy.answers import (
     PackAnswer,
     PackFetcher,
@@ -52,6 +59,52 @@ class RefreshResult(BaseModel):
         return self.status in {RefreshStatus.applied, RefreshStatus.withdrawn}
 
 
+#: A pack write and the future its caller awaits.
+_Job = tuple[Callable[[], RefreshResult], Future[RefreshResult]]
+
+
+class _DiskWorker:
+    """One daemon thread that writes packs to disk, one at a time, in the order handed over.
+
+    A daemon, so it never keeps igni running: a write cut off by exit leaves
+    the clone in the installer's temporary directory, never a half plugin.
+    """
+
+    def __init__(self) -> None:
+        self._jobs: queue.SimpleQueue[_Job] = queue.SimpleQueue()
+        self._start = threading.Lock()
+        self._thread: threading.Thread | None = None
+
+    def submit(self, work: Callable[[], RefreshResult]) -> Future[RefreshResult]:
+        """Queue ``work``; it runs after everything queued before it, even if its caller stops waiting."""
+        done: Future[RefreshResult] = Future()
+        self._jobs.put((work, done))
+        with self._start:
+            if self._thread is None:
+                self._thread = background.thread(self._run, name="group-pack")
+        return done
+
+    def _run(self) -> None:
+        while True:
+            work, done = self._jobs.get()
+            # False when the caller stopped waiting: the write still runs, so the
+            # last pack stored is the one on disk, but nobody is told.
+            waited_for = done.set_running_or_notify_cancel()
+            try:
+                result = work()
+            except BaseException as exc:  # noqa: BLE001 — the worker outlives every write
+                if waited_for:
+                    done.set_exception(exc)
+                else:
+                    logger.warning("group-policy: a pack write nobody waited for failed: %s", exc)
+                continue
+            if waited_for:
+                done.set_result(result)
+
+
+_DISK_WORKER = _DiskWorker()
+
+
 class PackRefresher:
     """Refreshes one cache through a :class:`PackVerifier`.
 
@@ -60,9 +113,17 @@ class PackRefresher:
     materialised but no signed pack is stored, so its ``settings`` never apply.
     """
 
-    def __init__(self, cache: GroupPolicyCache, verifier: PackVerifier | None = None) -> None:
+    def __init__(
+        self,
+        cache: GroupPolicyCache,
+        verifier: PackVerifier | None = None,
+        *,
+        on_stored: Callable[[], None] | None = None,
+    ) -> None:
         self._cache = cache
         self._verifier = verifier
+        #: Told once a verified pack is stored, before its plugins are installed.
+        self._on_stored = on_stored
 
     async def refresh_if_stale(
         self, token: str, fetcher: PackFetcher, *, force: bool = False
@@ -113,7 +174,7 @@ class PackRefresher:
         if self._verifier is None:
             if isinstance(answer, SignedAbsence):
                 return RefreshResult(status=RefreshStatus.unverifiable_absence)
-            return self._materialize(answer)
+            return await self._on_disk_worker(functools.partial(self._materialize, answer))
 
         verification = await self._verifier(answer)
         if verification.accepted is None:
@@ -127,12 +188,22 @@ class PackRefresher:
         # Stored first: the settings it carries are what the next start
         # enforces, and they must not wait on a plugin clone below.
         self._cache.signed.store(accepted)
+        if self._on_stored is not None:
+            self._on_stored()
         if accepted.pack is None:
-            self._cache.clear_derived()
-            self._cache.meta.save(PackMeta.absence(answer.etag, datetime.now(timezone.utc)))
-            logger.info("group-policy: igni server says there is no pack; cache cleared")
-            return RefreshResult(status=RefreshStatus.withdrawn)
-        return self._materialize(accepted.pack)
+            return await self._on_disk_worker(functools.partial(self._withdraw, answer.etag))
+        return await self._on_disk_worker(functools.partial(self._materialize, accepted.pack))
+
+    @staticmethod
+    async def _on_disk_worker(work: Callable[[], RefreshResult]) -> RefreshResult:
+        """Run ``work`` on the pack's disk worker: a plugin clone must not hold the event loop."""
+        return await asyncio.wrap_future(_DISK_WORKER.submit(work))
+
+    def _withdraw(self, etag: str | None) -> RefreshResult:
+        self._cache.clear_derived()
+        self._cache.meta.save(PackMeta.absence(etag, datetime.now(timezone.utc)))
+        logger.info("group-policy: igni server says there is no pack; cache cleared")
+        return RefreshResult(status=RefreshStatus.withdrawn)
 
     def _materialize(self, pack: GroupPolicyPack) -> RefreshResult:
         try:

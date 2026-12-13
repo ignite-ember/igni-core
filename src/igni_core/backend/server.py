@@ -24,6 +24,7 @@ from igni_core.backend.activity import SessionActivity
 from igni_core.backend.backend_bootstrap import BackendBootstrap
 from igni_core.backend.command_handler import CommandHandler
 from igni_core.backend.controller_registry import ControllerRegistry, Controllers
+from igni_core.backend.plan_approval_by_mode import PlanApprovalByMode
 from igni_core.backend.schemas_sessions import AutoNameResult
 from igni_core.backend.schemas_visualization import (
     VisualizationAction,
@@ -37,6 +38,7 @@ from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.mcp.hints import ToolHintsRegistry
 from igni_core.core.prompts.contributions import PromptContributions
 from igni_core.core.prompts.loader import PromptLoader
+from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.session.event_log_schema import (
     SessionEvent,
     SessionEventAppendResult,
@@ -183,6 +185,7 @@ class BackendServer:
         self.message_queue = message_queue
         self._runtime: SessionRuntime | None = None
         self._database = SessionDatabase()
+        self._plan_by_mode = PlanApprovalByMode(session, message_queue)
         # The slash-command router, built once. It holds the session
         # and two dispatchers, and neither carries state between
         # commands: the markdown tier discovers its commands per call,
@@ -205,6 +208,19 @@ class BackendServer:
         that owns this backend is built."""
         self._runtime = runtime
         self.controllers.runs.stream_to(runtime.transport.send)
+        # A question asked in Auto with no window connected waits only as long as the default bound.
+        self._session.sub_agent_hitl.attend_by(lambda: self._has_windows(runtime.transport))
+        # After the windows' own subscription, so a plan the mode approves
+        # reaches them submitted before decided.
+        self._plan_by_mode.wire()
+        # What waited on a person before a restart goes now if the mode allows it.
+        self._session.mode.release_allowed()
+
+    @staticmethod
+    def _has_windows(transport: object) -> bool:
+        """Whether a window is connected to answer; a transport that cannot say counts as one."""
+        count = getattr(transport, "client_count", None)
+        return not isinstance(count, int) or count > 0
 
     @property
     def runtime(self) -> SessionRuntime | None:
@@ -289,6 +305,8 @@ class BackendServer:
         await self.controllers.lifecycle.startup()
 
     async def shutdown(self) -> None:
+        # A session shut down follows no policy: a publish must not release its approvals.
+        ApprovalsInEffect.unwatch(self._session.live_policy)
         await self.controllers.lifecycle.shutdown()
 
     async def close_database(self, writing: Iterable[asyncio.Task[Any]] = ()) -> bool:

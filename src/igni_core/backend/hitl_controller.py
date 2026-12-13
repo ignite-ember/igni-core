@@ -97,10 +97,16 @@ class HitlController:
             store=store,
             audit=getattr(session, "tool_audit", None),
             notices=self._notices,
+            nobody_to_ask=self._nobody_to_ask,
         )
         self._tracer = tracer or HITLTracer(enabled=False)
         #: The runs an answer is continuing: a mode change leaves their approvals alone.
         self._continuing: set[str] = set()
+
+    def _nobody_to_ask(self) -> bool:
+        """An unattended session nobody is connected to: a pause is refused, not put to a person."""
+        coordinator = getattr(self._session, "sub_agent_hitl", None)
+        return getattr(coordinator, "nobody_to_ask", False) is True
 
     @property
     def permissions(self) -> HitlPermissions:

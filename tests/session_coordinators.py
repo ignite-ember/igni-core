@@ -64,8 +64,7 @@ def wire_coordinators(
             plan_store=getattr(session, "plan_store", None),
             persistence=getattr(session, "persistence", None),
             bus=session.broadcast_bus,
-            set_permission_mode=session.mode.set_permission_mode,
-            starting_mode=lambda: session.mode.starting_mode,
+            leave_plan=session.mode.leave_plan,
         )
     )
     return session

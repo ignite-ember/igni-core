@@ -55,8 +55,7 @@ class CoordinatorBuilder:
                 plan_store=session.plan_store,
                 persistence=session.persistence,
                 bus=session.broadcast_bus,
-                set_permission_mode=session.mode.set_permission_mode,
-                starting_mode=lambda: session.mode.starting_mode,
+                leave_plan=session.mode.leave_plan,
             )
         )
         session.compaction = CompactionCoordinator(

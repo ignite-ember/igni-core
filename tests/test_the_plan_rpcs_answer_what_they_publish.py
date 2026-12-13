@@ -55,7 +55,8 @@ class _Rig:
         self.bus.register(lambda e: self.events.append((e.channel, e.to_payload())))
         self.modes: list[str] = []
 
-        def switch(mode: str) -> PermissionModeSwitch:
+        def switch() -> PermissionModeSwitch:
+            mode = PermissionMode.ACCEPT_EDITS.value
             self.modes.append(mode)
             return PermissionModeSwitch(changed=True, text=f"mode → {mode}")
 
@@ -64,8 +65,7 @@ class _Rig:
                 plan_store=self.store,
                 persistence=_Persistence(persist_ok),  # type: ignore[arg-type]
                 bus=self.bus,
-                set_permission_mode=switch,
-                starting_mode=lambda: PermissionMode.ACCEPT_EDITS,
+                leave_plan=switch,
             )
         )
         session = MagicMock()

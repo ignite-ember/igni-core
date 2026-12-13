@@ -11,7 +11,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from igni_core.core.config.permission_eval import PermissionMode
 from igni_core.core.session.broadcast import BroadcastBus
 from igni_core.core.session.plan_ops import PlanCoordinator, PlanDeps
 from igni_core.core.session.schemas import PermissionModeSwitch, PersistResult
@@ -55,10 +54,9 @@ def _coordinator(store: PlanStore, *, persisted: bool) -> PlanCoordinator:
             plan_store=store,
             persistence=persistence,  # type: ignore[arg-type]
             bus=BroadcastBus(),
-            set_permission_mode=MagicMock(
+            leave_plan=MagicMock(
                 return_value=PermissionModeSwitch(changed=True, text="mode → default")
             ),
-            starting_mode=lambda: PermissionMode.DEFAULT,
         )
     )
 

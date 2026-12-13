@@ -13,13 +13,13 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from igni_core.core.config.permission_eval.read_only_shell import command_segments, is_read_only
 from igni_core.core.hooks.bypass_rules import (
     flag_file_read,
     flag_shell,
     flag_shell_read,
     flag_url,
     flag_write,
+    reads_only,
 )
 
 _SHELL_TOOLS = frozenset({"run_shell_command", "bash", "shell"})
@@ -96,10 +96,7 @@ class ToolKind(StrEnum):
 
     def reads_only(self, args: dict[str, Any]) -> bool:
         """A shell command whose every joined command is a read-only one."""
-        if self is not ToolKind.SHELL:
-            return False
-        segments = command_segments(self.target(args))
-        return segments is not None and all(is_read_only(part) for _joiner, part in segments)
+        return self is ToolKind.SHELL and reads_only(self.target(args))
 
     def rule(self, args: dict[str, Any], project_dir: Path | None) -> str | None:
         """What a shape rule says is dangerous about the call, or None."""

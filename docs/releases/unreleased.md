@@ -2,4 +2,4 @@
 
 What is merged on main since the last release. At the release it moves into `docs/releases/v<version>.md`.
 
-Nothing yet: 1.0.27 is the latest release ([v1.0.27.md](v1.0.27.md)).
+Nothing yet: 1.0.28 is the latest release ([v1.0.28.md](v1.0.28.md)).

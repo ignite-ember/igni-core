@@ -80,6 +80,9 @@ class GroupPolicyConfig(BaseModel):
 
     poll_seconds: int = 300
 
+    #: How long a step in a cloud VM that has never had its group's policy waits for it; zero waits not at all.
+    first_pack_wait_seconds: float = 120.0
+
     #: igni server signing keys an administrator pins, as RFC 7638 JWK
     #: thumbprints (the ``kid`` igni server gives a key it generated). When
     #: set, a group pack is applied only if one of these keys signed it;
