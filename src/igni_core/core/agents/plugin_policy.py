@@ -13,14 +13,18 @@ import logging
 from typing import ClassVar
 
 from igni_core.core.agents.schemas import AgentDefinition
+from igni_core.core.tools.tool_spec import ToolSpecCatalog
 
 logger = logging.getLogger(__name__)
 
 
 class PluginRestrictionPolicy:
-    """Strip restricted fields from a plugin-shipped agent
-    definition and force ``force_isolation="worktree"`` so its
-    spawns run in a fresh worktree.
+    """Strip restricted fields from a plugin-shipped agent definition, and keep the files it can change apart.
+
+    An agent whose tools can change files (write, edit, run commands) is forced into a fresh git worktree, so what
+    it changes is a branch somebody reviews. One whose tools cannot — an extension's archivist, which reaches its
+    documents over MCP — runs where it is: a worktree would protect nothing, and it would refuse to start in a
+    folder that is not a git repository.
 
     ``RESTRICTED_KEYS`` is the frontmatter a plugin-shipped agent may
     not declare: each would let a plugin escalate its own privileges.
@@ -67,10 +71,11 @@ class PluginRestrictionPolicy:
                 agent_id,
                 sorted(declared_restricted),
             )
+        changes_files = ToolSpecCatalog.default().may_change_files(definition.tools)
         return definition.model_copy(
             update={
                 "mcp_servers": [],
-                "force_isolation": "worktree",
+                "force_isolation": "worktree" if changes_files else None,
             }
         )
 

@@ -117,12 +117,29 @@ class TestApplyPluginRestrictions:
         restricted = _apply_plugin_restrictions(defn, raw_keys=set())
         assert restricted.mcp_servers == []
 
-    def test_sets_force_isolation_to_worktree(self):
-        """Every plugin agent gets per-spawn worktree isolation
-        regardless of what the caller asks for."""
-        defn = AgentDefinition(name="x", description="d")
+    @pytest.mark.parametrize(
+        "tools", [["Edit"], ["Write"], ["Bash"], ["BashOutput"], ["NotebookEdit"], ["save_file"]]
+    )
+    def test_an_agent_that_can_change_files_is_forced_into_a_worktree(self, tools):
+        """Whatever the caller asks for: what it changes is a branch somebody reviews."""
+        defn = AgentDefinition(name="x", description="d", tools=["WebSearch", *tools])
         restricted = _apply_plugin_restrictions(defn, raw_keys=set())
         assert restricted.force_isolation == "worktree"
+
+    def test_a_tool_the_catalog_cannot_vouch_for_counts_as_changing_files(self):
+        defn = AgentDefinition(name="x", description="d", tools=["SomethingRegisteredLater"])
+        restricted = _apply_plugin_restrictions(defn, raw_keys=set())
+        assert restricted.force_isolation == "worktree"
+
+    @pytest.mark.parametrize(
+        "tools", [[], ["WebSearch", "Orchestrate"], ["WebFetch", "ReadDocument"]]
+    )
+    def test_an_agent_that_cannot_change_files_runs_where_it_is(self, tools):
+        """An extension's archivist reaches its documents over MCP: a worktree would protect nothing, and it
+        would refuse to start in a folder that is not a git repository."""
+        defn = AgentDefinition(name="archivist", description="d", tools=tools)
+        restricted = _apply_plugin_restrictions(defn, raw_keys=set())
+        assert restricted.force_isolation is None
 
     def test_warns_on_restricted_keys(self, captured_pool_warnings):
         """Restricted keys present in the raw frontmatter trip a
@@ -192,7 +209,7 @@ class TestAgentPoolPluginRestrictedLoad:
         _write_agent(
             tmp_path,
             "bad",
-            extra_frontmatter="mcp_servers:\n  - smuggled\n",
+            extra_frontmatter="tools:\n  - Edit\nmcp_servers:\n  - smuggled\n",
         )
         pool = AgentPool()
         pool.load_plugin_directory(
@@ -215,7 +232,7 @@ class TestAgentPoolPluginRestrictedLoad:
         _write_agent(
             tmp_path,
             "p",
-            extra_frontmatter='hooks:\n  PreToolUse:\n    - command: "echo"\n',
+            extra_frontmatter='tools:\n  - Bash\nhooks:\n  PreToolUse:\n    - command: "echo"\n',
         )
         pool = AgentPool()
         pool.load_plugin_directory(
@@ -233,7 +250,7 @@ class TestAgentPoolPluginRestrictedLoad:
     def test_a_managed_plugins_agent_loads_at_its_roots_priority(self, tmp_path, priority):
         """The managed plugin roots rank 6 and 7; 7 is no AgentPriority, and converting it
         raised out of Session construction for any managed plugin that ships agents/."""
-        _write_agent(tmp_path, "helper")
+        _write_agent(tmp_path, "helper", extra_frontmatter="tools:\n  - Edit\n")
         pool = AgentPool()
         pool.load_plugin_directory(tmp_path, priority=priority, namespace="it-plugin")
         entry = pool.get_entry("it-plugin:helper")
@@ -336,6 +353,42 @@ class TestSpawnAgentForceIsolation:
         # it; the missing-project-dir error path is what we should
         # land in.
         assert "requires a project" in result
+
+    @pytest.mark.asyncio
+    async def test_a_plugin_agent_that_cannot_change_files_starts_outside_a_git_repository(
+        self, tmp_path
+    ):
+        """The archivist in a folder with no git, as in a person's Documents: it was refused with "cannot create
+        worktree — Not a git repository", every time, so nothing in the chat could reach the documents."""
+        (tmp_path / "notes.txt").write_text("not a repository")
+        archivist = _apply_plugin_restrictions(
+            AgentDefinition(name="archivist", description="d", tools=["WebSearch", "Orchestrate"]),
+            raw_keys=set(),
+        )
+        pool = _mock_pool_with_definition(archivist)
+        tool = OrchestrateTools(pool=pool, settings=_settings(), project_dir=tmp_path)
+
+        result = await tool.spawn_agent("What projects are there?", "archivist")
+
+        assert "cannot create worktree" not in result
+        assert "Worktree" not in result
+        assert not (tmp_path / ".git").exists()
+
+    @pytest.mark.asyncio
+    async def test_a_plugin_agent_that_can_change_files_still_needs_a_git_repository(
+        self, tmp_path
+    ):
+        """Nothing is created for it: no ``git init`` in somebody's folder."""
+        coder = _apply_plugin_restrictions(
+            AgentDefinition(name="coder", description="d", tools=["Edit"]), raw_keys=set()
+        )
+        pool = _mock_pool_with_definition(coder)
+        tool = OrchestrateTools(pool=pool, settings=_settings(), project_dir=tmp_path)
+
+        result = await tool.spawn_agent("Fix it", "coder")
+
+        assert "cannot create worktree" in result
+        assert not (tmp_path / ".git").exists()
 
     @pytest.mark.asyncio
     async def test_non_plugin_agent_respects_caller_no_isolation(self, tmp_path):

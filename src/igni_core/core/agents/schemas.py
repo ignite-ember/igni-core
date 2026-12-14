@@ -93,8 +93,9 @@ class AgentDefinition(BaseModel):
     max_tokens: int | None = None
     system_prompt: str = ""
     source_path: Path | None = None
-    # ``"worktree"`` on plugin-shipped agents so their spawns run
-    # in a fresh worktree; ``None`` for user / project agents.
+    # ``"worktree"`` on plugin-shipped agents whose tools can change
+    # files, so their spawns run in a fresh worktree; ``None`` for
+    # user / project agents and for plugin agents that cannot.
     force_isolation: Literal["worktree"] | None = None
 
     def namespaced(self, prefix: str) -> AgentDefinition:

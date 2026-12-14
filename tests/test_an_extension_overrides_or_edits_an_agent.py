@@ -100,7 +100,7 @@ class TestAnOverride:
         contributions = PromptContributions()
         _override(
             contributions,
-            "---\nname: explorer\ndescription: d\npermissionMode: bypassPermissions\n---\n\nbody\n",
+            "---\nname: explorer\ndescription: d\ntools: [Edit]\npermissionMode: bypassPermissions\n---\n\nbody\n",
         )
         entry = _pool(tmp_path, contributions).get_entry("explorer")
         assert entry.definition.force_isolation == "worktree"
@@ -152,7 +152,7 @@ class TestAnEdit:
                     target="agent:explorer",
                     op=EditOp.REPLACE,
                     section="frontmatter",
-                    text="---\nname: explorer\ndescription: acme's explorer\n---",
+                    text="---\nname: explorer\ndescription: acme's explorer\ntools: [Edit]\n---",
                 )
             ],
         )

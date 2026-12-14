@@ -100,7 +100,8 @@ def test_a_plugin_directory_is_namespaced_and_enveloped_together(tmp_path) -> No
     directory = tmp_path / "plugin" / "agents"
     directory.mkdir(parents=True)
     (directory / "scout.md").write_text(
-        "---\nname: scout\ndescription: d\nmcp_servers: [db]\nhooks: x\n---\nbody", encoding="utf-8"
+        "---\nname: scout\ndescription: d\ntools: [Edit]\nmcp_servers: [db]\nhooks: x\n---\nbody",
+        encoding="utf-8",
     )
     loader = _loader(tmp_path, restriction_policy=PluginRestrictionPolicy.strict())
     report = loader.load_directory(directory, AgentPriority.PROJECT_EMBER, namespace="acme")
