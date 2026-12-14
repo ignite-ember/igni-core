@@ -40,6 +40,7 @@ def test_the_protocol_lists_the_members_the_host_model_calls() -> None:
         "ask",
         "attach",
         "broadcast",
+        "complete",
         "default_session",
         "deliver",
         "live_sessions",

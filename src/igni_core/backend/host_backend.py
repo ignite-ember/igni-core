@@ -13,10 +13,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from igni_core.backend.activity import Activity
+from igni_core.backend.model_completion import ModelCompletion
 from igni_core.backend.observed_transport import ObservedTransport
 from igni_core.backend.rpc_result import RpcResult
 from igni_core.backend.rpc_router import POOL_LEVEL_RPCS
@@ -173,6 +175,12 @@ class OrchestratorHostBackend:
         if runtime is None:
             return self.project_dir
         return Path(runtime.backend.project_dir)
+
+    async def complete(
+        self, prompt: str, on_text: Callable[[str], None], *, session_id: str
+    ) -> str:
+        runtime = await self._orchestrator.pool.get_or_create(session_id)
+        return await ModelCompletion(runtime.backend.settings).run(prompt, on_text)
 
     def broadcast(self, message: msg.Message) -> None:
         with contextlib.suppress(RuntimeError):

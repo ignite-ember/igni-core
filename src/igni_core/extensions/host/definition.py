@@ -41,7 +41,7 @@ OPENABLE_SUFFIXES = frozenset(
 )
 
 #: The model's version. Semver; see the module docstring.
-SCHEMA_VERSION = "1.14.0"
+SCHEMA_VERSION = "1.15.0"
 
 # ── Permissions ───────────────────────────────────────────────────
 
@@ -99,6 +99,11 @@ PERMISSIONS = (
         "write), limited to `workspacePaths` — not by a `permissions.host` entry.",
     ),
     PermissionSpec(name="models", doc="The model registry, and which model is in use."),
+    PermissionSpec(
+        name="models.complete",
+        doc="Ask the model in use to write text from a prompt the extension sends: one answer, "
+        "with no tools and nothing of the person's chats. It is billed as the person's own use.",
+    ),
     PermissionSpec(name="mcp", doc="MCP servers: status, connect, disconnect, tools."),
     PermissionSpec(name="plugins", doc="Plugins and marketplaces: read, install, remove."),
     PermissionSpec(
@@ -919,6 +924,12 @@ TYPES = (
         "ModelChange",
         "The model in use changed.",
         field("current", "str", "The model in use now."),
+    ),
+    typedef(
+        "CompletionDelta",
+        "The next piece of a `models.complete` answer, as the model writes it.",
+        field("request_id", "str", "The `request_id` the call was made with."),
+        field("text", "str", "What the model wrote since the last piece."),
     ),
     typedef(
         "ExtensionInfo",
@@ -2526,7 +2537,35 @@ OBJECTS = (
                 writable=True,
             ),
         ),
-        signals=(signal("changed", "ModelChange", "The model in use changed."),),
+        signals=(
+            signal("changed", "ModelChange", "The model in use changed."),
+            signal(
+                "completion_delta",
+                "CompletionDelta",
+                "The next piece of a `complete` answer. Sent only to the extension that asked.",
+                permission="models.complete",
+            ),
+        ),
+        methods=(
+            method(
+                "complete",
+                "Ask the model in use to answer `prompt`, once: no tools, no session, no history "
+                "and no instructions of igni's own, so the model can only write the answer. "
+                "Returns the whole answer; each piece is also sent as `completion_delta` while "
+                "it is written. `failed` with the model's reason when it answers with an error; "
+                "`refused` in a headless run.",
+                param("prompt", "str", "Everything the model is to read."),
+                param(
+                    "request_id",
+                    "str",
+                    "Names this call in its `completion_delta` signals, so several calls at once "
+                    "are told apart. Empty when not given.",
+                    optional=True,
+                ),
+                result="str",
+                permission="models.complete",
+            ),
+        ),
     ),
     ObjectSpec(
         path="mcp",

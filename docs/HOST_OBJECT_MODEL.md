@@ -141,7 +141,7 @@ window, another extension, or this one.
   the model's — fails the build, so the model cannot fall behind the
   app.
 - **One schema, two SDKs.** The model is described once —
-  `igni_core.extensions.host.definition`, version **1.14.0** — and
+  `igni_core.extensions.host.definition`, version **1.15.0** — and
   versioned under the compatibility floor (EXTENSIBILITY §8): a new
   member is a minor version, a changed or removed one a major.
   `docs/host-schema.shape.json` records the members of the current
@@ -337,6 +337,33 @@ person and an approval, always goes first; extensions wait their turn in
 order. The first call starts the service and loads the model, which takes
 seconds. It needs the `decide` permission, shown with the others before a
 super admin approves.
+
+## Text from the model in use
+
+`host.models.complete(prompt)` asks the model the person's session runs
+on to answer one prompt, and returns the answer. Nothing else goes with
+it: no tools, no session, no history and no instructions of igni's own,
+so the model can only write — it cannot run a command, open a file or
+spawn an agent. An extension that needs a document rewritten, a summary
+or a draft puts everything the model is to read in the prompt.
+
+```python
+@ext.on(host.models.completion_delta)
+def writing(delta):
+    if delta.request_id == "summary":
+        show(delta.text)
+
+summary = await ext.host.models.complete(prompt, request_id="summary")
+```
+
+Each piece is sent as `models.completion_delta` while it is written,
+named by the call's `request_id`, and only to the extension that asked.
+The model is reached as the session reaches it — its key on the desktop,
+igni server in the cloud — and the call counts as the person's own use.
+A model that answers with an error is `failed`, with its reason; a
+headless run, which has no session for it, is `refused`. It needs the
+`models.complete` permission, shown with the others before a super admin
+approves.
 
 ## Reacting, and having a say
 

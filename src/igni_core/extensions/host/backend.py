@@ -13,6 +13,7 @@ class over a pool of stand-in sessions.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -144,6 +145,17 @@ class HostBackend(Protocol):
 
     def broadcast(self, message: Message) -> None:
         """Send to every window, now (scheduled on the loop)."""
+        ...
+
+    async def complete(
+        self, prompt: str, on_text: Callable[[str], None], *, session_id: str
+    ) -> str:
+        """The model ``session_id`` runs on, asked ``prompt`` once with no tools; its whole answer.
+
+        ``on_text`` hears each piece as it streams. Raises
+        :class:`~igni_core.backend.model_completion.CompletionFailed` when the
+        model answers with an error.
+        """
         ...
 
 
