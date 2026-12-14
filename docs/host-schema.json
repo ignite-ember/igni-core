@@ -1,5 +1,5 @@
 {
-  "version": "1.14.0",
+  "version": "1.15.0",
   "permissions": [
     {
       "name": "app",
@@ -76,6 +76,10 @@
     {
       "name": "models",
       "doc": "The model registry, and which model is in use."
+    },
+    {
+      "name": "models.complete",
+      "doc": "Ask the model in use to write text from a prompt the extension sends: one answer, with no tools and nothing of the person's chats. It is billed as the person's own use."
     },
     {
       "name": "mcp",
@@ -2321,6 +2325,24 @@
           "name": "current",
           "type": "str",
           "doc": "The model in use now.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "CompletionDelta",
+      "doc": "The next piece of a `models.complete` answer, as the model writes it.",
+      "fields": [
+        {
+          "name": "request_id",
+          "type": "str",
+          "doc": "The `request_id` the call was made with.",
+          "optional": false
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "doc": "What the model wrote since the last piece.",
           "optional": false
         }
       ]
@@ -6766,9 +6788,42 @@
           "permission": null,
           "inherit_permission": true,
           "stage": 1
+        },
+        {
+          "name": "completion_delta",
+          "type": "CompletionDelta",
+          "doc": "The next piece of a `complete` answer. Sent only to the extension that asked.",
+          "wire": null,
+          "permission": "models.complete",
+          "inherit_permission": true,
+          "stage": 1
         }
       ],
-      "methods": []
+      "methods": [
+        {
+          "name": "complete",
+          "params": [
+            {
+              "name": "prompt",
+              "type": "str",
+              "doc": "Everything the model is to read.",
+              "optional": false
+            },
+            {
+              "name": "request_id",
+              "type": "str",
+              "doc": "Names this call in its `completion_delta` signals, so several calls at once are told apart. Empty when not given.",
+              "optional": true
+            }
+          ],
+          "result": "str",
+          "doc": "Ask the model in use to answer `prompt`, once: no tools, no session, no history and no instructions of igni's own, so the model can only write the answer. Returns the whole answer; each piece is also sent as `completion_delta` while it is written. `failed` with the model's reason when it answers with an error; `refused` in a headless run.",
+          "permission": "models.complete",
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        }
+      ]
     },
     {
       "path": "mcp",

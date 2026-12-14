@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -179,6 +180,11 @@ class HeadlessHostBackend:
 
     def broadcast(self, message: Message) -> None:
         return None
+
+    async def complete(
+        self, prompt: str, on_text: Callable[[str], None], *, session_id: str
+    ) -> str:
+        raise self._refused("models.complete")
 
 
 class HeadlessExtensions:

@@ -10,15 +10,19 @@ clients see.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from pydantic import BaseModel, ConfigDict
 
+from igni_core.backend.model_completion import CompletionFailed
 from igni_core.backend.schemas_rpc import ModelRegistryEntryView, ModelRegistryResult
 from igni_core.extensions.host.errors import HostModelError
 from igni_core.extensions.host.members.base import Members
 from igni_core.extensions.host.members.call import Call
 from igni_core.extensions.host.members.reads import read_answer
-from igni_core.extensions.host.members.tag import get, put
+from igni_core.extensions.host.members.tag import call, get, put
 from igni_core.extensions.host.rpc_wire.settings import SwitchModelArgs
+from igni_core.extensions.host.signal_values import Signal
 from igni_core.extensions.host.spec import ErrorCode
 from igni_core.protocol.json_value import WireJson
 from igni_core.protocol.rpc import RpcMethod
@@ -93,6 +97,15 @@ class ModelRegistry(BaseModel):
         )
 
 
+class CompletionDelta(Signal):
+    """``models.completion_delta``: the next piece of a ``models.complete`` answer."""
+
+    WIRE: ClassVar[str] = "models.completion_delta"
+
+    request_id: str
+    text: str
+
+
 class ModelMembers(Members):
     @get("models.registry")
     async def registry(self, c: Call) -> ModelRegistry:
@@ -119,5 +132,23 @@ class ModelMembers(Members):
             raise HostModelError(ErrorCode.REFUSED, f"no model {name!r} is configured")
         await self.rpc_checked(RpcMethod.SWITCH_MODEL, SwitchModelArgs(model_name=name), c=c)
 
+    @call("models.complete")
+    async def complete(self, c: Call) -> str:
+        prompt = str(c.params.get("prompt") or "")
+        if not prompt.strip():
+            raise HostModelError(ErrorCode.INVALID, "models.complete(prompt): an empty prompt")
+        request_id = str(c.params.get("request_id") or "")
 
-__all__ = ["WITHHELD", "ModelEntry", "ModelMembers", "ModelRegistry"]
+        def heard(text: str) -> None:
+            # Only the caller: the answer is what its prompt asked, nobody else's.
+            self.signals.send(
+                CompletionDelta(request_id=request_id, text=text), only=c.extension_id
+            )
+
+        try:
+            return await self.host.backend.complete(prompt, heard, session_id=c.session_id)
+        except CompletionFailed as exc:
+            raise HostModelError(ErrorCode.FAILED, f"the model did not answer: {exc}") from None
+
+
+__all__ = ["WITHHELD", "CompletionDelta", "ModelEntry", "ModelMembers", "ModelRegistry"]
