@@ -29,6 +29,35 @@ deleting needs one. igni-sdk: the host model and the Python/TypeScript
 bridges, regenerated from the core's schema. igni-app: the sessions list.
 Then the Artifacts extension passes it for its update sessions.
 
+Since `host.models.complete` (PR #187), Artifacts writes its updates
+without a session; it still opens sessions on an igni without that call,
+and other extensions will open their own.
+
+## Breadcrumbs an extension's page fills (next release)
+
+**What.** igni's header shows where the person is inside an extension's
+page, after the extension's own name: "Artifacts › Architecture ›
+Refunds API: design". The page sets the trail through its bridge
+(`setCrumbs([{label, location}])`); pressing a crumb hands its
+`location` back to the page, as a restored location is handed back
+today, and the page goes there. An empty trail shows the extension's
+name alone. A crumb is a label and a location only: no icons, no
+markup, a length cap, so a page cannot dress the header up as igni's
+own.
+
+**Why.** Artifacts draws its own "Artifacts / <document>" line inside
+the page, under igni's header, which already says "Artifacts": the
+same place said twice, and a strip of the page spent on it. Asked for
+by the owner on 2026-12-14, to ship with the next release.
+
+**Where it belongs.** igni-sdk: the page bridge (`setCrumbs`, and the
+crumb pressed coming back as a location), with its message added to the
+frame protocol. igni-app: the header draws the trail and sends the
+pressed crumb's location to the frame. igni-core: nothing, unless the
+trail should reach the host model for other extensions to read (not
+needed for the first cut). Then Artifacts sends its trail and drops its
+own crumb line.
+
 ---
 
 ## Run the group-config checks against a live server in CI
