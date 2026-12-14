@@ -113,6 +113,7 @@ def _build_nested_toolkit(spec: NestedToolkitSpec) -> OrchestrateTools:
         hitl_coordinator=wiring.sinks.hitl_coordinator,
         project_dir=scope.project_dir,
         budget=scope.budget,
+        under_plugin=scope.under_plugin,
     )
     nested.wiring = wiring
     return nested
@@ -141,6 +142,7 @@ class OrchestrateTools(Toolkit):
         budget: SpawnBudget | None = None,
         bypass_guard: BypassGuardRef | None = None,
         unchecked: UncheckedRef | None = None,
+        under_plugin: bool = False,
     ):
         super().__init__(name="ember_orchestrate")
         self.scope = OrchestrateScope(
@@ -159,6 +161,7 @@ class OrchestrateTools(Toolkit):
             # isolation feature (spawn_agent returns an error if the
             # agent requests it without a project_dir wired in).
             project_dir=project_dir,
+            under_plugin=under_plugin,
         )
         self.wiring = SpawnWiring(
             session_id=session_id,

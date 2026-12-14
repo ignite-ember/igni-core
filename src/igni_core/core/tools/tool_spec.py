@@ -24,7 +24,7 @@ Result-shape ``NormalizeResult`` is used internally; the legacy
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from functools import cached_property
 from pathlib import Path
 from typing import Any, ClassVar
@@ -181,6 +181,8 @@ class ToolSpec(BaseModel):
     # ``VALID_EPHEMERAL_TOOL_NAMES`` set — ``Visualize`` is a built-in added by the main agent, not
     # requestable by user-authored ephemeral agents.
     ephemeral_visible: bool = True
+    #: The tool writes, edits or runs commands in the folder it is given: what a worktree contains.
+    changes_files: bool = False
 
     def build(self, context: ToolBuildContext, confirm: bool) -> Toolkit:
         """Default build: merge static kwargs, inject base dir, apply
@@ -222,6 +224,7 @@ class WriteFileSpec(ToolSpec):
     spec's toolkit."""
 
     name: str = "Write"
+    changes_files: bool = True
     agno_function_names: tuple[str, ...] = ("save_file",)
     confirm_function_names: tuple[str, ...] = ("save_file",)
     toolkit_cls: type[Toolkit] = FileTools
@@ -241,6 +244,7 @@ class WriteFileSpec(ToolSpec):
 
 class EditSpec(ToolSpec):
     name: str = "Edit"
+    changes_files: bool = True
     agno_function_names: tuple[str, ...] = (
         "edit_file",
         "edit_file_replace_all",
@@ -271,6 +275,7 @@ class BashSpec(ToolSpec):
     provides both the run and the drain-buffer functions)."""
 
     name: str = "Bash"
+    changes_files: bool = True
     aliases: tuple[str, ...] = ("BashOutput",)
     agno_function_names: tuple[str, ...] = ("run_shell_command",)
     confirm_function_names: tuple[str, ...] = ("run_shell_command", "stop_process")
@@ -397,6 +402,7 @@ class ScheduleSpec(ToolSpec):
 
 class NotebookSpec(ToolSpec):
     name: str = "NotebookEdit"
+    changes_files: bool = True
     agno_function_names: tuple[str, ...] = (
         "notebook_read",
         "notebook_read_cell",
@@ -561,6 +567,21 @@ class ToolSpecCatalog:
         gets; this list decides what it may honestly claim.
         """
         return sorted(set(self.by_name) | self.RESERVED_NON_TOOL_NAMES)
+
+    def may_change_files(self, names: Iterable[str]) -> bool:
+        """Whether an agent given these tools could change files where it runs.
+
+        Yes for a tool that writes, edits or runs commands, and for a name this catalog cannot vouch for: a tool
+        registered later, or one it has never heard of. ``Orchestrate`` changes nothing itself; what it spawns is
+        decided for that agent.
+        """
+        for name in names:
+            if name in self.RESERVED_NON_TOOL_NAMES:
+                continue
+            spec = self.by_name.get(self.agno_to_registry.get(name, name))
+            if spec is None or spec.changes_files:
+                return True
+        return False
 
     def register(self, spec: ToolSpec) -> None:
         """Add a spec at runtime. Invalidates derived caches."""

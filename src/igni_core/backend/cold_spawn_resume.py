@@ -27,6 +27,7 @@ from __future__ import annotations
 import copy
 import logging
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from agno.agent import Agent
@@ -42,6 +43,7 @@ from igni_core.core.hooks.untrusted import UntrustedOutputHook
 from igni_core.core.tools.orchestrate import OrchestrateTools
 from igni_core.core.tools.orchestrate_resumed_agent_stream import ResumedSubAgentStreamHandler
 from igni_core.core.tools.orchestrate_resumed_team_stream import ResumedTeamStreamHandler
+from igni_core.core.tools.orchestrate_sandbox import SpawnSandbox
 from igni_core.core.tools.orchestrate_spawn_team import TeamSpawn
 from igni_core.core.tools.orchestrate_spawn_types import SubTeamBuildResult, TeamBuildRequest
 from igni_core.core.tools.orchestrate_stream_context import (
@@ -83,6 +85,12 @@ class ColdSpawnResume:
                 "with the previous backend and cannot be continued."
             )
             return
+        refused = self._unsafe(link)
+        if refused:
+            yield msg.Error(
+                text=f"This run cannot be continued safely: {refused}. Nothing was run."
+            )
+            return
         if link.parents[0].is_team_spawn:
             result = await self._continue_team(ready, link)
         else:
@@ -90,6 +98,7 @@ class ColdSpawnResume:
             if agent is None:
                 yield msg.Error(text=f"The agent {link.agent_name!r} is no longer available.")
                 return
+            self._work_in(agent, link.agent_name, link.parents)
             result = await self._continue_agent(
                 agent,
                 link.agent_name,
@@ -162,6 +171,7 @@ class ColdSpawnResume:
             if caller is None:
                 yield msg.Error(text=f"The agent {parent.agent_name!r} is no longer available.")
                 return
+            self._work_in(caller, parent.agent_name, link.parents[depth + 1 :])
             # Continued like a live sub-agent: its progress reaches the
             # window, and it can ask the person again — that pause is
             # stored with the calls still waiting above it.
@@ -192,6 +202,8 @@ class ColdSpawnResume:
         built = self._rebuilt_team(link)
         if built.team is None:
             return f"The team could not be rebuilt: {built.error}"
+        for name, member in zip(link.parents[0].spawn_args.team_names, built.members, strict=True):
+            self._work_in(member, name, link.parents)
         with SpawnCalls.restored(link.parents):
             handler = self._team_handler(link, built, ready.run_id, ready.requirements)
             result, _activity = await handler.run()
@@ -377,6 +389,61 @@ class ColdSpawnResume:
             requirements=requirements,
             status=RunStatus.paused,
         )
+
+    # ── Where each continued agent works ─────────────────────────────
+
+    def _under_plugin(self, calls: list[ParentCall]) -> bool:
+        """Whether a plugin's agent made any of these calls."""
+        for call in calls:
+            entry = self._session.pool.get_entry(call.agent_name)
+            if entry is not None and getattr(entry.definition, "shipped_by_plugin", False):
+                return True
+        return False
+
+    def _place(self, name: str, chain: list[ParentCall]) -> tuple[Path | None, str]:
+        """Where ``name``, spawned by ``chain[0]``, works: its worktree, or ``None`` for the folder.
+
+        With the reason it cannot go on when it cannot: the worktree it worked in is gone, or it changes files only
+        in one (:meth:`SpawnSandbox.required`) and none was recorded — a run paused before worktrees were.
+        """
+        recorded = (
+            next((w for w in chain[0].worktrees if w.agent_name == name), None) if chain else None
+        )
+        if recorded is not None:
+            path = Path(recorded.path)
+            if path.is_dir():
+                return path, ""
+            return None, f"the worktree {name} worked in is gone ({path})"
+        entry = self._session.pool.get_entry(name)
+        if SpawnSandbox.required(
+            entry.definition if entry else None, under_plugin=self._under_plugin(chain)
+        ):
+            return (
+                None,
+                f"{name} changes files only in a worktree, and the one it worked in was not recorded",
+            )
+        return None, ""
+
+    def _unsafe(self, link: SpawnLink) -> str:
+        """Why an agent this continuation would run cannot run where it worked; empty when every one can.
+
+        Checked for all of them before any runs: the paused agent (or the team's members) and every agent waiting
+        above it, up to the main agent.
+        """
+        first = link.parents[0]
+        names = first.spawn_args.team_names if first.is_team_spawn else [link.agent_name]
+        reasons = [self._place(name, link.parents)[1] for name in names]
+        for depth, parent in enumerate(link.parents):
+            if self._is_main(parent):
+                break
+            reasons.append(self._place(parent.agent_name, link.parents[depth + 1 :])[1])
+        return "; ".join(reason for reason in reasons if reason)
+
+    def _work_in(self, agent: Agent, name: str, chain: list[ParentCall]) -> None:
+        """Point ``agent``'s tools at the worktree it worked in, when it had one."""
+        path, _reason = self._place(name, chain)
+        if path is not None:
+            SpawnSandbox.rebind_tool_base_dirs(agent, path)
 
     def _is_main(self, parent: ParentCall) -> bool:
         return parent.agent_name == (self._session.main_team.name or "")

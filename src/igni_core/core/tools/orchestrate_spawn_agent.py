@@ -116,10 +116,10 @@ class AgentSpawn(SpawnRunner):
         defn = entry.definition if entry is not None else None
         self._grant_nested_orchestration(agent, defn)
 
-        # Plugin-shipped agents force their own isolation regardless
-        # of what the caller asked for — CC parity row 37.
+        # A plugin's agent that can change files, and anything that can under a plugin's agent, works in a
+        # worktree whatever the caller asked for — CC parity row 37.
         isolation = self._state.isolation
-        if defn is not None and defn.force_isolation == "worktree":
+        if SpawnSandbox.required(defn, under_plugin=self._context.scope.under_plugin):
             isolation = IsolationMode.WORKTREE
 
         setup = SpawnSandbox.create(
@@ -132,6 +132,8 @@ class AgentSpawn(SpawnRunner):
         )
         if setup.error is not None:
             return AgentBuildResult(agent=None, defn=defn, error=setup.error)
+        if setup.sandbox is not None and setup.sandbox.info is not None:
+            SpawnCalls.note_worktree(agent_name, setup.sandbox.info.worktree_path)
 
         return AgentBuildResult(
             agent=agent,
@@ -171,7 +173,13 @@ class AgentSpawn(SpawnRunner):
         nested = self._context.deps.nested_toolkit_factory(
             NestedToolkitSpec(
                 depth=depth,
-                scope=scope.model_copy(update={"current_depth": depth}),
+                scope=scope.model_copy(
+                    update={
+                        "current_depth": depth,
+                        "under_plugin": scope.under_plugin
+                        or bool(getattr(defn, "shipped_by_plugin", False)),
+                    }
+                ),
                 wiring=self._context.wiring,
             )
         )

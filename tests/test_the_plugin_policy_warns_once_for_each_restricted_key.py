@@ -1,7 +1,8 @@
 """The plugin envelope's warning: which keys count, and how it is worded.
 
 A plugin-shipped agent may not declare hooks, MCP servers or permissions of
-its own. The policy always strips the MCP servers and forces a worktree; when
+its own. The policy always strips the MCP servers, and forces a worktree on one
+whose tools can change files; when
 the file *declared* any restricted key it also leaves one warning naming the
 keys (sorted) and the agent, plugin-qualified.
 """
@@ -80,14 +81,14 @@ def test_no_keys_and_unrelated_keys_are_silent(warnings) -> None:
 
 def test_an_agent_already_isolated_or_without_servers_comes_out_the_same_way() -> None:
     restricted = PluginRestrictionPolicy().apply(
-        _agent(force_isolation="worktree", mcp_servers=[]), set(), "acme"
+        _agent(tools=["Edit"], force_isolation="worktree", mcp_servers=[]), set(), "acme"
     )
     assert restricted.mcp_servers == []
     assert restricted.force_isolation == "worktree"
 
 
 def test_the_servers_go_whatever_the_keys_say() -> None:
-    original = _agent(mcp_servers=["db"])
+    original = _agent(tools=["Bash"], mcp_servers=["db"])
     restricted = PluginRestrictionPolicy().apply(original, set(), "acme")
     assert restricted.mcp_servers == []
     assert restricted.force_isolation == "worktree"
