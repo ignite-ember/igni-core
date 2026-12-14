@@ -34,6 +34,9 @@ class EmptyPool:
     def get(self, name: str) -> None:
         return None
 
+    def get_entry(self, name: str) -> None:
+        return None
+
     def missing(self, name: str) -> str:
         return f"No agent named {name!r}."
 

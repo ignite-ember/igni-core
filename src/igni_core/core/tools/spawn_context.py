@@ -26,11 +26,19 @@ import contextlib
 import json
 from collections.abc import AsyncIterator, Iterator
 from contextvars import ContextVar
+from pathlib import Path
 from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field
 
 from igni_core.core.tools.spawn_args import SpawnArgs, TurnToolCall
+
+
+class SpawnWorktree(BaseModel):
+    """The git worktree one agent of a spawn worked in."""
+
+    agent_name: str
+    path: str
 
 
 class ParentCall(BaseModel):
@@ -50,6 +58,9 @@ class ParentCall(BaseModel):
     messages: list[dict[str, Any]] = Field(default_factory=list)
     #: The progress card of the spawn this call runs.
     card_id: str = ""
+    #: The worktrees the agents this call spawned work in: a continuation after a restart works in them too,
+    #: rather than in the folder.
+    worktrees: list[SpawnWorktree] = Field(default_factory=list)
 
     @classmethod
     def from_run_context(
@@ -149,6 +160,13 @@ class SpawnCalls:
         agent's, which the path leaves out."""
         calls = cls.current() if chain is None else chain
         return [*(p.agent_name for p in reversed(calls[:-1])), name]
+
+    @classmethod
+    def note_worktree(cls, agent_name: str, path: Path) -> None:
+        """Record on the call running this spawn that ``agent_name`` works in the worktree at ``path``."""
+        chain = cls._chain.get()
+        if chain:
+            chain[-1].worktrees.append(SpawnWorktree(agent_name=agent_name, path=str(path)))
 
     @classmethod
     @contextlib.contextmanager

@@ -132,6 +132,8 @@ class AgentSpawn(SpawnRunner):
         )
         if setup.error is not None:
             return AgentBuildResult(agent=None, defn=defn, error=setup.error)
+        if setup.sandbox is not None and setup.sandbox.info is not None:
+            SpawnCalls.note_worktree(agent_name, setup.sandbox.info.worktree_path)
 
         return AgentBuildResult(
             agent=agent,

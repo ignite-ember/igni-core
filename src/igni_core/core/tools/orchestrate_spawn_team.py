@@ -37,6 +37,7 @@ from igni_core.core.tools.orchestrate_spawn_types import (
 )
 from igni_core.core.tools.orchestrate_stream_context import StreamContext
 from igni_core.core.tools.orchestrate_symbols import MEMBER_RUN_ERROR_TYPE, RUN_ERROR_MARKER
+from igni_core.core.tools.spawn_context import SpawnCalls
 
 
 class TeamSpawn(SpawnRunner):
@@ -177,6 +178,8 @@ class TeamSpawn(SpawnRunner):
                 self._finalize_members()
                 return setup.error
             self._state.sandboxes.append(setup.sandbox)
+            if setup.sandbox is not None and setup.sandbox.info is not None:
+                SpawnCalls.note_worktree(name, setup.sandbox.info.worktree_path)
         return None
 
     def _finalize_members(self) -> str:

@@ -22,6 +22,7 @@ from igni_core.core.tools.orchestrate_budget import SpawnBudget
 from igni_core.core.tools.orchestrate_sandbox import SpawnSandbox
 from igni_core.core.tools.orchestrate_spawn_agent import AgentSpawn
 from igni_core.core.tools.orchestrate_spawn_types import SpawnContext
+from igni_core.core.tools.spawn_context import ParentCall, SpawnCalls
 
 PERSONS_EDITOR = AgentDefinition(name="editor", description="d", tools=["Edit"])
 PERSONS_READER = AgentDefinition(name="reader", description="d", tools=["WebSearch"])
@@ -251,11 +252,24 @@ class TestATeamInARepository:
             patch("igni_core.core.tools.orchestrate.run_team_streaming", new=streamed),
         ):
             registry.return_value.get_model.return_value = MagicMock()
-            result = await toolkit.spawn_team("fix it", "fixer,reader", mode="coordinate")
+            waiting = ParentCall(
+                agent_name="main",
+                run_id="r",
+                session_id="s",
+                tool_call_id="c",
+                tool_name="spawn_team",
+            )
+            with SpawnCalls.entered(waiting):
+                result = await toolkit._spawn_team(
+                    "fix it", ["fixer", "reader"], "coordinate", card_id="k"
+                )
 
         assert "team result" in result
         assert len(seen[0].strip().splitlines()) == 2, (
             "the fixer's own worktree, while the team ran"
+        )
+        assert [worktree.agent_name for worktree in waiting.worktrees] == ["fixer"], (
+            "recorded for a restart"
         )
         after = subprocess.run(
             ["git", "worktree", "list"], cwd=tmp_path, capture_output=True, text=True
