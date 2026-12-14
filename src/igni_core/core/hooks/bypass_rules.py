@@ -24,6 +24,7 @@ import shlex
 from pathlib import Path
 
 from igni_core.core.config.permission_eval.read_only_shell import command_segments, is_read_only
+from igni_core.core.hooks.process_environments import ProcessEnvironments
 from igni_core.core.hooks.secret_files import SecretFiles
 
 
@@ -52,7 +53,9 @@ def flag_shell_read(command: str) -> str | None:
     if not reads_only(command):
         return None
     segments = command_segments(command) or []
-    if any(SecretFiles.printed_by(part) for _joiner, part in segments):
+    if any(
+        SecretFiles.printed_by(part) for _joiner, part in segments
+    ) or ProcessEnvironments.read_in(command):
         return "reads a credential or secret file"
     return None
 
@@ -61,8 +64,8 @@ class _SecretRead:
     """A command that reads a secret file, standing among the shell rules' patterns."""
 
     def search(self, command: str) -> bool:
-        """True when ``command`` prints, copies or packs a secret, as a pattern's search would match."""
-        return SecretFiles.read_in(command)
+        """True when ``command`` prints, copies or packs a secret, or reads a process's environment."""
+        return SecretFiles.read_in(command) or ProcessEnvironments.read_in(command)
 
 
 _SECRET_READ = "secret read"  # noqa: S105 — a marker in the rule table, not a secret

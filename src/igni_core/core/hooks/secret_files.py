@@ -9,6 +9,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import ClassVar
 
+from igni_core.core.hooks.process_environments import ProcessEnvironments
 from igni_core.core.paths import CONFIG_DIR, LEGACY_CONFIG_DIR
 
 
@@ -422,6 +423,7 @@ class SecretFiles:
             or cls._at_place(full)
             or cls._holds_place(folder)
             or cls._igni_own(lowered)
+            or ProcessEnvironments.PROC_ENVIRON.search(full) is not None
         )
 
     @classmethod
