@@ -379,6 +379,11 @@ class SecretFiles:
     _OUTPUT_REDIRECT: ClassVar[re.Pattern[str]] = re.compile(r"[\d&]*>>?\|?\s*[^\s<>]+")
     """An output redirection: the file it names is written, not read."""
 
+    _INPUT_REDIRECT: ClassVar[re.Pattern[str]] = re.compile(
+        r"(?<![<&\d])\d*<(?![<&(])\s*('[^']*'|\"[^\"]*\"|[^\s;&|()<>]+)"
+    )
+    """An input redirection and the file it reads: ``< .env``, ``0<~/.netrc``; not a here-doc, ``<&3`` or ``<(…)``."""
+
     _WORD_JOINS: ClassVar[re.Pattern[str]] = re.compile(r"[<>=]")
     """What glues a path to a command, an option or a redirection: ``if=~/.netrc``, ``cat<.env``."""
 
@@ -481,6 +486,8 @@ class SecretFiles:
         if not words:
             return False
         tool = cls._tool(words[0])
+        if cls._redirects_a_secret(command, words):
+            return True
         return tool not in cls.LISTERS and cls._reads_secret(tool, words[1:])
 
     @classmethod
@@ -500,11 +507,23 @@ class SecretFiles:
     @classmethod
     def _segment_reads(cls, segment: str) -> bool:
         words = cls._words(segment)
+        if cls._redirects_a_secret(segment, words):
+            return True
         for index, word in enumerate(words):
             tool = cls._tool(word)
             if tool in cls.READERS:
                 return cls._reads_secret(tool, words[index + 1 :])
         return False
+
+    @classmethod
+    def _redirects_a_secret(cls, segment: str, words: list[str]) -> bool:
+        """True when a command takes a secret file as its input: whatever it is, unless it only reports on it."""
+        if words and cls._tool(words[0]) in cls.LISTERS:
+            return False
+        return any(
+            cls._secret(target.strip("'\""), bare=False)
+            for target in cls._INPUT_REDIRECT.findall(segment)
+        )
 
     @staticmethod
     def _tool(word: str) -> str:
