@@ -948,7 +948,7 @@ wheels = [
 
 [[package]]
 name = "igni-core"
-version = "1.0.28"
+version = "1.0.29"
 source = { editable = "." }
 dependencies = [
     { name = "agno", extra = ["ddg", "mcp", "openai", "sql", "sqlite"] },
