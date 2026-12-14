@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, ConfigDict, SkipValidation
 
 from igni_core.core.tools.orchestrate_modes import IsolationMode
+from igni_core.core.tools.tool_spec import ToolSpecCatalog
 from igni_core.core.worktree import WorktreeManager
 
 if TYPE_CHECKING:
@@ -209,6 +210,22 @@ class SpawnSandbox:
                 own[name] = function
             setattr(clone, table_name, type(table)(own))
         return clone
+
+    @staticmethod
+    def required(definition: Any, *, under_plugin: bool) -> bool:
+        """Whether a spawn of ``definition`` must run in a worktree, whatever its caller asked.
+
+        Its plugin's policy says so (a plugin's agent that can change files), or a plugin's agent is above it and it
+        can change files: an agent of the person's own, spawned by a plugin's, is that plugin's reach into the folder.
+        An agent with no definition, under a plugin, is held to the stricter answer.
+        """
+        if definition is None:
+            return under_plugin
+        if getattr(definition, "force_isolation", None) == "worktree":
+            return True
+        return under_plugin and ToolSpecCatalog.default().may_change_files(
+            getattr(definition, "tools", []) or []
+        )
 
     def finalize(self) -> str:
         """Restore tool ``base_dir`` rebinds and clean up the

@@ -6,9 +6,9 @@ each of them a per-spawn copy so concurrent spawns of the same
 specialist don't race on Agno's per-run state, assembles them into an
 Agno team, and streams it to completion.
 
-A team is not isolated the way a single agent can be — that is a
-per-member concern, and the audit's Pattern 8 split keeps team spawns
-sandbox-free.
+A team is not isolated as a whole: a member that must change files in a
+worktree (:meth:`SpawnSandbox.required`) gets one of its own, the same
+one a single spawn of it would, finalized with the team.
 
 What it knows about itself lives in one
 :class:`TeamSpawnState` model, and the collaborators it needs arrive
@@ -23,7 +23,8 @@ from typing import Any
 from igni_core.core.agno_telemetry import AgnoTelemetry
 from igni_core.core.hooks.subagent_tool_hook import SubAgentToolHook, safety_of
 from igni_core.core.hooks.untrusted import UntrustedOutputHook
-from igni_core.core.tools.orchestrate_modes import TeamMode
+from igni_core.core.tools.orchestrate_modes import IsolationMode, TeamMode
+from igni_core.core.tools.orchestrate_sandbox import SpawnSandbox
 from igni_core.core.tools.orchestrate_spawn_runner import SpawnRunner
 from igni_core.core.tools.orchestrate_spawn_types import (
     DEFAULT_TEAM_MAX_ITERATIONS,
@@ -68,6 +69,9 @@ class TeamSpawn(SpawnRunner):
         built = self._build_sub_team()
         if built.error is not None:
             return built.error
+        refused = self._isolate_members(built.members)
+        if refused is not None:
+            return refused
         state = self._state
         state.team = built.team
         state.mode = built.mode or TeamMode.COORDINATE
@@ -148,7 +152,45 @@ class TeamSpawn(SpawnRunner):
             telemetry=AgnoTelemetry.CONSTRUCTOR_VALUE,
             max_iterations=max_iterations,
         )
-        return SubTeamBuildResult(team=deps.team_factory(spec), mode=mode, error=None)
+        return SubTeamBuildResult(
+            team=deps.team_factory(spec), mode=mode, error=None, members=members
+        )
+
+    def _isolate_members(self, members: list[Any]) -> str | None:
+        """Put each member that must change files in a worktree into one; the first refusal stops the team."""
+        scope = self._context.scope
+        for name, member in zip(self._state.names, members, strict=True):
+            entry = scope.pool.get_entry(name)
+            if not SpawnSandbox.required(
+                entry.definition if entry else None, under_plugin=scope.under_plugin
+            ):
+                continue
+            setup = SpawnSandbox.create(
+                project_dir=scope.project_dir,
+                session_id=self._context.wiring.session_id,
+                agent=member,
+                agent_name=name,
+                isolation=IsolationMode.WORKTREE,
+                task=self._context.task,
+            )
+            if setup.error is not None:
+                self._finalize_members()
+                return setup.error
+            self._state.sandboxes.append(setup.sandbox)
+        return None
+
+    def _finalize_members(self) -> str:
+        """Every member worktree's footer; idempotent, as :meth:`SpawnSandbox.finalize` is."""
+        return "".join(
+            sandbox.finalize() for sandbox in self._state.sandboxes if sandbox is not None
+        )
+
+    def _on_finally(self) -> None:
+        self._finalize_members()
+
+    def _render_error(self, envelope: Any) -> str:
+        self._finalize_members()
+        return envelope.message
 
     def _member_lines(self) -> list[str]:
         """One line per member, for the response header."""
@@ -198,7 +240,7 @@ class TeamSpawn(SpawnRunner):
         """
         del activity  # surfaced via event_appender, not the parent's tool result
         header = self._header(elapsed)
-        return f"{header}\n\nResponse:\n{result}"
+        return f"{header}\n\nResponse:\n{result}{self._finalize_members()}"
 
     def _header(self, elapsed: float) -> str:
         state = self._state

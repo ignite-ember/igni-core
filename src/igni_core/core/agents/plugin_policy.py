@@ -76,6 +76,7 @@ class PluginRestrictionPolicy:
             update={
                 "mcp_servers": [],
                 "force_isolation": "worktree" if changes_files else None,
+                "shipped_by_plugin": True,
             }
         )
 

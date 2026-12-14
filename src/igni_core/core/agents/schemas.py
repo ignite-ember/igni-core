@@ -97,6 +97,8 @@ class AgentDefinition(BaseModel):
     # files, so their spawns run in a fresh worktree; ``None`` for
     # user / project agents and for plugin agents that cannot.
     force_isolation: Literal["worktree"] | None = None
+    #: Shipped by a plugin: whatever it spawns runs under its envelope too.
+    shipped_by_plugin: bool = False
 
     def namespaced(self, prefix: str) -> AgentDefinition:
         """Return a copy with ``name`` prefixed by ``<prefix>:``.

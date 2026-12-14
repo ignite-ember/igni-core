@@ -31,7 +31,7 @@ than a bag of ``Any``.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +94,9 @@ class OrchestrateScope(BaseModel):
     max_depth: int = 5
     #: The project a spawn's worktree is forked from, when it has one.
     project_dir: Path | None = None
+    #: A plugin's agent is above this toolkit: anything spawned under it that can change files does so only in a
+    #: worktree, so a plugin cannot reach the folder through an agent it spawns.
+    under_plugin: bool = False
 
 
 class NestedToolkitSpec(BaseModel):
@@ -342,6 +345,8 @@ class SubTeamBuildResult:
     team: Any = None
     mode: TeamMode | None = None
     error: str | None = None
+    #: The per-spawn member copies the team is made of, in the order of the names asked for.
+    members: list[Any] = field(default_factory=list)
 
 
 class AgentSpawnState(BaseModel):
@@ -384,6 +389,8 @@ class TeamSpawnState(BaseModel):
     member_lines: list[str] = Field(default_factory=list)
     #: The label the team is known by in progress events.
     team_label: str = ""
+    #: The worktrees of the members that must change files in one, finalized with the team.
+    sandboxes: list[Any] = Field(default_factory=list)
 
 
 __all__ = [
