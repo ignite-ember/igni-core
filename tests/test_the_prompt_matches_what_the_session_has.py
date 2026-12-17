@@ -87,11 +87,11 @@ def _loader() -> PromptLoader:
     return PromptLoader(PromptFragments())
 
 
-def _render(*, codeindex: bool, artifacts: bool) -> str:
+def _render(*, codeindex: bool, docchain: bool) -> str:
     builder = PromptBuilder(
         project_dir=Path("."),
         settings=None,
-        contributions=_with_documents(artifacts, code_intelligence=codeindex),
+        contributions=_with_documents(docchain, code_intelligence=codeindex),
         agent_catalog="(catalog)",
         skill_descriptions="",
         prompt_loader=_loader(),
@@ -107,16 +107,16 @@ COMBINATIONS = [
 
 
 class TestEveryCombinationRenders:
-    @pytest.mark.parametrize(("codeindex", "artifacts"), COMBINATIONS)
-    def test_no_placeholder_survives(self, codeindex, artifacts):
+    @pytest.mark.parametrize(("codeindex", "docchain"), COMBINATIONS)
+    def test_no_placeholder_survives(self, codeindex, docchain):
         """An unsubstituted ``{{…}}`` reaches the model verbatim."""
-        assert "{{" not in _render(codeindex=codeindex, artifacts=artifacts)
+        assert "{{" not in _render(codeindex=codeindex, docchain=docchain)
 
-    @pytest.mark.parametrize(("codeindex", "artifacts"), COMBINATIONS)
-    def test_the_prompt_is_not_truncated(self, codeindex, artifacts):
+    @pytest.mark.parametrize(("codeindex", "docchain"), COMBINATIONS)
+    def test_the_prompt_is_not_truncated(self, codeindex, docchain):
         """Guards the extraction that created these sections: a bad
         slice would silently drop everything after the heading."""
-        rendered = _render(codeindex=codeindex, artifacts=artifacts)
+        rendered = _render(codeindex=codeindex, docchain=docchain)
 
         assert len(rendered) > 20_000
         assert "## Safety" in rendered
@@ -125,14 +125,14 @@ class TestEveryCombinationRenders:
 class TestWithTheStore:
     @pytest.mark.parametrize("codeindex", [False, True])
     def test_it_says_to_delegate(self, codeindex):
-        rendered = _render(codeindex=codeindex, artifacts=True)
+        rendered = _render(codeindex=codeindex, docchain=True)
 
         assert 'spawn_agent("docs-keeper"' in rendered
 
     @pytest.mark.parametrize("codeindex", [False, True])
     def test_it_does_not_also_say_there_is_nowhere_to_file(self, codeindex):
         """Both branches at once would be worse than either."""
-        assert "nowhere to file" not in _render(codeindex=codeindex, artifacts=True)
+        assert "nowhere to file" not in _render(codeindex=codeindex, docchain=True)
 
 
 class TestWithoutTheStore:
@@ -140,7 +140,7 @@ class TestWithoutTheStore:
     def test_nothing_tells_the_agent_to_delegate(self, codeindex):
         """Nothing of the extension's text survives without it, and igni's
         own text names no agent to delegate to."""
-        rendered = _render(codeindex=codeindex, artifacts=False)
+        rendered = _render(codeindex=codeindex, docchain=False)
 
         assert "docs keeper" not in rendered and "docs-keeper" not in rendered
         assert "archivist" not in rendered.lower()
@@ -148,7 +148,7 @@ class TestWithoutTheStore:
     @pytest.mark.parametrize("codeindex", [False, True])
     def test_it_says_where_project_knowledge_goes_instead(self, codeindex):
         """Not an empty string — the deletion is only half the answer."""
-        rendered = _render(codeindex=codeindex, artifacts=False)
+        rendered = _render(codeindex=codeindex, docchain=False)
 
         assert "nowhere to file project knowledge" in rendered
 
@@ -156,7 +156,7 @@ class TestWithoutTheStore:
     def test_user_memory_still_works_and_is_not_a_substitute(self, codeindex):
         """The tempting wrong fix: file the codebase convention under
         the person who mentioned it."""
-        rendered = _render(codeindex=codeindex, artifacts=False)
+        rendered = _render(codeindex=codeindex, docchain=False)
 
         assert "update_user_memory" in rendered
         assert "Do not put project knowledge into user memory" in rendered
@@ -165,7 +165,7 @@ class TestWithoutTheStore:
 class TestNoDeadToolSurvivesInEitherBranch:
     """Every spelling this section has had, in every render."""
 
-    @pytest.mark.parametrize(("codeindex", "artifacts"), COMBINATIONS)
+    @pytest.mark.parametrize(("codeindex", "docchain"), COMBINATIONS)
     @pytest.mark.parametrize(
         "dead",
         [
@@ -176,14 +176,14 @@ class TestNoDeadToolSurvivesInEitherBranch:
             "artifact_add",
         ],
     )
-    def test_it_is_gone(self, codeindex, artifacts, dead):
-        assert dead not in _render(codeindex=codeindex, artifacts=artifacts)
+    def test_it_is_gone(self, codeindex, docchain, dead):
+        assert dead not in _render(codeindex=codeindex, docchain=docchain)
 
-    @pytest.mark.parametrize(("codeindex", "artifacts"), COMBINATIONS)
-    def test_the_orchestrator_is_never_given_an_artifact_tool(self, codeindex, artifacts):
+    @pytest.mark.parametrize(("codeindex", "docchain"), COMBINATIONS)
+    def test_the_orchestrator_is_never_given_an_artifact_tool(self, codeindex, docchain):
         """It holds none in any configuration — one grant site, keyed
         on the agent's name. Naming one as callable is the defect."""
-        rendered = _render(codeindex=codeindex, artifacts=artifacts)
+        rendered = _render(codeindex=codeindex, docchain=docchain)
 
         for line in rendered.splitlines():
             if "`artifact_" in line:
@@ -208,7 +208,7 @@ class TestTheSwitchIsTheOneTheExtensionDeclares:
             / "coordinator.py"
         ).read_text(encoding="utf-8")
 
-        assert "artifacts" not in source
+        assert "docchain" not in source
 
     def test_a_missing_section_file_omits_rather_than_promises(self):
         """Degrading toward silence, not toward a false promise."""
@@ -229,12 +229,12 @@ class TestUnbalancedMarkersRaise:
     resolver exists to prevent — so a missing close tag has to be loud,
     not a quietly shorter prompt."""
 
-    @pytest.mark.parametrize("artifacts", [False, True])
-    def test_an_unclosed_span_is_rejected(self, artifacts):
+    @pytest.mark.parametrize("docchain", [False, True])
+    def test_an_unclosed_span_is_rejected(self, docchain):
         builder = PromptBuilder(
             project_dir=Path("."),
             settings=None,
-            contributions=_with_documents(artifacts),
+            contributions=_with_documents(docchain),
             agent_catalog="x",
             skill_descriptions="",
             prompt_loader=_loader(),

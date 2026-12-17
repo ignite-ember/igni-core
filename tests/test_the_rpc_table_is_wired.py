@@ -62,7 +62,7 @@ class TestTheTableBuilds:
         """Which is the part that only happened in production before."""
         table = _router().build_table()
 
-        # A floor, not a count: 98 once Artifacts and CodeIndex took
+        # A floor, not a count: 98 once DocChain and CodeIndex took
         # their methods to their extensions.
         assert len(table) >= 90, len(table)
 

@@ -334,12 +334,12 @@ class TestTheOpenChannels:
         bridge = _Bridge()
 
         bridge.bridge.notifications_changed(
-            NotificationCounts(unread=2, by_source={"igni.artifacts": 2})
+            NotificationCounts(unread=2, by_source={"igni.docchain": 2})
         )
 
         [push] = bridge.scheduled
         assert push.channel == PushChannel.NOTIFICATIONS_CHANGED
-        assert push.payload == {"counts": {"unread": 2, "by_source": {"igni.artifacts": 2}}}
+        assert push.payload == {"counts": {"unread": 2, "by_source": {"igni.docchain": 2}}}
 
     def test_the_workspace_trust_goes_out_on_its_channel(self):
         bridge = _Bridge()

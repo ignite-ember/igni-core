@@ -82,9 +82,9 @@ async def test_each_way_the_counts_move_is_announced_with_its_cause(tmp_path):
     await floor.center.signed_out()
 
     assert floor.causes == ["server", "listed", "extension", "marked_read", "signed_out"]
-    assert floor.changes[0].counts == NotificationCounts(unread=1, by_source={"igni.artifacts": 1})
+    assert floor.changes[0].counts == NotificationCounts(unread=1, by_source={"igni.docchain": 1})
     assert floor.changes[2].counts == NotificationCounts(
-        unread=2, by_source={"igni.artifacts": 1, "acme.scanner": 1}
+        unread=2, by_source={"igni.docchain": 1, "acme.scanner": 1}
     )
     assert floor.changes[3].counts == NotificationCounts(unread=1, by_source={"acme.scanner": 1})
 
@@ -185,7 +185,7 @@ async def test_a_mark_the_server_refuses_still_marks_here_and_says_so(tmp_path):
     result = await floor.center.mark_read(MarkReadRequest(ids=[local.id, "s1"]))
 
     assert "refused" in result.server_error
-    assert result.counts == NotificationCounts(unread=1, by_source={"igni.artifacts": 1})
+    assert result.counts == NotificationCounts(unread=1, by_source={"igni.docchain": 1})
     assert floor.causes == ["marked_read"]
     assert floor.changes[0].counts == result.counts
 

@@ -291,12 +291,12 @@ class TestOneOriginPerExtension:
 
         try:
             a = await origins.serve("igni.codeindex", first)
-            b = await origins.serve("igni.artifacts", second)
+            b = await origins.serve("igni.docchain", second)
 
             assert a.port != b.port, "two extensions sharing a port share an origin"
             assert origins.urls() == {
                 "igni.codeindex": a.url,
-                "igni.artifacts": b.url,
+                "igni.docchain": b.url,
             }
 
             # And each answers only with its own files.

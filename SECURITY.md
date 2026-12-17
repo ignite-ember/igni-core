@@ -88,7 +88,7 @@ the permission prompt or the block that
 talked into proposing something is not a vulnerability; that igni carries it
 out without asking is.
 
-**igni server, and the paid modules** (CodeIndex, Artifacts, Fleet) have
+**igni server, and the paid modules** (CodeIndex, DocChain, Fleet) have
 their own repositories and the same policy; a report about them can come to
 the same address.
 

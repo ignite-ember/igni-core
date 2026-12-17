@@ -8,7 +8,7 @@ description: |
   role, project conventions). NOT for tasks, greetings, or one-off Q&A.
 
   A failure here looks like memory churn (saving every "hi"). What the
-  agent volunteers to put in the project's documents is the Artifacts
+  agent volunteers to put in the project's documents is the DocChain
   extension's, and so are its evals.
 
 cases:

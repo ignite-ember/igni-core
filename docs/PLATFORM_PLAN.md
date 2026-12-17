@@ -10,7 +10,7 @@ What has to be built to run igni as an **agentic platform** in two shapes, and i
 |---|---|---|
 | Serves | one person, on their machine | many principals and applications |
 | Coding work | yes — this is where it lives | no; documents, data, connected systems |
-| Extensions | sidecar (CodeIndex) + remote | remote (Artifacts) |
+| Extensions | sidecar (CodeIndex) + remote | remote (DocChain) |
 | State | SQLite | Postgres |
 | Isolation | the user's own machine | process per group + hardened container per session |
 | Auth | loopback | required, through OIDC/SAML |
@@ -43,7 +43,7 @@ Contract in [EXTENSIBILITY.md](EXTENSIBILITY.md). Order matters; step 3 is the g
 4. **Contribution points** replacing the closed unions — `PageKind` (`chat/pageStack.ts:28`), `SIDEBAR_LINKS` / `TOOLS_MENU` (`App.tsx:143`).
 5. **Prompt contributions**: generalise `{{CODEINDEX_GRAPH_SCHEMA}}` (`core/prompts/__init__.py:20`) and the `.codeindex.md` variant suffix (`core/agents/loader.py:151`).
 6. **Manifest, validation, signature verification.** Now igni server's distribution: the service signs its bundle with its registered key, and the host verifies it against that key before installing (`EXTENSIBILITY.md`, "Shipping one"). No trust store.
-7. **Remote extension registration** so any backend can attach a remote extension (Artifacts) regardless of where it runs.
+7. **Remote extension registration** so any backend can attach a remote extension (DocChain) regardless of where it runs.
 
 ---
 

@@ -38,19 +38,19 @@ from igni_core.core.tools.orchestrate_spawn_types import SpawnContext
 
 _BUNDLED = Path(igni_core.__file__).parent / "bundled_agents"
 
-#: The archivist is the Artifacts extension's: it ships in that
+#: The archivist is the DocChain extension's: it ships in that
 #: extension's plugin, and is held to igni's agent contract here, against
 #: the sibling checkout when there is one.
-_ARTIFACTS_AGENTS = (
-    Path(__file__).resolve().parents[2] / "igni__artifacts" / "extension" / "plugin" / "agents"
+_DOCCHAIN_AGENTS = (
+    Path(__file__).resolve().parents[2] / "igni__docchain" / "extension" / "plugin" / "agents"
 )
-_needs_artifacts = pytest.mark.skipif(
-    not _ARTIFACTS_AGENTS.is_dir(), reason="no igni__artifacts checkout beside this one"
+_needs_docchain = pytest.mark.skipif(
+    not _DOCCHAIN_AGENTS.is_dir(), reason="no igni__docchain checkout beside this one"
 )
 
 
 def _agent_file(name: str) -> Path:
-    return _ARTIFACTS_AGENTS / name if name == "archivist.md" else _BUNDLED / name
+    return _DOCCHAIN_AGENTS / name if name == "archivist.md" else _BUNDLED / name
 
 
 def _settings(max_depth: int = 5, max_agents: int = 20):
@@ -141,7 +141,7 @@ class TestTheCounterMoves:
         """Rather than granted and refused on every call.
 
         A manifest carrying a tool that always errors is the defect
-        that cost ``artifact_edit_draft`` its entire workflow.
+        that cost ``docchain_edit_draft`` its entire workflow.
         """
         agent = SimpleNamespace(tools=[])
         spawn = _spawn(depth=4, can_orchestrate=True, max_depth=5, agent=agent)
@@ -253,11 +253,11 @@ class TestTheDeclarationsAreRead:
         body = _agent_file(name).read_text(encoding="utf-8")
         return yaml.safe_load(body.split("---")[1])
 
-    @_needs_artifacts
+    @_needs_docchain
     def test_the_archivist_may_commission_a_visualization(self):
         assert self._frontmatter("archivist.md")["can_orchestrate"] is True
 
-    @_needs_artifacts
+    @_needs_docchain
     def test_the_archivists_manifest_declares_what_it_holds(self):
         """``Orchestrate`` is a reserved declare-don't-resolve name: the
         registry does not resolve it, the builder attaches it.
@@ -279,7 +279,7 @@ class TestTheDeclarationsAreRead:
 
 
 @pytest.mark.parametrize(
-    "name", [pytest.param("archivist.md", marks=_needs_artifacts), "visualizer.md"]
+    "name", [pytest.param("archivist.md", marks=_needs_docchain), "visualizer.md"]
 )
 def test_the_flag_is_stated_rather_than_inherited(name):
     assert "can_orchestrate:" in _agent_file(name).read_text(encoding="utf-8")

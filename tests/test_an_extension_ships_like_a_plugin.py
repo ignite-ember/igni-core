@@ -11,7 +11,7 @@ takes. Both are development installs, behind ``IGNI_DEV_EXTENSIONS``:
 a released extension reaches people from its service through igni
 server, which is tested in ``test_extensions_arrive_from_their_services.py``.
 
-**How does an extension ship its agents?** Artifacts has the
+**How does an extension ship its agents?** DocChain has the
 archivist, the only agent allowed to touch the document store;
 CodeIndex has ten variant files. `EXTENSIBILITY.md` says agents,
 skills and hooks are not contribution types because plugins

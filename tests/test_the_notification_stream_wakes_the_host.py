@@ -105,7 +105,7 @@ async def test_opening_the_stream_reads_the_list_once(tmp_path, server):
 
         assert server.calls(LIST) == 1
         assert server.calls(COUNTS) == 1
-        assert host.center.counts().by_source == {"igni.artifacts": 1}
+        assert host.center.counts().by_source == {"igni.docchain": 1}
         assert host.announced[-1].unread == 1
 
 
@@ -164,7 +164,7 @@ async def test_an_event_reads_the_list_again(tmp_path, server):
         await settle()
 
         assert server.calls(LIST) == 2
-        assert host.center.counts().by_source == {"igni.artifacts": 1, "acme.scanner": 1}
+        assert host.center.counts().by_source == {"igni.docchain": 1, "acme.scanner": 1}
         assert host.announced[-1].unread == 2
         assert host.center.follower.cursor == "c2"
 

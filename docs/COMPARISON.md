@@ -202,7 +202,7 @@ Claude Code has no equivalent — it's always "single agent decides everything, 
 | **Nested agents** | Sub-agents spawn further agents and teams (configurable depth, default 5) |
 | **Ephemeral agents** | Auto-generated session-scoped agents |
 | **CodeIndex** | Semantic code intelligence (6 analysis categories) |
-| **Documents** | The Artifacts extension's document store |
+| **Documents** | The DocChain extension's document store |
 | **Agno LearningMachine** | User memory across sessions |
 | **Guardrails** | PII detection, prompt injection, moderation |
 | **Task scheduling** | Background jobs with recurrence and bounded concurrency |

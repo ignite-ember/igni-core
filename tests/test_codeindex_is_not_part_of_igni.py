@@ -9,7 +9,7 @@ igni provides no databases or models to extensions; each runs what it
 needs from its own data directory.
 
 So the rule is now absolute: nothing in igni imports any of it — nor
-Artifacts', which left first. (``test_a_capability_can_be_removed``
+DocChain's, which left first. (``test_a_capability_can_be_removed``
 measured the edges while both were leaving; there are none to measure.)
 """
 

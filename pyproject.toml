@@ -89,7 +89,7 @@ dependencies = [
     # igni reads common documents itself: an attached PDF, Office,
     # OpenDocument, RTF, EPUB, email or notebook file reaches the model as
     # text (core/documents/).
-    # Creating and exporting documents stays with the Artifacts extension,
+    # Creating and exporting documents stays with the DocChain extension,
     # whose dependencies are beautifulsoup4, youtube_transcript_api, arxiv,
     # wikipedia and weasyprint.
     "pypdf~=7.2.0",

@@ -15,8 +15,8 @@ it after that. A session the person opens and writes in stops being
 temporary — it is theirs now. The sessions list may show temporary ones
 apart, or hide them; the person can still open, keep or delete any.
 
-**Why.** The Artifacts extension runs each document's update in a
-session of its own ("Artifacts · <document>"), so updates never share
+**Why.** The DocChain extension runs each document's update in a
+session of its own ("DocChain · <document>"), so updates never share
 context. That is right, but one fix of a chain leaves a dozen sessions in
 the person's list, and an extension has no way to delete a session, so
 they pile up for ever. Asked for by the owner on 2026-12-14, to ship with
@@ -27,16 +27,16 @@ the next release.
 deletes expired sessions with their files), the manifest grant if
 deleting needs one. igni-sdk: the host model and the Python/TypeScript
 bridges, regenerated from the core's schema. igni-app: the sessions list.
-Then the Artifacts extension passes it for its update sessions.
+Then the DocChain extension passes it for its update sessions.
 
-Since `host.models.complete` (PR #187), Artifacts writes its updates
+Since `host.models.complete` (PR #187), DocChain writes its updates
 without a session; it still opens sessions on an igni without that call,
 and other extensions will open their own.
 
 ## Breadcrumbs an extension's page fills (next release)
 
 **What.** igni's header shows where the person is inside an extension's
-page, after the extension's own name: "Artifacts › Architecture ›
+page, after the extension's own name: "DocChain › Architecture ›
 Refunds API: design". The page sets the trail through its bridge
 (`setCrumbs([{label, location}])`); pressing a crumb hands its
 `location` back to the page, as a restored location is handed back
@@ -45,8 +45,8 @@ name alone. A crumb is a label and a location only: no icons, no
 markup, a length cap, so a page cannot dress the header up as igni's
 own.
 
-**Why.** Artifacts draws its own "Artifacts / <document>" line inside
-the page, under igni's header, which already says "Artifacts": the
+**Why.** DocChain draws its own "DocChain / <document>" line inside
+the page, under igni's header, which already says "DocChain": the
 same place said twice, and a strip of the page spent on it. Asked for
 by the owner on 2026-12-14, to ship with the next release.
 
@@ -55,7 +55,7 @@ crumb pressed coming back as a location), with its message added to the
 frame protocol. igni-app: the header draws the trail and sends the
 pressed crumb's location to the frame. igni-core: nothing, unless the
 trail should reach the host model for other extensions to read (not
-needed for the first cut). Then Artifacts sends its trail and drops its
+needed for the first cut). Then DocChain sends its trail and drops its
 own crumb line.
 
 ---

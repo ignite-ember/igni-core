@@ -405,8 +405,8 @@ Git operations are handled via `IgniShellTools` with git/gh commands. The Git Ag
 ### Project documents
 
 igni keeps no knowledge store of its own. Project documents — versioned,
-with lineage, comments and their page — are the Artifacts extension's
-(`igni__artifacts`): its archivist agent reads and writes them, and the
+with lineage, comments and their page — are the DocChain extension's
+(`igni__docchain`): its archivist agent reads and writes them, and the
 extension supplies the prompt text that teaches the main agent when to
 delegate to it (`PROJECT_DOCUMENTS_*` anchors, shown only while it is
 installed and READY).

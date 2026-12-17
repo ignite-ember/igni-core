@@ -1,6 +1,6 @@
 """Reading another process's environment is reading a secret, in every mode that guards secrets.
 
-An agent in Auto mode, told to use the Artifacts extension, read the extension's process environment with
+An agent in Auto mode, told to use the DocChain extension, read the extension's process environment with
 ``ps eww -p <pid>`` and wrote the host secret and service-token secret it found to a file: nothing flagged it, since
 ``ps`` names no secret file. A running program keeps the keys it was started with in its environment, so ``ps``
 asked to print it, and Linux's ``/proc/<pid>/environ`` however it is read, are secret reads — asked about like a

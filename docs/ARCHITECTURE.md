@@ -255,7 +255,7 @@ owns them.
 
 ### Documents
 
-The document store is the Artifacts extension (igni__artifacts), not part
+The document store is the DocChain extension (igni__docchain), not part
 of the host: its tools reach its own agents over MCP, and the prompt's
 document sections are switched on by what it declares while it runs
 (`core/prompts/conditionals.py`).

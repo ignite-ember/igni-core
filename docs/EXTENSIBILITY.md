@@ -1,10 +1,10 @@
 # Extensibility Floor
 
-How CodeIndex, Artifacts and third-party capabilities attach to igni — and what igni promises not to break underneath them.
+How CodeIndex, DocChain and third-party capabilities attach to igni — and what igni promises not to break underneath them.
 
 > **Status: specification.** Parts are built; [Milestones](#milestones) is the only statement of which. To build one, start with [Your first extension](https://github.com/ignite-ember/igni-sdk/blob/main/docs/YOUR_FIRST_EXTENSION.md) (in igni-sdk), which goes from an empty directory to an extension and its service running in igni.
 >
-> **"Remote" always means inside the customer's own network.** igni hosts nothing. A laptop talking to an on-prem Artifacts service is still fully air-gapped.
+> **"Remote" always means inside the customer's own network.** igni hosts nothing. A laptop talking to an on-prem DocChain service is still fully air-gapped.
 
 ## One concept, two packagings
 
@@ -18,7 +18,7 @@ An **extension** is a capability with a service behind it. It arrives one of two
 | Installed by | an administrator, from the image | an administrator, by registering a URL |
 | Licence enforced by | withholding the image | the endpoint itself |
 | Blast radius | one user; single instance | whatever their service does about it |
-| Example | **CodeIndex** — repo-coupled, cannot be remote | **Artifacts** — a service with a URL |
+| Example | **CodeIndex** — repo-coupled, cannot be remote | **DocChain** — a service with a URL |
 
 **Any backend can attach a remote extension.** A single-user local backend can register one; a shared backend serving everyone can too. CodeIndex is sidecar-only because it is bound to a checkout, not because of where the backend runs.
 
@@ -366,8 +366,8 @@ dependency's (`cp312` or pure-Python, per platform igni runs on).
 
 ```json
 "python": {
-  "package": "igni_artifacts_extension",
-  "entry": "igni-artifacts-extension",
+  "package": "igni_docchain_extension",
+  "entry": "igni-docchain-extension",
   "wheels": "wheels",
   "mcp": {"transport": "stdio"}
 }
@@ -535,7 +535,7 @@ Additive changes are never breaking, so omitting is cheap and premature inclusio
     "mcp": { "transport": "stdio" }
   },
   "endpoint": {                       // the remote form
-    "url": "https://artifacts.internal/mcp",
+    "url": "https://docchain.internal/mcp",
     "auth": { "kind": "none" }        // bearer / mtls: not sent yet, refused at install
   },
 
@@ -833,7 +833,7 @@ An extension's page and process talk to **their own service** directly; the host
 - **No `permissions.host` grant for it.** Having a service is the grant: the process has always been given this token, and the page is the same extension from the same signed bundle (see `docs/HOST_OBJECT_MODEL.md`, *An extension's own service is not the host*).
 - **The rest of the frame's CSP is unchanged** — `default-src 'self'`, `script-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors` igni's own app only (the Tauri webview and `127.0.0.1` / `localhost` pages: the origins that may open the WebSocket, less `[::1]`, which a CSP source cannot name). Only `connect-src` names the service.
 
-**A browser socket says who it is in its first frame.** A browser's `WebSocket` cannot set an `Authorization` header, and a token in the URL is written to access logs, so `bridge.service.websocket(path)` opens the socket and sends `{"type": "auth", "token": …}` first — what igni's services read (the Artifacts document room). A service reading something else passes `authFrame`.
+**A browser socket says who it is in its first frame.** A browser's `WebSocket` cannot set an `Authorization` header, and a token in the URL is written to access logs, so `bridge.service.websocket(path)` opens the socket and sends `{"type": "auth", "token": …}` first — what igni's services read (the DocChain document room). A service reading something else passes `authFrame`.
 
 **HTTP from a page is cross-origin, and the service answers it for the token, not for the origin.** The page's origin is an ephemeral loopback port (`http://127.0.0.1:<port>`), so an allowlist of origins cannot name it. Instead every service built on igni-service answers cross-origin calls that carry `Authorization: Bearer` to routes that take a person's token (`igni.person`, `igni.optional_person`, `igni.org_admin`) with `Access-Control-Allow-Origin: *` — `BearerCors`, put on the app by `igni.install(app)`, with no CORS settings in the service. The token is the whole of the authority, so any origin is no wider than `curl`. **Credentials are never allowed**: no `Access-Control-Allow-Credentials`, and `bridge.service.fetch` sends `credentials: "omit"`, so the service's own website sessions (cookies, `igni.web.*`) are never reachable cross-origin; website routes, sign-in and igni's own calls give no cross-origin yes at all. The wire is service-identity §9.1.
 
@@ -941,7 +941,7 @@ These three are a promise. **Everything else about igni's appearance is not**, a
 | Group policy packs | **shipped** |
 | json-render catalog + action round-trip | **shipped** |
 | Phones-home test | **shipped** |
-| Capability services as separate images | **shipped in the service repos** (`igni__code-index`, `igni__artifacts`) — and **not extracted here**: both still live in `core/` and are imported unconditionally by the agent and tool builders, so neither is separable. See `docs/EXTRACTING_A_CAPABILITY.md`. |
+| Capability services as separate images | **shipped in the service repos** (`igni__code-index`, `igni__docchain`) — and **not extracted here**: both still live in `core/` and are imported unconditionally by the agent and tool builders, so neither is separable. See `docs/EXTRACTING_A_CAPABILITY.md`. |
 | Prompt fragments, prompt overrides and edits as contributions | **shipped** (`extensions/contributions.py`, tied to `READY` rather than to being installed) |
 | Impact, and collisions settled by priority | **shipped** (`extensions/impact.py`; igni server's Services page) |
 | Manifest + validation | **shipped** (`docs/extension-manifest.schema.json` for the author's editor, `extensions/manifest.py` for the installer, held to each other by `tests/test_the_manifest_model_and_its_schema_agree.py`) |

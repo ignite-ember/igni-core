@@ -54,10 +54,10 @@ def test_the_external_content_tools_are_these():
         "await_process",
         "watch_process",
         "codeindex_cypher",
-        "artifact_read",
-        "artifact_search",
-        "artifact_lineage",
-        "artifact_versions",
+        "docchain_read",
+        "docchain_search",
+        "docchain_lineage",
+        "docchain_versions",
     }
     assert expected == UNTRUSTED_OUTPUT_TOOLS
 

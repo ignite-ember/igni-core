@@ -304,7 +304,7 @@ class TestCreateIsolatedWorktree:
         _init_git_repo(tmp_path)
         agent = SimpleNamespace(tools=[])
 
-        setup = _sandbox(project_dir=tmp_path, agent=agent, agent_name="igni-artifacts:archivist")
+        setup = _sandbox(project_dir=tmp_path, agent=agent, agent_name="igni-docchain:archivist")
         sandbox = setup.sandbox
         assert setup.error is None, setup.error
         assert sandbox is not None and sandbox.info is not None
