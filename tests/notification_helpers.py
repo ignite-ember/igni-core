@@ -37,7 +37,7 @@ def signed_in(session: str | None = SESSION, api_url: str | None = API_URL) -> S
 def server_row(
     notification_id: str,
     *,
-    source: str = "igni.artifacts",
+    source: str = "igni.docchain",
     minutes_ago: int = 0,
     read: bool = False,
     **changes: Any,
@@ -50,7 +50,7 @@ def server_row(
         "title": "Runbook",
         "body": "Ada: can we drop step 3?",
         "actor": "ada@acme.com",
-        "target": {"page": "igni.artifacts", "params": {"slug": "runbook", "comment": "c1"}},
+        "target": {"page": "igni.docchain", "params": {"slug": "runbook", "comment": "c1"}},
         "created_at": created.isoformat(),
         "delivered_at": created.isoformat(),
         "read_at": created.isoformat() if read else None,

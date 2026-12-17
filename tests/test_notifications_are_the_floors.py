@@ -85,8 +85,8 @@ class Floor:
 @pytest.fixture
 def rows() -> list[dict[str, Any]]:
     return [
-        server_row("s-new", source="igni.artifacts", minutes_ago=1),
-        server_row("s-old", source="igni.artifacts", minutes_ago=30),
+        server_row("s-new", source="igni.docchain", minutes_ago=1),
+        server_row("s-old", source="igni.docchain", minutes_ago=30),
         server_row("s-read", source="acme.scanner", minutes_ago=5, read=True),
     ]
 
@@ -107,7 +107,7 @@ class TestTheCallsToIgniServer:
         assert listed[0].target is not None
         assert listed[0].target.params == {"slug": "runbook", "comment": "c1"}
         assert listed[2].read_at is not None
-        assert counts == NotificationCounts(unread=2, by_source={"igni.artifacts": 2})
+        assert counts == NotificationCounts(unread=2, by_source={"igni.docchain": 2})
         assert server.read_bodies == [{"ids": ["s-new"]}]
         assert set(server.authorizations) == {f"Bearer {SESSION}"}
 
@@ -116,10 +116,10 @@ class TestTheCallsToIgniServer:
         client = IgniNotificationsClient(signed_in(), transport=server.transport)
 
         await client.mark_read(MarkReadRequest(ids=["a"]))
-        await client.mark_read(MarkReadRequest(source="igni.artifacts"))
+        await client.mark_read(MarkReadRequest(source="igni.docchain"))
         await client.mark_read(MarkReadRequest())
 
-        assert server.read_bodies == [{"ids": ["a"]}, {"source": "igni.artifacts"}, {}]
+        assert server.read_bodies == [{"ids": ["a"]}, {"source": "igni.docchain"}, {}]
 
     async def test_a_refusal_is_an_error_not_an_empty_list(self, rows):
         server = FakeNotificationServer(rows)
@@ -157,7 +157,7 @@ async def test_both_paths_are_listed_newest_first(tmp_path, rows):
     server_new = result.notifications[1]
     assert server_new.origin is NotificationOrigin.SERVER
     assert server_new.actor == "ada@acme.com"
-    assert server_new.target is not None and server_new.target.page == "igni.artifacts"
+    assert server_new.target is not None and server_new.target.page == "igni.docchain"
     assert [n.read for n in result.notifications] == [False, False, True, False]
     assert result.server_error == ""
 
@@ -235,13 +235,11 @@ async def test_the_counts_add_both_paths_by_source(tmp_path, rows):
     floor = Floor(tmp_path, rows)
     await floor.center.refresh()
     floor.center.keep_local("acme.scanner", local_notice())
-    floor.center.keep_local("igni.artifacts", local_notice("export:e2"))
+    floor.center.keep_local("igni.docchain", local_notice("export:e2"))
 
     counts = floor.handler.notifications_counts({})
 
-    assert counts == NotificationCounts(
-        unread=4, by_source={"igni.artifacts": 3, "acme.scanner": 1}
-    )
+    assert counts == NotificationCounts(unread=4, by_source={"igni.docchain": 3, "acme.scanner": 1})
     # And that is what the client was last told.
     assert floor.announced[-1] == counts
 
@@ -273,17 +271,17 @@ async def test_marking_ids_splits_them_between_the_two(tmp_path, rows):
 
     assert floor.server.read_bodies == [{"ids": ["s-new"]}]
     assert floor.store.counts().unread == 0
-    assert result.counts == NotificationCounts(unread=1, by_source={"igni.artifacts": 1})
+    assert result.counts == NotificationCounts(unread=1, by_source={"igni.docchain": 1})
     assert floor.announced[-1] == result.counts
 
 
 async def test_marking_a_source_marks_it_on_both(tmp_path, rows):
     floor = Floor(tmp_path, rows)
-    floor.center.keep_local("igni.artifacts", local_notice())
+    floor.center.keep_local("igni.docchain", local_notice())
 
-    result = await floor.handler.notifications_mark_read(MarkReadArgs(source="igni.artifacts"))
+    result = await floor.handler.notifications_mark_read(MarkReadArgs(source="igni.docchain"))
 
-    assert floor.server.read_bodies == [{"source": "igni.artifacts"}]
+    assert floor.server.read_bodies == [{"source": "igni.docchain"}]
     assert result.counts.unread == 0
 
 
@@ -318,7 +316,7 @@ def test_the_counts_reach_the_client_on_their_own_channel():
 
     bridge.notifications_changed(
         NotificationsChanged(
-            counts=NotificationCounts(unread=2, by_source={"igni.artifacts": 2}),
+            counts=NotificationCounts(unread=2, by_source={"igni.docchain": 2}),
             cause="marked_read",
         )
     )
@@ -326,7 +324,7 @@ def test_the_counts_reach_the_client_on_their_own_channel():
     assert len(sent) == 1
     assert sent[0].channel == PushChannel.NOTIFICATIONS_CHANGED
     assert sent[0].payload == {
-        "counts": {"unread": 2, "by_source": {"igni.artifacts": 2}},
+        "counts": {"unread": 2, "by_source": {"igni.docchain": 2}},
         "cause": "marked_read",
     }
 

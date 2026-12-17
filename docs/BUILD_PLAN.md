@@ -102,7 +102,7 @@ The cost was the prop type. It read `client: IgniClient`, the concrete class —
 
 **Still named off `IgniClient`** rather than a hand-written interface, so a change to `rpc`'s signature breaks the panel and the bridge together. A parallel declaration would drift instead.
 
-**What this gate did not prove.** CodeIndex is the easy case — one method. A panel wanting signals (`bridge.on`) or `runMessage` would widen the `Pick`, and at some point the bridge has to implement those, which is work rather than a type. The harder evidence arrives when Artifacts ports.
+**What this gate did not prove.** CodeIndex is the easy case — one method. A panel wanting signals (`bridge.on`) or `runMessage` would widen the `Pick`, and at some point the bridge has to implement those, which is work rather than a type. The harder evidence arrives when DocChain ports.
 
 ### A4 — contribution points
 
@@ -143,7 +143,7 @@ Pydantic model of the manifest in EXTENSIBILITY §2. `ExtensionRegistry` reports
 
 A manifest with `endpoint` instead of `sidecar` registers against any backend, local or shared. No UI contribution in `shared` — the frame is hosted by the igni app next to the user, and a shared backend has no such app.
 
-*Done when:* Artifacts attaches to a local backend as a remote extension and the tool surface is identical to the sidecar path.
+*Done when:* DocChain attaches to a local backend as a remote extension and the tool surface is identical to the sidecar path.
 
 ---
 

@@ -78,13 +78,13 @@ def _with_documents(live: bool, edits: list[PromptEdit] | None = None) -> Prompt
 # tools. The main agent holds none of them, store or no store.
 _ARTIFACT_TOOLS = (
     "artifact_add",
-    "artifact_create",
-    "artifact_search",
-    "artifact_read",
-    "artifact_revise",
-    "artifact_delete",
-    "artifact_status",
-    "artifact_cypher",
+    "docchain_create",
+    "docchain_search",
+    "docchain_read",
+    "docchain_revise",
+    "docchain_delete",
+    "docchain_status",
+    "docchain_cypher",
 )
 
 
@@ -154,7 +154,7 @@ class TestTheTwoConditionsAgree:
         for user_memory in (True, False):
             prompt = _build(knowledge=False, user_memory=user_memory)
             assert "archivist" not in prompt.lower()
-            assert "artifacts" not in prompt.lower()
+            assert "docchain" not in prompt.lower()
 
     def test_the_two_renders_actually_differ(self):
         """Guards against the whole scheme quietly no-opping: if the markers
@@ -310,27 +310,27 @@ class TestTheFlagIsComputedFromRealConfigFields:
         assert LearningConfig(user_memory=True).to_user_memory_input() is not False
 
 
-#: The Artifacts extension, when its checkout sits beside this one.
-_ARTIFACTS_EXTENSION = Path(__file__).resolve().parents[2] / "igni__artifacts" / "extension"
+#: The DocChain extension, when its checkout sits beside this one.
+_DOCCHAIN_EXTENSION = Path(__file__).resolve().parents[2] / "igni__docchain" / "extension"
 
 
 @pytest.mark.skipif(
-    not (_ARTIFACTS_EXTENSION / "manifest.json").is_file(),
-    reason="no igni__artifacts checkout beside this one",
+    not (_DOCCHAIN_EXTENSION / "manifest.json").is_file(),
+    reason="no igni__docchain checkout beside this one",
 )
 def test_the_document_extensions_text_lands_where_igni_s_would_have_been():
     """The extension that does keep the project's documents replaces each
     section igni writes for a session without a store, and its text
     resolves cleanly in their place — markers balanced, nothing left in
     braces, and its agent taught by name."""
-    manifest = json.loads((_ARTIFACTS_EXTENSION / "manifest.json").read_text())
+    manifest = json.loads((_DOCCHAIN_EXTENSION / "manifest.json").read_text())
     parsed = ExtensionManifest.model_validate(manifest)
     edits = [
         PromptEdit(
             target=edit.target,
             op=EditOp.REPLACE,
             section=edit.replace,
-            text=(_ARTIFACTS_EXTENSION / edit.from_).read_text(),
+            text=(_DOCCHAIN_EXTENSION / edit.from_).read_text(),
         )
         for edit in parsed.contributes.prompt.edits
         if edit.target == "main" and edit.replace is not None and edit.source.value == "file"

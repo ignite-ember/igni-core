@@ -394,7 +394,7 @@ prints the full list; most also work as `igni -m "/<command>"`):
 | `/login`, `/logout`, `/whoami` | Your igni server session (in a terminal: `igni login`) |
 | `/commit`, `/pr`, `/explain`, `/test-plan`, `/migration` | The bundled skills |
 
-Project knowledge (documents, decisions) is the Artifacts extension's and
+Project knowledge (documents, decisions) is the DocChain extension's and
 CodeIndex's `/resolve-issues` is CodeIndex's — both arrive as extensions from
 your igni server, not with igni.
 
@@ -427,8 +427,8 @@ session, with `--read-only` or the allow rule the pause asked for.
 ### Documents
 
 Project documents — runbooks, decisions, conventions the agent should not
-re-derive — are the Artifacts extension's, with its own settings. It arrives
-from your organisation's Artifacts service through igni server once you are
+re-derive — are the DocChain extension's, with its own settings. It arrives
+from your organisation's DocChain service through igni server once you are
 signed in and a super admin has approved that service; nothing in
 `.igni/config.yaml` turns it on.
 

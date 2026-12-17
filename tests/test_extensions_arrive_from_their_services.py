@@ -350,7 +350,7 @@ async def test_a_claim_for_another_extension_is_refused(world):
 
 
 async def test_the_trust_label_does_not_decide(world):
-    """Artifacts ships ``python`` packaging with ``trust: unsigned`` and
+    """DocChain ships ``python`` packaging with ``trust: unsigned`` and
     no signature field. Provenance is the JWS igni handed over, so the
     label an author wrote is not a reason to refuse it."""
     world.publish(manifest(trust="unsigned"))
@@ -614,18 +614,18 @@ async def test_a_recorded_dev_command_is_refused(tmp_path):
         )
 
 
-async def test_the_artifacts_manifest_as_shipped_is_accepted(tmp_path):
-    """The manifest igni__artifacts ships, as the contract shows it:
+async def test_the_docchain_manifest_as_shipped_is_accepted(tmp_path):
+    """The manifest igni__docchain ships, as the contract shows it:
     ``python`` packaging, ``trust: unsigned``, no signature."""
     shipped = {
-        "id": "igni.artifacts",
+        "id": "igni.docchain",
         "version": "0.1.0",
         "contract": ">=1.0 <2",
-        "name": "Artifacts",
+        "name": "DocChain",
         "trust": "unsigned",
         "python": {
-            "package": "igni_artifacts_extension",
-            "entry": "igni-artifacts-extension",
+            "package": "igni_docchain_extension",
+            "entry": "igni-docchain-extension",
             "wheels": "wheels",
             "mcp": {"transport": "stdio"},
         },

@@ -1,6 +1,6 @@
 """An extension's or an MCP server's tool output reaches the model as untrusted data.
 
-The wrapper matched bare names — ``codeindex_cypher``, ``artifact_read`` — but
+The wrapper matched bare names — ``codeindex_cypher``, ``docchain_read`` — but
 igni registers every MCP tool, an extension's included, under its server's
 prefix (``core/mcp/naming.py``): CodeIndex's tool is called
 ``mcp_ext:igni.codeindex_codeindex_cypher``, a chrome-devtools page snapshot
@@ -75,7 +75,7 @@ async def _registered(server_label: str, tool: str) -> tuple[str, ToolResult]:
             "codeindex_cypher",
             "mcp_ext:igni.codeindex_codeindex_cypher",
         ),
-        (server_name("igni.artifacts"), "artifact_read", "mcp_ext:igni.artifacts_artifact_read"),
+        (server_name("igni.docchain"), "docchain_read", "mcp_ext:igni.docchain_docchain_read"),
         ("chrome-devtools", "take_snapshot", "mcp_chrome-devtools_take_snapshot"),
     ],
 )

@@ -104,7 +104,7 @@
           "format": "uri",
           "description": "Where its MCP endpoint answers, over SSE.",
           "examples": [
-            "https://artifacts.internal/mcp"
+            "https://docchain.internal/mcp"
           ]
         },
         "auth": {
@@ -146,7 +146,7 @@
           "minLength": 1,
           "description": "The distribution to install, as pip names it.",
           "examples": [
-            "igni_artifacts_extension"
+            "igni_docchain_extension"
           ]
         },
         "entry": {
@@ -154,7 +154,7 @@
           "minLength": 1,
           "description": "Its console script — what igni runs.",
           "examples": [
-            "igni-artifacts-extension"
+            "igni-docchain-extension"
           ]
         },
         "wheels": {

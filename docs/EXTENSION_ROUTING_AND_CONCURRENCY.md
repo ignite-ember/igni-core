@@ -220,7 +220,7 @@ documented in `igni__code-index/docs/tenancy.md`); nothing changes there.
 | igni (floor) | principal resolution per request; per-principal tool/hook/prompt filtering; principal in MCP `_meta`; per-principal service tokens; concurrent dispatch with timeouts; shared profile allows sidecars |
 | igni-extension SDK | `Caller`; `ext.service.for_(caller)`; concurrency test harness; docs on not blocking the loop |
 | igni-service SDK | nothing new — services already see the person/app through the token |
-| CodeIndex, Artifacts, starter | take `caller` in tools; move blocking work off the event loop themselves |
+| CodeIndex, DocChain, starter | take `caller` in tools; move blocking work off the event loop themselves |
 | Docs | `EXTENSIBILITY.md`, `service-identity.md` (principal claim, app clients, exchange), `HOST_OBJECT_MODEL.md` (session scoping), close G5 |
 
 ## 10. Decisions (2026-10-25)
@@ -247,4 +247,4 @@ documented in `igni__code-index/docs/tenancy.md`); nothing changes there.
 Not yet: the session id on the principal (the host has no per-call
 session today, so `session` is `null`); per-principal filtering inside
 one backend (one person per backend makes it the install itself);
-Artifacts' tools taking `caller` (its extension is being rewritten).
+DocChain's tools taking `caller` (its extension is being rewritten).

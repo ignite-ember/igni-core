@@ -38,7 +38,7 @@ igni is several repositories, all Apache-2.0:
 | **igni app** | [ignite-ember/igni-app](https://github.com/ignite-ember/igni-app) | The desktop app (Tauri) and the web client: one web UI, where people chat with agents, approve what they do, and use extensions' pages. |
 | **SDKs** | [ignite-ember/igni-sdk](https://github.com/ignite-ember/igni-sdk) | `igni-service` (an extension's backend service), `igni-extension` (an extension's process), `igni-client` (a program driving an igni), `@ignite-ember/extension-bridge` (an extension's page), `@ignite-ember/ui-react` and `@ignite-ember/ui-css` (its UI). |
 
-Paid modules (CodeIndex, Artifacts, Fleet) are separate products that plug
+Paid modules (CodeIndex, DocChain, Fleet) are separate products that plug
 in through the same extension and service-identity interfaces. The Factory
 and Autopilot tune open models into your own domain experts — on your
 hardware, inside your network. igni-core runs no graph database or embedder

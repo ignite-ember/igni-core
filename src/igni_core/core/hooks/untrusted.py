@@ -62,14 +62,14 @@ UNTRUSTED_OUTPUT_TOOLS: frozenset[str] = frozenset(
         "read_process_output",
         "await_process",
         "watch_process",
-        # extension-provided content tools (CodeIndex / Artifacts): they return
+        # extension-provided content tools (CodeIndex / DocChain): they return
         # graph rows, repo text and other-authored artifact bodies — the same
         # untrusted surface, so they wrap the same way when the extension runs.
         "codeindex_cypher",
-        "artifact_read",
-        "artifact_search",
-        "artifact_lineage",
-        "artifact_versions",
+        "docchain_read",
+        "docchain_search",
+        "docchain_lineage",
+        "docchain_versions",
     }
 )
 

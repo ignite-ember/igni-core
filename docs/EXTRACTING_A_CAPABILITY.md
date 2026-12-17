@@ -1,4 +1,4 @@
-# Extracting CodeIndex and Artifacts
+# Extracting CodeIndex and DocChain
 
 What each capability surfaces today, which of it the extension floor
 can express, and what is missing. Written before either is extracted,
@@ -7,13 +7,13 @@ is real — and finding out after the move is finding out too late.
 
 Everything here was measured from the tree, not remembered.
 
-> **Status (2026-10-25): Artifacts is out.** The store and its RPCs
-> moved to `igni__artifacts/extension` first; its panels followed into
+> **Status (2026-10-25): DocChain is out.** The store and its RPCs
+> moved to `igni__docchain/extension` first; its panels followed into
 > the extension's own page (`extension/page`, framed by igni and talking
-> to `ext.igni.artifacts.*` through `@ignite-ember/extension-bridge`), and the
+> to `ext.igni.docchain.*` through `@ignite-ember/extension-bridge`), and the
 > prompt text about its documents and its archivist into the extension's
-> `prompt.edits` (four sections of the main prompt it replaces). igni has no `artifact_*` RPC, no Artifacts panel,
-> no `/artifacts` builtin and no prompt text naming either. What is
+> `prompt.edits` (four sections of the main prompt it replaces). igni has no `docchain_*` RPC, no DocChain panel,
+> no `/docchain` builtin and no prompt text naming either. What is
 > below is the record of how it was measured and planned.
 >
 > **Status (2026-10-25): CodeIndex is out.** The panel is the extension's
@@ -28,16 +28,16 @@ Everything here was measured from the tree, not remembered.
 
 ## 1. The size of the thing
 
-| | CodeIndex | Artifacts |
+| | CodeIndex | DocChain |
 |---|---|---|
 | `RpcMethod` members | 7 | **57** |
-| Agent tool | `codeindex` | `igni_artifacts` |
+| Agent tool | `codeindex` | `igni_docchain` |
 | Frontend panels | 1 | **31** |
 | Prompt anchors | `{{CODEINDEX_GRAPH_SCHEMA}}`, `{{CODEINDEX_TOOLS}}` | none |
 | Agent variants | `.codeindex.md` | none |
 | Import cost, standalone | **106 MB** | **137 MB** |
 
-The whole protocol is 161 methods, so **Artifacts is 35% of igni's
+The whole protocol is 161 methods, so **DocChain is 35% of igni's
 RPC surface**. That number is the argument for extracting it and the
 reason it will not be quick.
 
@@ -48,11 +48,11 @@ reason it will not be quick.
 | What it does today | Contribution | Fine? |
 |---|---|---|
 | A page in the sidebar | `contributes.pages` | ✅ |
-| `/codeindex`, `/artifacts` in the tools menu | `contributes.menu` | ✅ |
+| `/codeindex`, `/docchain` in the tools menu | `contributes.menu` | ✅ |
 | Slash commands | `contributes.commands` | ✅ |
 | `{{CODEINDEX_GRAPH_SCHEMA}}` | `contributes.promptFragments`, `source: tool` | ✅ — this is the case the fragment system was built for |
 | `.codeindex.md` agent variants | `contributes.prompt` — overrides and edits of igni's agents | ✅ |
-| The `codeindex` / `igni_artifacts` agent tools | MCP, gated by `permissions.tools` | ✅ |
+| The `codeindex` / `igni_docchain` agent tools | MCP, gated by `permissions.tools` | ✅ |
 | Reading the project | `permissions.workspace` | ✅ |
 | Its own RPCs | `ext.<id>.*`, gated by `permissions.rpc` | ✅ mechanically — see §4 |
 | A Neo4j database | `sidecar.requires: graph-db` | ✅ declared; **the resolver is not built** |
@@ -118,7 +118,7 @@ count.
 `App.tsx:724` and `NotificationsPanel.tsx:79` subscribe.
 
 `HostMessage` **was** `hello | theme | params | result`, so an
-extension could only poll, and §5 said so honestly. But Artifacts is
+extension could only poll, and §5 said so honestly. But DocChain is
 a collaborative surface — a comment arriving is the event the whole
 feature is about — and polling a 2-second interval for it is not the
 same product.
@@ -147,7 +147,7 @@ are those topics, and all have producers: a git watcher behind the two
 A signal reaches a process igni started and a page igni frames. An
 `endpoint` service with no page hears nothing.
 
-What Artifacts still needs is its *own* events relayed from its
+What DocChain still needs is its *own* events relayed from its
 service to its frame — the service telling igni something, the opposite
 direction from a signal. Nothing carries that yet.
 
@@ -159,15 +159,15 @@ broadcast. Between two *people* it is not, and on a cloud deployment
 of one-process-per-user it is not either.
 
 Not a floor gap so much as a deployment one — recorded in
-`EXTENSION_READINESS.md` as G5 — but it lands on Artifacts first and
+`EXTENSION_READINESS.md` as G5 — but it lands on DocChain first and
 should not be discovered during the extraction.
 
 ---
 
 ## 4. Things that are fine mechanically and large in practice
 
-- **57 RPCs become `ext.igni.artifacts.*`.** The namespace handles it
-  and `permissions.rpc` is one `ext.igni.artifacts.*` line. What it
+- **57 RPCs become `ext.igni.docchain.*`.** The namespace handles it
+  and `permissions.rpc` is one `ext.igni.docchain.*` line. What it
   costs is that every one of the 31 panels changes its call site, and
   the base protocol loses 35% of its surface — which is the point,
   but it is a large diff and not a careful one.
@@ -185,7 +185,7 @@ should not be discovered during the extraction.
 `global_db_path`, `resolve_project_id` and the whole Neo4j layout.
 None of it is an index: `state.db` holds the scheduler, the session
 list, `/loop` and the background-process registry, and the Neo4j
-sidecar serves Artifacts' knowledge store too.
+sidecar serves DocChain's knowledge store too.
 
 It has moved to `core/data_paths.py`, which sits below the index
 rather than inside it. **Thirty modules outside `core/code_index/`
@@ -212,7 +212,7 @@ core/tools/tool_spec.py     from igni_core.core.tools.codeindex import CodeIndex
 ```
 
 Both are real. Neither is the problem. Measured with an AST walk
-rather than a grep, the host reaches into CodeIndex and Artifacts in
+rather than a grep, the host reaches into CodeIndex and DocChain in
 **59 places across 17 files**, 37 of them at module scope. A test
 counted them and ratcheted the number down to zero; both have left, and
 `tests/test_codeindex_is_not_part_of_igni.py` now holds it there.
@@ -295,7 +295,7 @@ index. The edges above are what stops it going.
    `location` were.
 3. **CodeIndex first**, because it is 7 RPCs and 1 panel against 57
    and 31. If the floor is wrong, it is cheaper to find out there.
-4. **Artifacts second**, as a service rather than a sidecar — it is
+4. **DocChain second**, as a service rather than a sidecar — it is
    multi-tenant, it is the one capability a group genuinely shares,
    and a cloud deployment wants one of it rather than one per user.
 

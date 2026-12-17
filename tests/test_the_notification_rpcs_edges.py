@@ -95,7 +95,7 @@ async def test_counts_come_from_what_was_last_read_without_asking(tmp_path) -> N
 
     counts = handler.methods()[RpcMethod.NOTIFICATIONS_COUNTS]({})
 
-    assert counts == NotificationCounts(unread=1, by_source={"igni.artifacts": 1})
+    assert counts == NotificationCounts(unread=1, by_source={"igni.docchain": 1})
 
 
 async def test_ids_of_null_mark_everything_read(tmp_path) -> None:

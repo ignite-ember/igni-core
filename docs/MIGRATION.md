@@ -234,7 +234,7 @@ Features you get that Claude Code doesn't have:
 | **First-run onboarding** | Proposes project-specific agents based on your codebase |
 | **Cross-device sync** | Session + memory sync through a shared database (`storage.database_url`) |
 | **Model agnostic** | Any model from any provider (not just Anthropic) |
-| **Documents** | The Artifacts extension's document store; the code index is the CodeIndex extension's |
+| **Documents** | The DocChain extension's document store; the code index is the CodeIndex extension's |
 | **Learning** | Agno LearningMachine carries user memory across sessions |
 | **Guardrails** | PII detection, prompt injection detection, content moderation as pre-hooks |
 | **HITL** | Agents pause for confirmation or user input before sensitive operations |
