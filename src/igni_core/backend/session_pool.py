@@ -42,6 +42,7 @@ from igni_core.protocol.messages import Message
 if TYPE_CHECKING:
     from igni_core.backend.rpc_handlers.base import RpcCall
     from igni_core.backend.rpc_router import RpcRouter
+    from igni_core.backend.workflow_runner import WorkflowRunner
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +115,11 @@ class SessionRuntime:
         which is what :attr:`known_ids` exists for.
         """
         return self.backend.session_id
+
+    @property
+    def workflows(self) -> WorkflowRunner | None:
+        """The runner this runtime's workflows start in; ``None`` without a router."""
+        return self._router.workflows if self._router is not None else None
 
     def is_busy(self) -> bool:
         """True while a run or a workflow is in flight on this runtime —

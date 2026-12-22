@@ -30,7 +30,7 @@ from igni_core.core.db.urls import DatabaseUrl
 
 #: alembic's head revision for ``igni_core/migrations``. Kept equal to
 #: it by a test; update it with every new migration.
-HEAD_REVISION = "f2a9c6e1d4b7"
+HEAD_REVISION = "a5c3e8f1b6d2"
 
 #: Where the migrator lives. Imported by name, and only when a database
 #: is behind — this is the database layer's one run-time import, the

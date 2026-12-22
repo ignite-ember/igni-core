@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING
 
 from igni_core.backend.schemas_workflow_events import (
     AgentRequestEvent,
+    AgentResponseMessage,
+    ToolRequestEvent,
     WorkflowCompletedEvent,
     WorkflowEventRecord,
     WorkflowFailedEvent,
@@ -30,6 +32,7 @@ from igni_core.backend.schemas_workflows import (
 from igni_core.backend.workflow_agent_bridge import WorkflowAgentBridge
 from igni_core.backend.workflow_hitl import WorkflowApprovalRelay
 from igni_core.backend.workflow_runtime_process import WorkflowRuntimeProcess
+from igni_core.backend.workflow_tool_bridge import WorkflowToolBridge
 from igni_core.core.activity import background
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.session.event_log_schema import WorkflowEventDraft
@@ -106,11 +109,13 @@ class WorkflowRun:
         process: WorkflowRuntimeProcess,
         sink: WorkflowEventSink,
         bridge: WorkflowAgentBridge,
+        tools: WorkflowToolBridge | None = None,
     ) -> None:
         self._identity = identity
         self._process = process
         self._sink = sink
         self._bridge = bridge
+        self._tools = tools
         self._phase = WorkflowRunPhase.RUNNING
         self._drain_task: asyncio.Future[None] | None = None
         self._started_at = int(time.time() * 1000)
@@ -132,6 +137,7 @@ class WorkflowRun:
         ``gate`` is the run gate of the backend process: while it is
         closed, every ``agent()`` call is refused. ``approvals`` is the run's
         own approvals policy, already held to its VM's."""
+        relay = WorkflowApprovalRelay(session, push)
         return cls(
             identity=identity,
             process=process,
@@ -139,10 +145,11 @@ class WorkflowRun:
             bridge=WorkflowAgentBridge(
                 session,
                 gate,
-                WorkflowApprovalRelay(session, push),
+                relay,
                 approvals=approvals,
                 before_step=session.refresh_group_for_step,
             ),
+            tools=WorkflowToolBridge(session, gate, relay, approvals=approvals),
         )
 
     @property
@@ -191,6 +198,12 @@ class WorkflowRun:
                         name=f"workflow-agent-{self._identity.workflow_run_id}-{event.payload.id}",
                     )
                     continue
+                if isinstance(event, ToolRequestEvent):
+                    background.daemon(
+                        self._answer_tool(event),
+                        name=f"workflow-tool-{self._identity.workflow_run_id}-{event.payload.id}",
+                    )
+                    continue
                 await self._sink.publish(WorkflowEventRecord.from_event(self._identity, event))
                 self._settle(event)
         except asyncio.CancelledError:
@@ -208,6 +221,17 @@ class WorkflowRun:
         if not await self._process.send(reply):
             logger.warning(
                 "agent response for %s dropped: subprocess stdin closed",
+                self._identity.workflow_run_id,
+            )
+
+    async def _answer_tool(self, request: ToolRequestEvent) -> None:
+        if self._tools is None:
+            reply = AgentResponseMessage.refusal(request.payload.id, "tool() is not served here")
+        else:
+            reply = await self._tools.answer(request)
+        if not await self._process.send(reply):
+            logger.warning(
+                "tool response for %s dropped: subprocess stdin closed",
                 self._identity.workflow_run_id,
             )
 

@@ -36,6 +36,7 @@ from igni_core.core.hooks.events import HookEvent
 from igni_core.core.run_context import CURRENT_RUN_ID
 from igni_core.core.scheduler.launcher import ScheduledRunLauncher
 from igni_core.core.scheduler.models import ScheduledTask
+from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.prompt import wrap_scheduled_prompt
 from igni_core.core.scheduler.run_event import ScheduledRunEvent
 from igni_core.core.scheduler.run_mode import TaskRunMode
@@ -43,6 +44,7 @@ from igni_core.core.scheduler.run_record import ScheduledRun
 from igni_core.core.scheduler.run_store import RunLog
 from igni_core.core.scheduler.runner import SchedulerRunner
 from igni_core.core.scheduler.store import TaskStore
+from igni_core.core.scheduler.task_spec import AUTO_REFUSAL, ScheduledTaskSpec
 from igni_core.core.session.message_outcome import OutcomeKind, TurnOutcome
 from igni_core.core.utils.response import extract_response_text
 from igni_core.protocol import messages as msg
@@ -187,6 +189,51 @@ class SchedulerController:
         if task is None:
             raise ValueError(f"no scheduled task {task_id!r}")
         return task
+
+    async def create(self, spec: ScheduledTaskSpec) -> ScheduledTask:
+        """Schedule the task ``spec`` asks for; ``ValueError`` saying why it cannot be."""
+        task = spec.to_task(PersonTimeZone.shared().current())
+        await TaskStore(project_dir=self._session.project_dir).add(task)
+        return task
+
+    async def update(
+        self, task_id: str, spec: ScheduledTaskSpec, mode: TaskRunMode | None
+    ) -> ScheduledTask:
+        """Make a pending task what ``spec`` asks for; its id, series and mode (unless given) stay."""
+        if mode is TaskRunMode.AUTO:
+            raise ValueError(AUTO_REFUSAL)
+        store = TaskStore(project_dir=self._session.project_dir)
+        old = await store.get(task_id)
+        if old is None:
+            raise ValueError(f"no scheduled task {task_id!r}")
+        fresh = spec.model_copy(update={"permission_mode": TaskRunMode.ASK}).to_task(
+            PersonTimeZone.shared().current()
+        )
+        task = fresh.model_copy(
+            update={
+                "id": old.id,
+                "series_id": old.series_id,
+                "created_at": old.created_at,
+                "attempt": old.attempt,
+                "retry_of": old.retry_of,
+                "permission_mode": mode or old.permission_mode,
+            }
+        )
+        if not await store.replace_pending(task):
+            raise ValueError(
+                f"task {task_id} is {old.status.value}; only a pending task can be changed"
+            )
+        return task
+
+    async def delete(self, task_id: str) -> int:
+        """Delete the task's series; a run going now is cancelled. How many were deleted."""
+        removed = await TaskStore(project_dir=self._session.project_dir).remove_series(task_id)
+        if (
+            removed == 0
+            and await TaskStore(project_dir=self._session.project_dir).get(task_id) is None
+        ):
+            raise ValueError(f"no scheduled task {task_id!r}")
+        return removed
 
     # ── Runner lifecycle ─────────────────────────────────────────
 

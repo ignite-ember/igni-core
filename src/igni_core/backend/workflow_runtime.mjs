@@ -2,7 +2,7 @@
 // ─────────────────────────────────────────────────────────────────
 // Node bridge for executing .igni/workflows/*.mjs scripts.
 //
-// Provides the `phase / agent / parallel / pipeline / log` globals
+// Provides the `phase / agent / tool / parallel / pipeline / log` globals
 // the script body calls (CC's Workflow() semantics), emits
 // structured events on stdout, and bridges agent() calls back to
 // the BE via JSON-RPC over stdin.
@@ -191,7 +191,9 @@ stdin.on("data", (chunk) => {
       if (msg.ok) {
         resolve(msg.result)
       } else {
-        reject(new Error(msg.error || "agent call failed"))
+        const err = new Error(msg.error || "agent call failed")
+        err.retryable = msg.retryable === true
+        reject(err)
       }
     }
   }
@@ -322,7 +324,26 @@ function resultPreview(result) {
   }
 }
 
+/**
+ * One ``agent()`` call, tried again up to ``retries`` times when it failed
+ * or timed out. A call that was refused (an approval declined, the run
+ * gate shut, a bad request) or cancelled is not tried again.
+ */
 function agent(prompt, opts = {}) {
+  const retries = Number.isInteger(opts.retries) && opts.retries > 0 ? Math.min(opts.retries, 5) : 0
+  const attemptOnce = (attempt) =>
+    agentOnce(prompt, attempt === 0 ? opts : { ...opts, label: `${opts.label || "agent"} (retry ${attempt})` })
+  const tryFrom = (attempt) =>
+    attemptOnce(attempt).catch((err) => {
+      if (attempt >= retries || !err.retryable || cancelRequested.value) throw err
+      return tryFrom(attempt + 1)
+    })
+  const promise = tryFrom(0)
+  promise.catch(() => {})
+  return promise
+}
+
+function agentOnce(prompt, opts = {}) {
   const {
     label = "agent",
     phase: agentPhase = null,
@@ -355,7 +376,9 @@ function agent(prompt, opts = {}) {
             duration_ms: Date.now() - started_at_ms,
             error: `agent timed out after ${timeoutSeconds}s`,
           })
-          reject(new Error(`agent '${label}' timed out after ${timeoutSeconds}s`))
+          const err = new Error(`agent '${label}' timed out after ${timeoutSeconds}s`)
+          err.retryable = true
+          reject(err)
         }
       }, timeoutSeconds * 1000)
     }
@@ -402,6 +425,46 @@ function agent(prompt, opts = {}) {
   // A call the script does not await must not take the runtime down
   // when it is settled: the rejection is still there for the script
   // that does await it, but the runtime has a handler of its own.
+  promise.catch(() => {})
+  return promise
+}
+
+/**
+ * One tool, called directly, without a model turn: an MCP tool by the name
+ * an agent sees it under (``mcp_<server>_<tool>``), or ``fetch_url``,
+ * ``fetch_json`` or ``read_document``. It is decided as an agent's call
+ * would be, by the run's approvals policy; a refused call rejects.
+ */
+function tool(name, args = {}, opts = {}) {
+  const label = opts.label || name
+  const id = `tool_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+  const started_at_ms = Date.now()
+  const promise = new Promise((resolve, reject) => {
+    emit("tool_started", {
+      id,
+      label,
+      name,
+      phase_id: phaseStack.length > 0 ? phaseStack[phaseStack.length - 1].phase_id : null,
+    })
+    const settle = (status, extra) =>
+      emit("tool_completed", { id, label, name, status, duration_ms: Date.now() - started_at_ms, ...extra })
+    pending.set(id, {
+      label,
+      started_at_ms,
+      timer: undefined,
+      resolve: (result) => {
+        pending.delete(id)
+        settle("completed", resultPreview(result))
+        resolve(result)
+      },
+      reject: (err) => {
+        pending.delete(id)
+        settle("failed", { error: err.message })
+        reject(err)
+      },
+    })
+    emit("tool_request", { id, name, args, label })
+  })
   promise.catch(() => {})
   return promise
 }
@@ -544,12 +607,14 @@ emit("workflow_started", {
   session_id: sessionId,
   args: workflowArgs,
   cwd: cwd(),
+  retry_of: cli["retry-of"] || null,
 })
 
 const ctx = createContext({
   args: workflowArgs,
   phase,
   agent,
+  tool,
   parallel,
   pipeline,
   log,

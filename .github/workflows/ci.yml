@@ -72,10 +72,13 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras
 
-      # No ignores: this repo is clean, and it should stay a job that fails
-      # on the first new advisory rather than one carrying an exception list.
+      # Fails on the first new advisory. One dated exception (2026-12-22):
+      # CVE-2026-137940, Pillow 13.0.0's ImageMath divide/modulo crash, which
+      # has no fixed release yet. Pillow reaches igni only through python-pptx,
+      # which never uses ImageMath. Remove the flag once Pillow ships a fix
+      # (docs/VULNERABILITY_MANAGEMENT.md, V-1).
       - name: pip-audit
-        run: uv run --with pip-audit pip-audit
+        run: uv run --with pip-audit pip-audit --ignore-vuln CVE-2026-137940
 
   # The suite, split by test file over eight runners (tools/pytest_shard.py)
   # so it takes minutes rather than forty; the ninth entry runs the cloud

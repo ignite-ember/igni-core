@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
-from igni_core.backend.schemas_mcp import MCPServerSnapshot, MCPServerSummary, MCPToolToggleResult
+from igni_core.backend.schemas_mcp import (
+    MCPServerSnapshot,
+    MCPServerSummary,
+    McpSessionHeaders,
+    MCPToolToggleResult,
+)
 from igni_core.core.session.schemas import McpInitResult, McpServerStatus
 from igni_core.extensions.host.members.base import Members
 from igni_core.extensions.host.members.call import Call
 from igni_core.extensions.host.members.reads import read_answer, read_answers
 from igni_core.extensions.host.members.tag import call, get
-from igni_core.extensions.host.rpc_wire.settings import ServerNameArgs, ToolEnabledArgs
+from igni_core.extensions.host.rpc_wire.settings import (
+    ServerNameArgs,
+    SessionHeadersArgs,
+    ToolEnabledArgs,
+)
 from igni_core.protocol.rpc import RpcMethod
 
 
@@ -62,6 +71,17 @@ class McpMembers(Members):
             MCPToolToggleResult,
             await self.rpc(RpcMethod.SET_MCP_TOOL_ENABLED, args, c=c),
             method="mcp.set_tool_enabled",
+        )
+
+    @call("mcp.set_session_headers")
+    async def set_session_headers(self, c: Call) -> McpSessionHeaders:
+        args = SessionHeadersArgs(
+            server_name=c.params["name"], headers=dict(c.params.get("headers") or {})
+        )
+        return read_answer(
+            McpSessionHeaders,
+            await self.rpc(RpcMethod.SET_MCP_SESSION_HEADERS, args, c=c),
+            method="mcp.set_session_headers",
         )
 
 

@@ -122,6 +122,59 @@ class TaskStore:
                 )
             return before
 
+    async def replace_pending(self, task: ScheduledTask) -> bool:
+        """Write ``task`` over its stored occurrence while that one is still pending.
+
+        ``False`` when the store has no such task or it is no longer
+        pending: a running, finished or cancelled occurrence is left as it is.
+        """
+        async with self._db.session() as session, session.begin():
+            row = (
+                await session.execute(self._select_one(task.id).with_for_update())
+            ).scalar_one_or_none()
+            if row is None or row.status != TaskStatus.pending.value:
+                return False
+            fresh = ScheduledTaskModel.from_task(task)
+            for column in [c.key for c in ScheduledTaskModel.__table__.columns]:
+                if column not in ("id", "created_at", "org", "producer", "project"):
+                    setattr(row, column, getattr(fresh, column))
+        ActivityRegistry.shared().rearm()
+        return True
+
+    async def remove_series(self, task_id: str) -> int:
+        """Delete every occurrence of ``task_id``'s series but a running one, which is cancelled.
+
+        The running one stays, cancelled, so its run's end is not written
+        over it and nothing is scheduled after it. Returns how many
+        occurrences were deleted; its runs' records stay.
+        """
+        async with self._db.session() as session, session.begin():
+            row = (await session.execute(self._select_one(task_id))).scalar_one_or_none()
+            if row is None:
+                return 0
+            in_series = (
+                self._db.scope.where(ScheduledTaskModel),
+                ScheduledTaskModel.series_id == (row.series_id or row.id),
+            )
+            running = list(
+                (
+                    await session.execute(
+                        select(ScheduledTaskModel.id).where(
+                            *in_series, ScheduledTaskModel.status == TaskStatus.running.value
+                        )
+                    )
+                ).scalars()
+            )
+            await session.execute(
+                update(ScheduledTaskModel)
+                .where(*in_series, ScheduledTaskModel.id.in_(running))
+                .values(status=TaskStatus.cancelled.value)
+            )
+            result = await session.execute(
+                delete(ScheduledTaskModel).where(*in_series, ScheduledTaskModel.id.not_in(running))
+            )
+            return result.rowcount or 0
+
     async def remove(self, task_id: str) -> bool:
         async with self._db.session() as session, session.begin():
             result = await session.execute(

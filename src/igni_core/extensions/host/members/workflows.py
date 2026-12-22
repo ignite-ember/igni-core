@@ -11,7 +11,11 @@ from igni_core.extensions.host.members.base import Members
 from igni_core.extensions.host.members.call import Call
 from igni_core.extensions.host.members.reads import read_answer, read_answers
 from igni_core.extensions.host.members.tag import call, get
-from igni_core.extensions.host.rpc_wire.work import CancelWorkflowArgs, RunWorkflowArgs
+from igni_core.extensions.host.rpc_wire.work import (
+    CancelWorkflowArgs,
+    RetryWorkflowArgs,
+    RunWorkflowArgs,
+)
 from igni_core.protocol.rpc import RpcMethod
 
 
@@ -44,6 +48,15 @@ class WorkflowMembers(Members):
             method="workflows.cancel",
         )
         return found.cancelled
+
+    @call("workflows.retry")
+    async def retry(self, c: Call) -> WorkflowRunResponse:
+        args = RetryWorkflowArgs(workflow_run_id=c.params["workflow_run_id"])
+        return read_answer(
+            WorkflowRunResponse,
+            await self.rpc(RpcMethod.RETRY_WORKFLOW_RUN, args, c=c),
+            method="workflows.retry",
+        )
 
 
 __all__ = ["WorkflowMembers"]

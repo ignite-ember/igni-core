@@ -14,8 +14,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from igni_core.backend.schemas_workflow_runs import (
+    RETRYABLE_STATES,
     WorkflowEventsPage,
     WorkflowEventsRequest,
+    WorkflowRetryRequest,
     WorkflowRunDetail,
     WorkflowRunSummary,
 )
@@ -98,7 +100,9 @@ class WorkflowRunner:
     def has_live_runs(self) -> bool:
         return len(self._registry) > 0
 
-    async def run(self, *, request: WorkflowRunRequest, session: Session) -> WorkflowStartResult:
+    async def run(
+        self, *, request: WorkflowRunRequest, session: Session, retry_of: str = ""
+    ) -> WorkflowStartResult:
         """Start a run and return its id at once; its events follow as pushes.
 
         The FE creates a ``ChatItem`` keyed by the id and folds the
@@ -125,7 +129,7 @@ class WorkflowRunner:
                 return WorkflowStartResult.approvals_refused(why)
             approvals = ApprovalsInEffect.grant(request.approvals, identity.workflow_run_id)
         process = await self._runtime.start(
-            identity, envelope, session_id=session.session_id, args=request.args
+            identity, envelope, session_id=session.session_id, args=request.args, retry_of=retry_of
         )
         self._registry.admit(
             WorkflowRun.for_session(
@@ -138,6 +142,19 @@ class WorkflowRunner:
             )
         )
         return WorkflowStartResult.started(identity)
+
+    async def retry(
+        self, *, request: WorkflowRetryRequest, session: Session
+    ) -> WorkflowStartResult:
+        """Run an ended run again from the top, with its workflow and input; ``ValueError`` if it may not."""
+        old = self._reader.get(session, request.workflow_run_id)
+        if old.state not in RETRYABLE_STATES:
+            raise ValueError(
+                f"workflow run {request.workflow_run_id} is {old.state}; only a failed, "
+                "cancelled or interrupted run is tried again"
+            )
+        again = WorkflowRunRequest(name=old.name, args=old.args, approvals=request.approvals)
+        return await self.run(request=again, session=session, retry_of=old.workflow_run_id)
 
     async def cancel(self, workflow_run_id: str) -> WorkflowCancelOutcome:
         return await self._registry.cancel(workflow_run_id)

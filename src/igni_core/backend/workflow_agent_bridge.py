@@ -114,19 +114,19 @@ class WorkflowAgentBridge:
                         self._run(runnable, prompt, request), timeout=payload.timeout
                     )
         except asyncio.TimeoutError:
-            return AgentResponseMessage.refusal(
+            return AgentResponseMessage.failure(
                 payload.id, f"agent call timed out after {payload.timeout_seconds}s"
             )
         except Exception as exc:  # any agent failure is an ok=false reply: that is the protocol
             logger.exception("agent bridge failed for %s", request.run_id)
-            return AgentResponseMessage.refusal(payload.id, f"agent call failed: {exc}")
+            return AgentResponseMessage.failure(payload.id, f"agent call failed: {exc}")
         finally:
             footer = self._finalize(target)
         if stopped:
             return AgentResponseMessage.refusal(payload.id, stopped)
         if self._failed(response):
             failure = ProviderFailure.of(TurnOutcome.from_run(response).content)
-            return AgentResponseMessage.refusal(
+            return AgentResponseMessage.failure(
                 payload.id, failure.refusal(with_schema=structured is not None)
             )
         content = self._content_of(response)

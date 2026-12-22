@@ -49,6 +49,15 @@ class ScheduledRun(BaseModel):
         default=False,
         description="True once the run's session was deleted to keep the task's last runs only.",
     )
+    attempt: int = Field(default=0, description="0 for a task's own run; 1 and on for a retry.")
+    retry_of: str = Field(
+        default="",
+        description="The `run_id` of the failed run this one tried again; empty if none.",
+    )
+    workflow_run_id: str = Field(
+        default="",
+        description="For a task that starts a workflow: the run's `workflow_run_id` in its session.",
+    )
 
     @classmethod
     def fire(
@@ -60,6 +69,8 @@ class ScheduledRun(BaseModel):
         title: str,
         mode: TaskRunMode,
         now: datetime | None = None,
+        attempt: int = 0,
+        retry_of: str = "",
     ) -> ScheduledRun:
         """A run starting now, in ``session_id``."""
         return cls(
@@ -70,6 +81,8 @@ class ScheduledRun(BaseModel):
             title=title,
             fired_at=now or datetime.now(UTC),
             mode=mode,
+            attempt=attempt,
+            retry_of=retry_of,
         )
 
     @computed_field(  # type: ignore[prop-decorator]

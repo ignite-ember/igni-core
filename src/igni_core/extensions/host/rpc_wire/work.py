@@ -27,12 +27,40 @@ class CancelWorkflowArgs(RpcArgs):
     workflow_run_id: str
 
 
+class RetryWorkflowArgs(RpcArgs):
+    workflow_run_id: str
+
+
 class ScheduledTasksArgs(RpcArgs):
     include_done: bool
 
 
 class ScheduledTaskArgs(RpcArgs):
     task_id: str
+
+
+class CreateTaskArgs(RpcArgs):
+    description: str
+    when: str = ""
+    cron: str = ""
+    time_zone: str = ""
+    workflow: str = ""
+    workflow_args: dict[str, Any] = {}
+    retries: int = 0
+    permission_mode: str = "default"
+
+
+class UpdateTaskArgs(RpcArgs):
+    task_id: str
+    description: str
+    when: str = ""
+    cron: str = ""
+    time_zone: str = ""
+    workflow: str = ""
+    workflow_args: dict[str, Any] = {}
+    retries: int = 0
+    #: ``None``: the task keeps its mode.
+    permission_mode: str | None = None
 
 
 class ExecuteTaskArgs(RpcArgs):
@@ -56,12 +84,15 @@ class ShellArgs(RpcArgs):
 __all__ = [
     "AgentNameArgs",
     "CancelWorkflowArgs",
+    "CreateTaskArgs",
     "ExecuteTaskArgs",
     "PidArgs",
     "PromoteArgs",
+    "RetryWorkflowArgs",
     "RunWorkflowArgs",
     "ScheduledTaskArgs",
     "ScheduledTasksArgs",
     "ShellArgs",
     "TailArgs",
+    "UpdateTaskArgs",
 ]

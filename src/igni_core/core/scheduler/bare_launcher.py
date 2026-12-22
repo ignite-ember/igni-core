@@ -31,6 +31,8 @@ class _BareRun(ScheduledRunHandle):
             session_id="",
             title="",
             mode=task.permission_mode,
+            attempt=task.attempt,
+            retry_of=task.retry_of,
         )
 
     @property
@@ -38,6 +40,13 @@ class _BareRun(ScheduledRunHandle):
         return self._run
 
     async def first_stop(self) -> ScheduledRun:
+        if self._task.workflow:
+            self._run = self._run.ended(
+                RunOutcome.FAILED,
+                "A task that starts a workflow runs in a session of igni's backend, "
+                "and this scheduler has none.",
+            )
+            return self._run
         try:
             result = await self._execute_fn(self._task.description)
         except Exception as exc:

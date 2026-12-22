@@ -38,9 +38,9 @@ def _words(expression: str) -> list[str]:
 
 
 def test_the_schema_is_version_1_15_0() -> None:
-    assert SCHEMA_VERSION == "1.15.0"
-    assert HOST_SCHEMA.version == "1.15.0"
-    assert HostSchema.model_validate_json(published.PUBLISHED.read_text()).version == "1.15.0"
+    assert SCHEMA_VERSION == "1.16.0"
+    assert HOST_SCHEMA.version == "1.16.0"
+    assert HostSchema.model_validate_json(published.PUBLISHED.read_text()).version == "1.16.0"
 
 
 def test_only_documents_open_outside_the_sandbox() -> None:
@@ -163,6 +163,8 @@ def test_the_members_still_written_json_are_exactly_the_known_ones() -> None:
         "ProcessEvent.payload",
         "SettingsChange.values",
         "ModelEntry.thinking",
+        # A workflow's input is the workflow's own words, as `workflows.run(input)`.
+        "ScheduledTask.workflow_args",
         "ui.open_panel(params)",
         "ui.show_dialog()",
         "ui.show_dialog(spec)",
@@ -180,6 +182,8 @@ def test_the_members_still_written_json_are_exactly_the_known_ones() -> None:
         "chat.views.dispatch()",
         "chat.views.dispatch(params)",
         "workflows.run(input)",
+        "scheduler.create(input)",
+        "scheduler.update(input)",
         "workspace.read()",
         "workspace.list()",
         "workspace.complete()",

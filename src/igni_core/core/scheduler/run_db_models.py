@@ -41,6 +41,9 @@ class ScheduledRunModel(ScopedColumns, Base):
     clamped: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     give_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
     session_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    retry_of: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    workflow_run_id: Mapped[str] = mapped_column(String, nullable=False, server_default="")
 
     @classmethod
     def from_run(cls, run: ScheduledRun) -> ScheduledRunModel:
@@ -66,6 +69,9 @@ class ScheduledRunModel(ScopedColumns, Base):
         self.clamped = run.clamped
         self.give_up_at = _naive_utc(run.give_up_at) if run.give_up_at else None
         self.session_deleted = run.session_deleted
+        self.attempt = run.attempt
+        self.retry_of = run.retry_of
+        self.workflow_run_id = run.workflow_run_id
 
     def to_run(self) -> ScheduledRun | None:
         """The run this row holds, or ``None`` when this build cannot read it."""
@@ -87,6 +93,9 @@ class ScheduledRunModel(ScopedColumns, Base):
                 clamped=bool(self.clamped),
                 give_up_at=self.give_up_at.replace(tzinfo=UTC) if self.give_up_at else None,
                 session_deleted=bool(self.session_deleted),
+                attempt=self.attempt or 0,
+                retry_of=self.retry_of or "",
+                workflow_run_id=self.workflow_run_id or "",
             )
         except ValueError as exc:
             logger.warning("Skipping unreadable scheduled run %s: %s", self.run_id, exc)

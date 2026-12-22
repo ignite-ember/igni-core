@@ -167,6 +167,11 @@ class RpcRouter:
             return None
         return layout.dir_for("workflows")
 
+    @property
+    def workflows(self) -> WorkflowRunner:
+        """The runner of the workflows started through this router."""
+        return self._workflows
+
     def has_live_workflows(self) -> bool:
         return self._workflows.has_live_runs()
 

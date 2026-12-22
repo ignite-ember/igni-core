@@ -102,6 +102,11 @@ class TestScheduledTask:
             "permission_mode",
             "time_zone",
             "due_at",
+            "workflow",
+            "workflow_args",
+            "retries",
+            "attempt",
+            "retry_of",
         }
         for name, prop in schema["properties"].items():
             assert prop.get("description"), f"{name} has no description"

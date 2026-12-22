@@ -65,6 +65,7 @@ class WorkflowRunFold:
         self._run_id = workflow_run_id
         self._name = name
         self._args: dict[str, WireJson] = {}
+        self._retry_of = ""
         self._started_at = started_at
         self._first_record = True
         self._ended_at: int | None = None
@@ -126,6 +127,7 @@ class WorkflowRunFold:
             ended_at=self._ended_at,
             current_phase=self._current_phase() if state in ("running", "cancelling") else None,
             last_seq=self._last_seq,
+            retry_of=self._retry_of,
             args=self._args,
             phases=[phase.model_copy() for phase in self._phases.values()],
             agent_calls=[call.model_copy() for call in self._calls.values()],
@@ -145,6 +147,7 @@ class WorkflowRunFold:
         args = record.payload.get("args")
         if isinstance(args, dict):
             self._args = args
+        self._retry_of = _text(record.payload, "retry_of")
 
     def _phase_started(self, record: WorkflowEventRecord) -> None:
         phase_id = _text(record.payload, "phase_id")

@@ -170,7 +170,8 @@ class TestMCPClientManager:
         mock_client.__aexit__.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_disconnect_skips_sse(self):
+    async def test_disconnect_closes_sse_too(self):
+        """An SSE connection is owned by a task of its own now, so it is closed, not dropped."""
         mgr = self._make_manager()
         mock_client = MagicMock()
         mock_client.__aexit__ = AsyncMock()
@@ -179,7 +180,7 @@ class TestMCPClientManager:
 
         await mgr.disconnect_all()
         assert mgr._clients == {}
-        mock_client.__aexit__.assert_not_called()
+        mock_client.__aexit__.assert_awaited_once()
 
 
 class TestGetTool:
@@ -259,10 +260,10 @@ class TestBothTransportsNamespaceTheirTools:
         import inspect
         import re
 
-        from igni_core.core.mcp.client import MCPClientManager
+        from igni_core.core.mcp.http_binding import HttpMCPBinding
         from igni_core.core.mcp.stdio_binding import StdioMCPBinding
 
-        for method in (MCPClientManager._open_transport, StdioMCPBinding.open):
+        for method in (StdioMCPBinding.open, HttpMCPBinding.open):
             source = inspect.getsource(method)
             assert re.search(r'tool_name_prefix=f?"', source) is None, (
                 f"{method.__qualname__} spells the prefix itself instead of "
@@ -272,10 +273,10 @@ class TestBothTransportsNamespaceTheirTools:
     def test_both_transports_ask_for_the_prefix(self):
         import inspect
 
-        from igni_core.core.mcp.client import MCPClientManager
+        from igni_core.core.mcp.http_binding import HttpMCPBinding
         from igni_core.core.mcp.stdio_binding import StdioMCPBinding
 
-        for method in (MCPClientManager._open_transport, StdioMCPBinding.open):
+        for method in (StdioMCPBinding.open, HttpMCPBinding.open):
             source = inspect.getsource(method)
             assert "tool_name_prefix(name)" in source, (
                 f"{method.__qualname__} does not namespace its tools — they "

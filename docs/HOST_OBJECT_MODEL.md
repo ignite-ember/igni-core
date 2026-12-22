@@ -141,7 +141,7 @@ window, another extension, or this one.
   the model's — fails the build, so the model cannot fall behind the
   app.
 - **One schema, two SDKs.** The model is described once —
-  `igni_core.extensions.host.definition`, version **1.15.0** — and
+  `igni_core.extensions.host.definition`, version **1.16.0** — and
   versioned under the compatibility floor (EXTENSIBILITY §8): a new
   member is a minor version, a changed or removed one a major.
   `docs/host-schema.shape.json` records the members of the current
@@ -210,12 +210,12 @@ Errors carry a code both SDKs raise (`HostError.code`): `not_granted`,
 | `host.loop` | `status` | `changed` | `pause()`, `resume()`, `cancel_pending()`, `pop_pending()` | `chat.control` |
 | `host.commands` | `list` (slash commands), `skills`, `skill_definitions`, `skill_details` | — (they change with `plugins.changed`) | `run(command)` — as the extension; the answer comes back to it | `commands` |
 | `host.agents` | `details` | `changed` | `promote_ephemeral(name, target)`, `discard_ephemeral(name)` | `agents` |
-| `host.workflows` | `list` | `changed` | `run(name, input)`, `cancel(workflow_run_id)` | `workflows` |
-| `host.scheduler` | `tasks` | `event` | `start()`, `run_now(task_id)`, `cancel(task_id)` | `scheduler` |
+| `host.workflows` | `list` | `changed` | `run(name, input)`, `cancel(workflow_run_id)`, `retry(workflow_run_id)` | `workflows` |
+| `host.scheduler` | `tasks` | `event` | `start()`, `run_now(task_id)`, `cancel(task_id)`, `create(description, when?, cron?, ...)`, `update(task_id, ...)`, `delete(task_id)` | `scheduler` |
 | `host.processes` — background shells | `list` | `changed` | `tail(pid, lines)`, `stop(pid)`, `run(command)` | `processes` |
 | `host.workspace` | `root`, `head {commit_sha, branch}` | `head_changed`, `files_changed` | `read(path)`, `list(dir)`, `complete(prefix)`, `search(query)`, `pick_dir()`, `open(path)` | `workspace` (`permissions.workspace`, with its paths); `open`: `files.open` as well |
 | `host.models` | `registry`, `current` (writable — switches) | `changed` | — | `models` |
-| `host.mcp` | `servers`, `status`, `details` | `changed` | `connect(name)`, `disconnect(name)`, `ensure()`, `set_tool_enabled(server, tool, on)` | `mcp` |
+| `host.mcp` | `servers`, `status`, `details` | `changed` | `connect(name)`, `disconnect(name)`, `ensure()`, `set_tool_enabled(server, tool, on)`, `set_session_headers(name, headers)` | `mcp` |
 | `host.plugins` | `installed`, `marketplaces` | `changed` | `contents(name)`, `preview(source, branch, subdir)`, `install`, `update`, `remove`, `set_enabled`, `add_marketplace`, `remove_marketplace`, `refresh_marketplaces` | `plugins` |
 | `host.extensions` | `installed` — every extension: id, name, version, state, reason, `web_url`, and what it does not get (`switched_off`) and which of its prompt edits land nowhere (`dropped`) — each a `Withheld`: a claim and a reason — and why it is `faulty`, when it is | `state_changed` | `set_settings(values)` (its own) | `extensions` (read-only; `set_settings` always, own only) |
 | `host.hooks` | `details` | `changed` | `reload()`, `fire_session_start()` | `hooks` |

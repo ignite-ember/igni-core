@@ -22,6 +22,7 @@ from typing import Any
 from agno.run.base import RunStatus
 
 from igni_core.backend.activity import ActivityState
+from igni_core.backend.schemas_workflows import WorkflowRunRequest
 from igni_core.backend.session_orchestrator import SessionOrchestrator
 from igni_core.backend.session_pool import SessionRuntime
 from igni_core.core.activity import ActivityRegistry
@@ -127,6 +128,9 @@ class ScheduledRunSession(ScheduledRunHandle):
         )
         if clamp.clamped:
             self._run = self._run.model_copy(update={"detail": clamp.note})
+        if task.workflow:
+            await self._start_workflow(runtime, task)
+            return
         await self._log.save(self._run)
         self._turn = self._orchestrator.in_flight.spawn(
             self._orchestrator.dispatcher_for(runtime).post_scheduled(
@@ -135,9 +139,43 @@ class ScheduledRunSession(ScheduledRunHandle):
             name="scheduled-run",
         )
 
+    async def _start_workflow(self, runtime: SessionRuntime, task: ScheduledTask) -> None:
+        """Start the task's workflow in the run's session, in the mode the run is in."""
+        workflows = runtime.workflows
+        started = (
+            await workflows.run(
+                request=WorkflowRunRequest(name=task.workflow, args=task.workflow_args),
+                session=runtime.backend.session,
+            )
+            if workflows is not None
+            else None
+        )
+        if started is None or not started.ok:
+            why = started.reason if started is not None else "this session runs no workflows"
+            await self._finish(
+                self._run.ended(RunOutcome.FAILED, f"The workflow did not start: {why}")
+            )
+            return
+        self._run = self._run.model_copy(update={"workflow_run_id": started.workflow_run_id})
+        await self._log.save(self._run)
+        self._turn = self._orchestrator.in_flight.spawn(
+            self._workflow_ends(started.workflow_run_id), name="scheduled-workflow"
+        )
+
+    async def _workflow_ends(self, workflow_run_id: str) -> None:
+        """Wait while the run's workflow is live."""
+        while True:
+            runtime = self._orchestrator.pool.find(self._run.session_id)
+            workflows = runtime.workflows if runtime is not None else None
+            if workflows is None or not workflows.is_live(workflow_run_id):
+                return
+            await asyncio.sleep(self._look_every)
+
     # ── Waiting on it ────────────────────────────────────────────
 
     async def first_stop(self) -> ScheduledRun:
+        if self._run.outcome.is_final:
+            return self._run
         while True:
             if self._turn is None or self._turn.done():
                 return await self._settle_or_wait()
@@ -170,6 +208,7 @@ class ScheduledRunSession(ScheduledRunHandle):
         runtime = self._orchestrator.pool.find(self._run.session_id)
         if runtime is not None:
             await runtime.backend.cancel_run()
+            await self._cancel_workflow(runtime)
         await self._finish(self._run.ended(RunOutcome.FAILED, reason))
         return self._run
 
@@ -219,6 +258,7 @@ class ScheduledRunSession(ScheduledRunHandle):
         )
         runtime = await self._runtime()
         await runtime.backend.cancel_run()
+        await self._cancel_workflow(runtime)
         await self._show_notice(runtime, "This run gave up", reason)
         await self._finish(self._run.ended(RunOutcome.GAVE_UP, reason))
 
@@ -233,6 +273,12 @@ class ScheduledRunSession(ScheduledRunHandle):
             await self._on_settled(run)
         except Exception:
             logger.exception("after scheduled run %s settled", run.run_id)
+
+    async def _cancel_workflow(self, runtime: SessionRuntime) -> None:
+        """Stop the run's workflow, when it started one that is still live."""
+        workflows = runtime.workflows
+        if self._run.workflow_run_id and workflows is not None:
+            await workflows.cancel(self._run.workflow_run_id)
 
     async def _record(self, run: ScheduledRun) -> None:
         self._run = run
@@ -250,8 +296,10 @@ class ScheduledRunSession(ScheduledRunHandle):
         return runtime
 
     async def _from_history(self) -> ScheduledRun:
-        """The run over, as its session's stored turns tell it."""
+        """The run over, as its session's stored turns (or its workflow's record) tell it."""
         runtime = await self._runtime()
+        if self._run.workflow_run_id:
+            return self._from_workflow(runtime)
         db = runtime.backend.session.persistence.db
         turns: list[Any] = await RunHistory(db).top_level(self._run.session_id) if db else []
         input_tokens = sum(_metric(t, "input_tokens") for t in turns)
@@ -269,6 +317,24 @@ class ScheduledRunSession(ScheduledRunHandle):
         if last.status == RunStatus.cancelled:
             return counted.ended(RunOutcome.FAILED, "The run was stopped.")
         return counted.ended(RunOutcome.FAILED, text[: self.DETAIL_CHARS] or "The run failed.")
+
+    def _from_workflow(self, runtime: SessionRuntime) -> ScheduledRun:
+        """The run over, as its workflow run ended."""
+        workflows = runtime.workflows
+        try:
+            if workflows is None:
+                raise LookupError("no workflow runner")
+            detail = workflows.read_run(
+                session=runtime.backend.session, workflow_run_id=self._run.workflow_run_id
+            )
+        except LookupError:
+            return self._run.ended(RunOutcome.FAILED, "The workflow's record could not be read.")
+        if detail.state == "completed":
+            result = detail.result
+            text = result if isinstance(result, str) else json.dumps(result)
+            return self._run.ended(RunOutcome.SUCCEEDED, text[: self.DETAIL_CHARS])
+        why = detail.error or f"The workflow ended {detail.state}."
+        return self._run.ended(RunOutcome.FAILED, why[: self.DETAIL_CHARS])
 
     async def _show_notice(self, runtime: SessionRuntime, title: str, text: str) -> None:
         """A notice in the run's session, for the person: shown live and kept with the chat."""

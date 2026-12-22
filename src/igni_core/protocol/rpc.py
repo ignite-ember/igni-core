@@ -73,6 +73,8 @@ class RpcMethod(StrEnum):
     # terminal to answer the prompt on.
     LIST_MCP_APPROVALS = "list_mcp_approvals"
     SET_MCP_APPROVAL = "set_mcp_approval"
+    # Headers one session adds to an MCP server's own (the person's token).
+    SET_MCP_SESSION_HEADERS = "set_mcp_session_headers"
 
     # ── Session / status ──────────────────────────────────────────
     GET_SESSION_ID = "get_session_id"
@@ -198,6 +200,9 @@ class RpcMethod(StrEnum):
     GET_SCHEDULED_TASK_RUNS = "get_scheduled_task_runs"
     SET_SCHEDULED_TASK_MODE = "set_scheduled_task_mode"
     SET_TIME_ZONE = "set_time_zone"
+    CREATE_SCHEDULED_TASK = "create_scheduled_task"
+    UPDATE_SCHEDULED_TASK = "update_scheduled_task"
+    DELETE_SCHEDULED_TASK = "delete_scheduled_task"
 
     # ── Auth / models / config ───────────────────────────────────
     LOGIN = "login"
@@ -284,6 +289,7 @@ class RpcMethod(StrEnum):
     GET_WORKFLOW_RUN = "get_workflow_run"
     LIST_WORKFLOW_RUNS = "list_workflow_runs"
     LIST_WORKFLOW_EVENTS = "list_workflow_events"
+    RETRY_WORKFLOW_RUN = "retry_workflow_run"
 
     # ── Plugins ───────────────────────────────────────────────────
     GET_PLUGIN_DETAILS = "get_plugin_details"

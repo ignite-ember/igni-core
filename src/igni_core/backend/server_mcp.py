@@ -40,6 +40,7 @@ from igni_core.backend.schemas_mcp import (
     McpApproval,
     MCPServerSnapshot,
     MCPServerSummary,
+    McpSessionHeaders,
     MCPToolToggleResult,
 )
 from igni_core.protocol import messages as msg
@@ -187,6 +188,26 @@ class McpController:
             source=config.source,
             source_path=config.source_path,
             approved=mgr.approvals.is_approved(server_name, config.source_path),
+        )
+
+    async def set_session_headers(
+        self, server_name: str, headers: dict[str, str]
+    ) -> McpSessionHeaders:
+        """Send ``headers`` to the server from now on, in this session; a connected one reconnects."""
+        mgr = self._session.mcp_manager
+        result = await mgr.set_session_headers(server_name, headers)
+        error = ""
+        if result is not None:
+            self._session.mcp_failures.record(server_name, result)
+            if result.ok:
+                self._session.startup.rebuild_mcp()
+            else:
+                error = result.reason
+        return McpSessionHeaders(
+            name=server_name,
+            header_names=mgr.session_header_names(server_name),
+            connected=server_name in mgr.list_connected(),
+            error=error,
         )
 
     async def disconnect(self, server_name: str) -> msg.Info:

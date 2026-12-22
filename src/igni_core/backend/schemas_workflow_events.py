@@ -109,6 +109,34 @@ class AgentRequestPayload(_RuntimePayload):
         return self.context == "fresh"
 
 
+class ToolRequestPayload(_RuntimePayload):
+    """A ``tool()`` call the script is blocked on until it gets a reply.
+
+    ``rejected_because`` is set, instead of the event failing to parse, when
+    the payload carries an ``id`` but some other field is malformed.
+    """
+
+    model_config = ConfigDict(extra="allow", coerce_numbers_to_str=True)
+
+    id: str
+    name: str = Field(min_length=1)
+    args: dict[str, Any] = Field(default_factory=dict)
+    label: str | None = None
+    rejected_because: str | None = Field(default=None, exclude=True)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _keep_the_id(cls, data: Any, handler: ValidatorFunctionWrapHandler) -> Any:
+        try:
+            return handler(data)
+        except ValidationError as exc:
+            if not isinstance(data, dict) or "id" not in data:
+                raise
+            return cls.model_construct(
+                id=str(data["id"]), name="", args={}, rejected_because=str(exc)
+            )
+
+
 class WorkflowCompletedPayload(_RuntimePayload):
     status: Literal["completed", "cancelled"] = "completed"
     duration_ms: int = 0
@@ -146,6 +174,10 @@ class WorkflowMetaEvent(_TypedPayloadEvent[WorkflowMetaPayload]):
 
 class AgentRequestEvent(_TypedPayloadEvent[AgentRequestPayload]):
     type: Literal["agent_request"] = "agent_request"
+
+
+class ToolRequestEvent(_TypedPayloadEvent[ToolRequestPayload]):
+    type: Literal["tool_request"] = "tool_request"
 
 
 class WorkflowCompletedEvent(_TypedPayloadEvent[WorkflowCompletedPayload]):
@@ -186,6 +218,7 @@ class WorkflowProgressEvent(WorkflowRuntimeEventBase):
 _TAGS = {
     "workflow_meta": "meta",
     "agent_request": "agent_request",
+    "tool_request": "tool_request",
     "workflow_completed": "completed",
     "workflow_failed": "failed",
 }
@@ -202,6 +235,7 @@ def _event_tag(value: Any) -> str | None:
 WorkflowRuntimeEvent = Annotated[
     Annotated[WorkflowMetaEvent, Tag("meta")]
     | Annotated[AgentRequestEvent, Tag("agent_request")]
+    | Annotated[ToolRequestEvent, Tag("tool_request")]
     | Annotated[WorkflowCompletedEvent, Tag("completed")]
     | Annotated[WorkflowFailedEvent, Tag("failed")]
     | Annotated[WorkflowProgressEvent, Tag("progress")],
@@ -259,6 +293,8 @@ class AgentResponseMessage(BaseModel):
     ok: bool
     result: Any = None
     error: str | None = None
+    #: Whether trying the call again could answer it: a timeout or a failure, not a refusal.
+    retryable: bool = False
 
     @classmethod
     def success(cls, request_id: str, result: Any) -> AgentResponseMessage:
@@ -267,6 +303,11 @@ class AgentResponseMessage(BaseModel):
     @classmethod
     def refusal(cls, request_id: str, error: str) -> AgentResponseMessage:
         return cls(id=request_id, ok=False, error=error)
+
+    @classmethod
+    def failure(cls, request_id: str, error: str) -> AgentResponseMessage:
+        """A call that failed or timed out, which a call made with ``retries`` tries again."""
+        return cls(id=request_id, ok=False, error=error, retryable=True)
 
 
 # ── Session log and push ───────────────────────────────────────────
