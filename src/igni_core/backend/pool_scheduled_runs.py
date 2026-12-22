@@ -18,6 +18,7 @@ from igni_core.core.scheduler.run_handle import ScheduledRunHandle
 from igni_core.core.scheduler.run_outcome import RunOutcome
 from igni_core.core.scheduler.run_record import ScheduledRun
 from igni_core.core.scheduler.run_store import RunLog
+from igni_core.core.shell_secrets.scope import SecretScope
 
 #: Reads the organisation's mode policy for a project as it stands now.
 PolicyReader = Callable[[Path], ModePolicy | None]
@@ -83,6 +84,7 @@ class PoolScheduledRuns(ScheduledRunLauncher):
             now=fired_at,
             attempt=task.attempt,
             retry_of=task.retry_of,
+            secrets=task.secrets,
         )
         handle = self._session(run)
         await handle.open(task, self._policy(self._project_dir))
@@ -95,6 +97,9 @@ class PoolScheduledRuns(ScheduledRunLauncher):
             if run.outcome is RunOutcome.RUNNING:
                 run = run.ended(RunOutcome.FAILED, "igni stopped before the run finished.")
                 await self._log.save(run)
+            else:
+                # Still waiting on the person: its turn resumes held to the names it was given.
+                SecretScope.bind_session(run.session_id, run.secrets)
             handles.append(self._session(run))
         return handles
 

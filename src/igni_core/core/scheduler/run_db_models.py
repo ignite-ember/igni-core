@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 
@@ -44,6 +45,8 @@ class ScheduledRunModel(ScopedColumns, Base):
     attempt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     retry_of: Mapped[str] = mapped_column(String, nullable=False, server_default="")
     workflow_run_id: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    #: The names of the only secrets the run got, as a JSON list; null for all.
+    secrets: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     @classmethod
     def from_run(cls, run: ScheduledRun) -> ScheduledRunModel:
@@ -72,6 +75,7 @@ class ScheduledRunModel(ScopedColumns, Base):
         self.attempt = run.attempt
         self.retry_of = run.retry_of
         self.workflow_run_id = run.workflow_run_id
+        self.secrets = None if run.secrets is None else json.dumps(run.secrets)
 
     def to_run(self) -> ScheduledRun | None:
         """The run this row holds, or ``None`` when this build cannot read it."""
@@ -96,6 +100,7 @@ class ScheduledRunModel(ScopedColumns, Base):
                 attempt=self.attempt or 0,
                 retry_of=self.retry_of or "",
                 workflow_run_id=self.workflow_run_id or "",
+                secrets=None if self.secrets is None else json.loads(self.secrets),
             )
         except ValueError as exc:
             logger.warning("Skipping unreadable scheduled run %s: %s", self.run_id, exc)

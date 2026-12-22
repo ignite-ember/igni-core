@@ -109,7 +109,11 @@ DUMPS: list[tuple[RpcArgs, dict[str, Any]]] = [
     (AgentNameArgs(name="n"), {"name": "n"}),
     (
         RunWorkflowArgs(name="w", args={"a": 1}, session_id="s"),
-        {"name": "w", "args": {"a": 1}, "session_id": "s"},
+        {"name": "w", "args": {"a": 1}, "session_id": "s", "secrets": None},
+    ),
+    (
+        RunWorkflowArgs(name="w", args={}, session_id="s", secrets=["QA"]),
+        {"name": "w", "args": {}, "session_id": "s", "secrets": ["QA"]},
     ),
     (CancelWorkflowArgs(workflow_run_id="w1"), {"workflow_run_id": "w1"}),
     (ScheduledTasksArgs(include_done=True), {"include_done": True}),

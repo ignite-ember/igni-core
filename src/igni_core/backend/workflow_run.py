@@ -130,13 +130,15 @@ class WorkflowRun:
         push: PushNotificationBridge,
         gate: RunGate,
         approvals: RunApprovals | None = None,
+        secrets: list[str] | None = None,
     ) -> WorkflowRun:
         """A run whose records go to ``session`` and ``push``, and whose
         ``agent()`` calls are answered by ``session``'s team.
 
         ``gate`` is the run gate of the backend process: while it is
         closed, every ``agent()`` call is refused. ``approvals`` is the run's
-        own approvals policy, already held to its VM's."""
+        own approvals policy, already held to its VM's. ``secrets`` are the
+        only secrets its calls' shell commands get; ``None`` for all."""
         relay = WorkflowApprovalRelay(session, push)
         return cls(
             identity=identity,
@@ -148,8 +150,9 @@ class WorkflowRun:
                 relay,
                 approvals=approvals,
                 before_step=session.refresh_group_for_step,
+                secrets=secrets,
             ),
-            tools=WorkflowToolBridge(session, gate, relay, approvals=approvals),
+            tools=WorkflowToolBridge(session, gate, relay, approvals=approvals, secrets=secrets),
         )
 
     @property

@@ -66,6 +66,7 @@ class WorkflowRunFold:
         self._name = name
         self._args: dict[str, WireJson] = {}
         self._retry_of = ""
+        self._secrets: list[str] | None = None
         self._started_at = started_at
         self._first_record = True
         self._ended_at: int | None = None
@@ -129,6 +130,7 @@ class WorkflowRunFold:
             last_seq=self._last_seq,
             retry_of=self._retry_of,
             args=self._args,
+            secrets=self._secrets,
             phases=[phase.model_copy() for phase in self._phases.values()],
             agent_calls=[call.model_copy() for call in self._calls.values()],
             logs=list(self._logs),
@@ -148,6 +150,9 @@ class WorkflowRunFold:
         if isinstance(args, dict):
             self._args = args
         self._retry_of = _text(record.payload, "retry_of")
+        secrets = record.payload.get("secrets")
+        if isinstance(secrets, list) and all(isinstance(name, str) for name in secrets):
+            self._secrets = [str(name) for name in secrets]
 
     def _phase_started(self, record: WorkflowEventRecord) -> None:
         phase_id = _text(record.payload, "phase_id")

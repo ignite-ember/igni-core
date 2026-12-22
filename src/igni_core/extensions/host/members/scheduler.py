@@ -11,6 +11,7 @@ from igni_core.extensions.host.errors import HostModelError
 from igni_core.extensions.host.members.base import Members
 from igni_core.extensions.host.members.call import Call
 from igni_core.extensions.host.members.reads import read_answer, read_answers
+from igni_core.extensions.host.members.secret_names import secret_names
 from igni_core.extensions.host.members.tag import call, get
 from igni_core.extensions.host.rpc_wire.work import (
     CreateTaskArgs,
@@ -100,6 +101,7 @@ def _task_fields(params: dict) -> dict:
         "workflow": str(params.get("workflow") or ""),
         "workflow_args": dict(params.get("input") or {}),
         "retries": int(params.get("retries") or 0),
+        "secrets": secret_names(params.get("secrets")),
         "permission_mode": str(params.get("permission_mode") or "default"),
     }
 

@@ -289,7 +289,7 @@ class TestWorkflows:
         assert gateway.calls == [
             (
                 RpcMethod.RUN_WORKFLOW,
-                {"name": "release", "args": {"tag": "v1"}, "session_id": "s1"},
+                {"name": "release", "args": {"tag": "v1"}, "session_id": "s1", "secrets": None},
                 "s1",
             )
         ]

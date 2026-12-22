@@ -203,6 +203,8 @@ class RpcMethod(StrEnum):
     CREATE_SCHEDULED_TASK = "create_scheduled_task"
     UPDATE_SCHEDULED_TASK = "update_scheduled_task"
     DELETE_SCHEDULED_TASK = "delete_scheduled_task"
+    # The names (never values) of the secrets this VM holds, for a run's `secrets`.
+    LIST_SECRET_NAMES = "list_secret_names"
 
     # ── Auth / models / config ───────────────────────────────────
     LOGIN = "login"

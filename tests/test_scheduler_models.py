@@ -104,6 +104,7 @@ class TestScheduledTask:
             "due_at",
             "workflow",
             "workflow_args",
+            "secrets",
             "retries",
             "attempt",
             "retry_of",

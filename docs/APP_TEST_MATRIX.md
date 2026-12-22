@@ -288,6 +288,7 @@ Repeatable and deferred work.
 | `create_scheduled_task` | A cron task, a workflow task with `retries`; Auto refused. | `todo` |
 | `update_scheduled_task` | A pending task changed in full, its mode kept; a running one refused. | `todo` |
 | `delete_scheduled_task` | A series deleted, a running occurrence kept cancelled. | `todo` |
+| `list_secret_names` | The VM's secret names, sorted, for a task's or a run's `secrets`; never a value. | `todo` |
 | `start_scheduler` | Starting twice. Sweep: **answers** (`--mutating`). | `answers` |
 | `get_scheduled_task_runs` | A task with no runs; a recurring task's runs under any occurrence's id; a run whose session was deleted. Covered by `tests/test_a_scheduled_task_runs_in_a_session_of_its_own.py`. | `todo` |
 | `set_scheduled_task_mode` | Auto from a program (refused, window only); Strict while a run waits (the next run takes it). Covered by `tests/test_the_agent_cannot_give_a_scheduled_task_auto.py`. | `todo` |

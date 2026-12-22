@@ -29,7 +29,8 @@ class ResolvedHeaders(BaseModel):
     @classmethod
     def of(cls, headers: dict[str, str]) -> ResolvedHeaders:
         """``headers`` filled from the held secrets and igni's environment."""
-        held = ShellSecrets.environment()
+        # The whole held set: a connection is the process's, not the run's that opened it.
+        held = ShellSecrets.held_environment()
         missing: list[str] = []
 
         def fill(match: re.Match[str]) -> str:

@@ -198,8 +198,12 @@ class WorkflowRuntime:
         session_id: str,
         args: dict[str, JsonValue],
         retry_of: str = "",
+        secrets: list[str] | None = None,
     ) -> WorkflowRuntimeProcess:
-        """Spawn a run of the workflow ``envelope`` describes; ``retry_of`` names the run it retries."""
+        """Spawn a run of the workflow ``envelope`` describes; ``retry_of`` names the run it retries.
+
+        ``secrets`` are the names (never values) the run declared, recorded with its start.
+        """
         node = self._node.command()
         if node is None:
             raise FileNotFoundError(self._node.missing_message)
@@ -216,6 +220,7 @@ class WorkflowRuntime:
             "--args",
             json.dumps(args),
             *(("--retry-of", retry_of) if retry_of else ()),
+            *(("--secrets", json.dumps(secrets)) if secrets is not None else ()),
             cwd=str(self._cwd),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,

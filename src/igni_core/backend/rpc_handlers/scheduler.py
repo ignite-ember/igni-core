@@ -14,6 +14,7 @@ from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.run_mode import TaskRunMode
 from igni_core.core.scheduler.run_record import ScheduledRun
 from igni_core.core.scheduler.task_spec import ScheduledTaskSpec
+from igni_core.core.shell_secrets.holder import ShellSecrets
 from igni_core.protocol import messages as msg
 from igni_core.protocol.rpc import RpcDuration, RpcMethod, RpcScope
 from igni_core.protocol.schemas.enums import PushChannel
@@ -39,6 +40,14 @@ class ScheduledTaskRunResult(BaseModel):
 
     run_id: str = Field(description="The run's id: the one asked for, or the one made.")
     result: str = Field(description="The agent's answer, as text.")
+
+
+class SecretNames(BaseModel):
+    """The names of the secrets this VM holds; never a value."""
+
+    names: list[str] = Field(
+        description="Each held secret's name, sorted: what a run's `secrets` may name."
+    )
 
 
 class ScheduledTaskArgs(RpcArgs):
@@ -272,7 +281,9 @@ class SchedulerRpcHandler(RpcHandler):
         ``daily at 9am``, ``every 2 hours``…), or ``cron`` as a five-field
         expression; either is read in ``time_zone``, the person's when
         empty. ``retries`` (0–5) tries a failed run again a minute later,
-        as a new occurrence of the same series. ``permission_mode`` is Ask
+        as a new occurrence of the same series. ``secrets`` holds every
+        run's shell commands to the named secrets only (left out: all the
+        VM holds; a name it does not hold fails the run). ``permission_mode`` is Ask
         or Strict: Auto is the person's to set, in igni's window. Returns
         the task. Fails when the time cannot be read or Auto is asked for.
         """
@@ -315,3 +326,18 @@ class SchedulerRpcHandler(RpcHandler):
         """
         removed = await self._controllers.loop.scheduler.delete(args.task_id)
         return DeletedScheduledTask(task_id=args.task_id, removed=removed)
+
+    @rpc(
+        RpcMethod.LIST_SECRET_NAMES,
+        duration=RpcDuration.INSTANT,
+        args=NoArgs,
+        scope=RpcScope.SESSION,
+    )
+    async def list_secret_names(self, args: NoArgs) -> SecretNames:
+        """The names of the secrets this VM holds, sorted; never a value.
+
+        The organisation gives a VM its secrets (by group, app, profile and
+        space). A scheduled task's or a workflow run's ``secrets`` names some
+        of them to hold its shell commands to those only.
+        """
+        return SecretNames(names=sorted(ShellSecrets.names()))

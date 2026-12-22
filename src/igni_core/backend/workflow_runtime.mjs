@@ -608,6 +608,8 @@ emit("workflow_started", {
   args: workflowArgs,
   cwd: cwd(),
   retry_of: cli["retry-of"] || null,
+  // The names of the only secrets the run's shell commands get (never a value), when it declared any.
+  ...(cli.secrets ? { secrets: JSON.parse(cli.secrets) } : {}),
 })
 
 const ctx = createContext({

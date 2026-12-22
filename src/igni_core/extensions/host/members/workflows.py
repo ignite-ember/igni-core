@@ -10,6 +10,7 @@ from igni_core.backend.schemas_workflows import (
 from igni_core.extensions.host.members.base import Members
 from igni_core.extensions.host.members.call import Call
 from igni_core.extensions.host.members.reads import read_answer, read_answers
+from igni_core.extensions.host.members.secret_names import secret_names
 from igni_core.extensions.host.members.tag import call, get
 from igni_core.extensions.host.rpc_wire.work import (
     CancelWorkflowArgs,
@@ -31,7 +32,10 @@ class WorkflowMembers(Members):
     @call("workflows.run")
     async def run(self, c: Call) -> WorkflowRunResponse:
         args = RunWorkflowArgs(
-            name=c.params["name"], args=c.params.get("input") or {}, session_id=c.session_id
+            name=c.params["name"],
+            args=c.params.get("input") or {},
+            session_id=c.session_id,
+            secrets=secret_names(c.params.get("secrets")),
         )
         return read_answer(
             WorkflowRunResponse,

@@ -91,6 +91,7 @@ async def test_list_workflows_returns_discovery_output() -> None:
             "description": "smoke alpha",
             "whenToUse": "tests",
             "phases": [{"title": "plan", "detail": ""}],
+            "secrets": None,
             "path": ".claude/workflows/alpha.mjs",
         },
         {
@@ -98,6 +99,7 @@ async def test_list_workflows_returns_discovery_output() -> None:
             "description": "smoke beta",
             "whenToUse": "tests",
             "phases": [{"title": "plan", "detail": ""}],
+            "secrets": None,
             "path": f"{CONFIG_DIR}/workflows/beta.mjs",
         },
     ]

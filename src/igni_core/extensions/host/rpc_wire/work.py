@@ -21,6 +21,7 @@ class RunWorkflowArgs(RpcArgs):
     name: str
     args: dict[str, Any]
     session_id: str
+    secrets: list[str] | None = None
 
 
 class CancelWorkflowArgs(RpcArgs):
@@ -47,6 +48,7 @@ class CreateTaskArgs(RpcArgs):
     workflow: str = ""
     workflow_args: dict[str, Any] = {}
     retries: int = 0
+    secrets: list[str] | None = None
     permission_mode: str = "default"
 
 
@@ -59,6 +61,7 @@ class UpdateTaskArgs(RpcArgs):
     workflow: str = ""
     workflow_args: dict[str, Any] = {}
     retries: int = 0
+    secrets: list[str] | None = None
     #: ``None``: the task keeps its mode.
     permission_mode: str | None = None
 
