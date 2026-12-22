@@ -11,6 +11,7 @@ from typing import NoReturn
 import httpx2
 from pydantic import ValidationError
 
+from igni_core.core.activity.http import busy_call
 from igni_core.core.mcp.oauth_schemas import MCPClientCredentials, TokenAnswer
 from igni_core.core.shell_secrets.holder import ShellSecrets
 
@@ -113,7 +114,10 @@ class ClientCredentialsAuth(httpx2.Auth):
             form["audience"] = self._credentials.audience
         url = self._credentials.token_url
         try:
-            async with httpx2.AsyncClient(timeout=self.TIMEOUT, transport=self._transport) as http:
+            async with (
+                busy_call(f"mcp-oauth:{self._server}", "fetching an MCP server's token"),
+                httpx2.AsyncClient(timeout=self.TIMEOUT, transport=self._transport) as http,
+            ):
                 response = await http.post(url, data=form, headers={"Accept": "application/json"})
         except httpx2.HTTPError as exc:
             raise TokenRefused(
