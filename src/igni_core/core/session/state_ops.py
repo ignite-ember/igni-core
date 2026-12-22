@@ -40,7 +40,7 @@ from igni_core.core.config.permission_eval.mode_policy import ModeFloor, ModePol
 from igni_core.core.config.schemas.permissions import PermissionsConfig
 from igni_core.core.output_styles import OutputStyle
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
-from igni_core.core.sandbox_approvals.user_mode_limit import UserModeLimit
+from igni_core.core.sandbox_approvals.user_modes import UserModes
 from igni_core.core.session.broadcast import BroadcastBus
 from igni_core.core.session.output_style_selection import OutputStyleSelection
 from igni_core.core.session.schemas import (
@@ -188,6 +188,8 @@ class RuntimeModeCoordinator:
         self._before_plan: PermissionMode | None = None
         #: Plan mode was entered by the agent, not by a person.
         self._plan_by_agent = False
+        #: The agent is moving the session itself (into plan), which no app's set of modes refuses.
+        self._agent_moving = False
         self._live: LiveSessionPolicy | None = None
 
     def on_released(self, listener: Callable[[list[str]], None]) -> None:
@@ -303,7 +305,10 @@ class RuntimeModeCoordinator:
         # edits" flip, ``enter_plan_mode`` and plan approval — arrives here,
         # so this is the one place the organisation's floor and
         # ``allow_bypass: false`` are enforced.
-        refusal = self.policy.refusal(new_mode) or UserModeLimit.refusal(new_mode)
+        # The app's set limits what a person picks; the agent's own move into plan is not a pick.
+        refusal = self.policy.refusal(new_mode) or (
+            None if self._agent_moving else UserModes.refusal(new_mode)
+        )
         if refusal is not None:
             return PermissionModeSwitch(refused=True, text=refusal)
         self._choose(new_mode)
@@ -322,7 +327,7 @@ class RuntimeModeCoordinator:
         return [mode for mode in PermissionMode if self._permits(mode)]
 
     def _permits(self, mode: PermissionMode) -> bool:
-        if self.policy.refusal(mode) is not None or UserModeLimit.refusal(mode) is not None:
+        if self.policy.refusal(mode) is not None or UserModes.refusal(mode) is not None:
             return False
         return self._live is None or self._live.held(mode) is mode
 
@@ -334,7 +339,7 @@ class RuntimeModeCoordinator:
             sources.append(policy.bypass_source)
         if any(ModePolicy.MANAGED in source for source in sources):
             return "organisation"
-        if sources or UserModeLimit.current() not in (None, PermissionMode.BYPASS_PERMISSIONS):
+        if sources or UserModes.limits():
             return "group"
         looser = (PermissionMode.BYPASS_PERMISSIONS, PermissionMode.ACCEPT_EDITS)
         if self._live is not None and any(self._live.held(m) is not m for m in looser):
@@ -343,7 +348,11 @@ class RuntimeModeCoordinator:
 
     def enter_plan(self) -> PermissionModeSwitch:
         """The agent's ``enter_plan_mode``: plan mode, its approval left to the mode it returns to."""
-        switch = self.set_permission_mode(PermissionMode.PLAN.value)
+        self._agent_moving = True
+        try:
+            switch = self.set_permission_mode(PermissionMode.PLAN.value)
+        finally:
+            self._agent_moving = False
         if switch.changed:
             self._plan_by_agent = True
         return switch
