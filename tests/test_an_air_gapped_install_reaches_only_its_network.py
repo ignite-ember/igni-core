@@ -244,10 +244,12 @@ class TestMCPServers:
 
     async def test_a_url_on_an_internal_host_connects(self):
         mgr = _manager({"remote": _sse("https://mcp.corp.example/sse")}, GAPPED)
-        with patch("igni_core.core.mcp.client._MCPTools", return_value=_live_tools()) as t:
+        with patch.object(
+            mgr._http_binding, "open", new_callable=AsyncMock, return_value=_live_tools()
+        ) as opened:
             result = await mgr.connect("remote")
         assert result.ok is True
-        assert t.call_args.kwargs["url"] == "https://mcp.corp.example/sse"
+        assert opened.await_args.args[1].url == "https://mcp.corp.example/sse"
 
     async def test_a_stdio_server_is_left_to_the_network(self):
         stdio = MCPServerConfig(name="local", command="node", args=["s.js"])
@@ -261,7 +263,9 @@ class TestMCPServers:
 
     async def test_without_the_switch_any_url_connects(self):
         mgr = _manager({"remote": _sse("https://mcp.vendor.com/sse")}, NetworkPolicy())
-        with patch("igni_core.core.mcp.client._MCPTools", return_value=_live_tools()):
+        with patch.object(
+            mgr._http_binding, "open", new_callable=AsyncMock, return_value=_live_tools()
+        ):
             result = await mgr.connect("remote")
         assert result.ok is True
 

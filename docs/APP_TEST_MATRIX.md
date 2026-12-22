@@ -174,6 +174,7 @@ History that survives a restart.
 | `discard_interrupted_run` | Discarding one that has already resumed. Sweep: **answers** (`--mutating`). | `answers` |
 | `list_mcp_approvals` | A project `.mcp.json` server unapproved, then approved; the user-global config always approved; an extension's service not listed. | `todo` |
 | `set_mcp_approval` | Approving with no terminal (the desktop app), then `mcp_connect`; withdrawing a connected server disconnects it; a program connection is refused; the user-global config cannot be withdrawn. | `todo` |
+| `set_mcp_session_headers` | An HTTP server reconnected with the person's token; `{}` drops it; a stdio server is refused; the value masked in a tool's output. | `todo` |
 | `discard_pending_message` | Discarding a prompt this igni received less than a minute ago (refused: its run may still be finishing); one already gone (`ok`). The app's Discard button on a pending prompt. | `todo` |
 | `fire_session_start_hook` | A hook that fails; one that never returns. Sweep: **answers** (`--mutating`). | `answers` |
 | `get_project_dir` | A directory that no longer exists. | `verified` |
@@ -280,9 +281,13 @@ Repeatable and deferred work.
 | `get_workflow_run` | A run read while an `agent()` call is going, by a client that attached after it started; one read after a restart (`interrupted`); an unknown id (`not_found`). `tests/test_a_workflow_run_is_read_back_from_any_point.py`, `tests/test_igni_client_follows_a_workflow_run_it_attached_to_late.py`. | `answers` |
 | `list_workflow_runs` | Newest first, this session's alone, at most the last 50 kept. | `answers` |
 | `list_workflow_events` | From `since`, a page at a time (`more`); after a reconnect, from the last `run_seq` seen. | `answers` |
+| `retry_workflow_run` | A failed run tried again from the top, its `retry_of` the old run; a running or completed one refused. | `todo` |
 | `get_scheduled_tasks` | None scheduled; one overdue. Sweep: **answers** (default run). | `answers` |
 | `execute_scheduled_task` | Executing one whose session is gone. Sweep: **answers** (`--mutating`). | `answers` |
 | `cancel_scheduled_task` | Cancelling one already executing. Sweep: **answers** (`--mutating`). | `answers` |
+| `create_scheduled_task` | A cron task, a workflow task with `retries`; Auto refused. | `todo` |
+| `update_scheduled_task` | A pending task changed in full, its mode kept; a running one refused. | `todo` |
+| `delete_scheduled_task` | A series deleted, a running occurrence kept cancelled. | `todo` |
 | `start_scheduler` | Starting twice. Sweep: **answers** (`--mutating`). | `answers` |
 | `get_scheduled_task_runs` | A task with no runs; a recurring task's runs under any occurrence's id; a run whose session was deleted. Covered by `tests/test_a_scheduled_task_runs_in_a_session_of_its_own.py`. | `todo` |
 | `set_scheduled_task_mode` | Auto from a program (refused, window only); Strict while a run waits (the next run takes it). Covered by `tests/test_the_agent_cannot_give_a_scheduled_task_auto.py`. | `todo` |

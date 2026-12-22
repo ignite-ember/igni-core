@@ -74,7 +74,10 @@ class ShellSecrets:
         if isinstance(result, str):
             return cls.mask(result)
         if isinstance(result, ToolResult) and isinstance(result.content, str):
-            return result.model_copy(update={"content": cls.mask(result.content)})
+            masked = cls.mask(result.content)
+            if masked == result.content:
+                return result
+            return result.model_copy(update={"content": masked})
         return result
 
 
