@@ -34,6 +34,7 @@ from typing import Protocol
 import httpx
 from pydantic import BaseModel, ConfigDict
 
+from igni_core.core.agent_user.spawn_policy import AgentSpawnPolicy
 from igni_core.core.decisions.kill_on_close import KillOnClose
 from igni_core.core.decisions.no_decisions import NoDecisions
 from igni_core.core.decisions.schemas import DecisionsUnavailable
@@ -160,9 +161,11 @@ class LocalDecisions:
             atexit.register(self.close)
             self._closes_at_exit = True
         try:
-            process = subprocess.Popen(  # noqa: S603 — our own module, by absolute interpreter
-                command, stdin=subprocess.PIPE, stdout=log, stderr=log, env=env
-            )
+            # igni's own safety service: igni's identity, never the agent user's (who must not reach it).
+            with AgentSpawnPolicy.privileged():
+                process = subprocess.Popen(  # noqa: S603 — our own module, by absolute interpreter
+                    command, stdin=subprocess.PIPE, stdout=log, stderr=log, env=env
+                )
         except OSError as exc:
             raise DecisionsUnavailable(f"igni's decisions service would not start ({exc})") from exc
         finally:
