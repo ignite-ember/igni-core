@@ -454,9 +454,17 @@ class SubAgentHITLCoordinator:
             self.pending.queue_update(DetailUpdate(requirement_id=req_id, details=details))
             self.pending.new_arrival.set()
 
-    async def resolve(self, req_id: str, action: msg.HITLAction | str) -> bool:
+    async def resolve(
+        self,
+        req_id: str,
+        action: msg.HITLAction | str,
+        edit: Callable[[Any], None] | None = None,
+    ) -> bool:
         """Called from :meth:`HitlController.resolve_batch`. Returns
         True if handled here.
+
+        ``edit``, for a confirmed call the person edited, puts their
+        arguments into the requirement before it is confirmed.
 
         ``action`` is the person's decision — ``confirm`` or ``reject``.
         It travels on the wire as a plain string, so it is read as
@@ -470,6 +478,8 @@ class SubAgentHITLCoordinator:
             # while its asker unwinds: an answer now changes nothing.
             return False
         if msg.HITLAction(action).is_confirm():
+            if edit is not None:
+                edit(entry.requirement)
             entry.requirement.confirm()
         else:
             tool_execution = getattr(entry.requirement, "tool_execution", None)

@@ -26,6 +26,7 @@ class ApprovalResolved(Signal):
 
     session_id: str
     requirement_id: str
+    edited: bool = False
 
 
 class ApprovalDetails(Signal):

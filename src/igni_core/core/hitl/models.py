@@ -21,6 +21,7 @@ from agno.run.requirement import RunRequirement
 from pydantic import BaseModel, ConfigDict, Field, SkipValidation
 
 from igni_core.core.approvals.records import SpawnLink
+from igni_core.core.hitl.editable_call import EditableCall
 from igni_core.protocol import messages as msg
 from igni_core.protocol.tool_friendly_names import ToolFriendlyNames
 
@@ -131,6 +132,7 @@ class PendingEntry(BaseModel):
             agent_path=list(self.agent_path),
             details=self.details,
             details_pending=self.details_pending,
+            editable=EditableCall.editable(self.requirement),
         )
 
 

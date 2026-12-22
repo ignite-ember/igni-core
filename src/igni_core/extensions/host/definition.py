@@ -41,7 +41,7 @@ OPENABLE_SUFFIXES = frozenset(
 )
 
 #: The model's version. Semver; see the module docstring.
-SCHEMA_VERSION = "1.16.0"
+SCHEMA_VERSION = "1.17.0"
 
 # ── Permissions ───────────────────────────────────────────────────
 
@@ -548,6 +548,11 @@ TYPES = (
         field("tool_args", "json", "The arguments the tool was about to be called with."),
         field("details", "str", "Why the agent is asking, in a sentence."),
         field("agent_path", "list[str]", "Which sub-agent is asking, outermost first."),
+        field(
+            "editable",
+            "bool",
+            "True when an answer may carry `edited_args`: the person's own arguments for the call.",
+        ),
     ),
     typedef(
         "RunPause",
@@ -561,6 +566,7 @@ TYPES = (
         "An approval was answered, by anyone.",
         field("session_id", "str", "The session the request was made in."),
         field("requirement_id", "str", "The request that was answered."),
+        field("edited", "bool", "True when it was approved with the person's own arguments."),
     ),
     typedef(
         "ApprovalChange",
@@ -632,6 +638,12 @@ TYPES = (
         field("action", "str", "`confirm` or `reject`."),
         field(
             "choice", "str", "`once`, `always` or `similar`; empty with `reject`.", optional=True
+        ),
+        field(
+            "edited_args",
+            "dict[str, json] | None",
+            "With `confirm` and `once`, for an `editable` request: the arguments to run it with.",
+            optional=True,
         ),
     ),
     typedef(
@@ -1462,6 +1474,11 @@ TYPES = (
         field("description", "str", "What it does."),
         field("whenToUse", "str", "When the agent should reach for it."),
         field("phases", "list[WorkflowPhase]", "The phases it runs through."),
+        field(
+            "secrets",
+            "list[str] | None",
+            "The only named secrets its runs get by default; null for all the VM holds.",
+        ),
         field("path", "str", "Where it lives on this machine."),
     ),
     typedef(
@@ -1495,6 +1512,11 @@ TYPES = (
         field("retries", "int", "How many times a failed run is tried again; at most 5."),
         field("attempt", "int", "0 for the task's own run; 1 and on for its retries."),
         field("retry_of", "str", "The run this occurrence tries again; empty if none."),
+        field(
+            "secrets",
+            "list[str] | None",
+            "The only named secrets its runs' shell commands get; null for all the VM holds.",
+        ),
     ),
     typedef(
         "ProcessRow",
@@ -2240,6 +2262,14 @@ OBJECTS = (
                 param("requirement_id", "str", "The request to answer."),
                 param("action", "str", "`confirm` or `reject`."),
                 param("choice", "str", "`once`, `always` or `similar`.", optional=True),
+                param(
+                    "edited_args",
+                    "dict[str, json]",
+                    "With `confirm` and `once`, for an `editable` request: the arguments to run "
+                    "the call with instead. Checked against the tool and the rules; a refused "
+                    "edit answers nothing.",
+                    optional=True,
+                ),
             ),
             method(
                 "answer_all",
@@ -2403,6 +2433,12 @@ OBJECTS = (
                     "What the workflow works on, as its own words.",
                     optional=True,
                 ),
+                param(
+                    "secrets",
+                    "list[str]",
+                    "The only named secrets the run gets; the workflow's own when left out.",
+                    optional=True,
+                ),
                 result="WorkflowRun",
             ),
             method(
@@ -2464,6 +2500,12 @@ OBJECTS = (
                 param("input", "dict[str, json]", "The workflow's input.", optional=True),
                 param("retries", "int", "Tries again a failed run, up to 5 times.", optional=True),
                 param(
+                    "secrets",
+                    "list[str]",
+                    "The only named secrets its runs get; all the VM holds when left out.",
+                    optional=True,
+                ),
+                param(
                     "permission_mode",
                     "str",
                     "`default` (Ask) or `dontAsk` (Strict); Auto is the person's.",
@@ -2495,6 +2537,12 @@ OBJECTS = (
                 param("workflow", "str", "A workflow to start instead of a prompt.", optional=True),
                 param("input", "dict[str, json]", "The workflow's input.", optional=True),
                 param("retries", "int", "Tries again a failed run, up to 5 times.", optional=True),
+                param(
+                    "secrets",
+                    "list[str]",
+                    "The only named secrets its runs get; all the VM holds when left out.",
+                    optional=True,
+                ),
                 param(
                     "permission_mode",
                     "str",

@@ -37,6 +37,7 @@ from pydantic import BaseModel
 
 from igni_core.backend.agent_framing import ExtensionMessage
 from igni_core.backend.message_dispatcher import MessageDispatcher
+from igni_core.backend.schemas_hitl import HitlAnswerCheck
 from igni_core.backend.schemas_sessions import AutoNameResult
 from igni_core.core.activity import background
 from igni_core.core.utils.media_schemas import MediaAttachments
@@ -113,6 +114,12 @@ class _Backend:
     async def resolve_hitl_batch(self, decisions: list[Any]) -> AsyncIterator[Any]:
         self.calls.append(("resolve_hitl_batch", [d.requirement_id for d in decisions]))
         yield msg.Info(text="resumed all")
+
+    def check_hitl_answers(self, decisions: list[Any]) -> HitlAnswerCheck:
+        """Every answer goes through, as the backend's with no edit in it."""
+        return HitlAnswerCheck(
+            resolved=[msg.RequirementResolved(requirement_id=d.requirement_id) for d in decisions]
+        )
 
     async def handle_command(self, text: str) -> Any:
         self.calls.append(("handle_command", text))

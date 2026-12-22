@@ -14,6 +14,7 @@ from typing import ClassVar, Literal
 
 from pydantic import Field
 
+from igni_core.protocol.json_value import WireJson
 from igni_core.protocol.schemas.envelope import Direction, Message, TracedMessage
 
 # HITLAction / HITLChoice are referenced by docstrings only —
@@ -97,6 +98,16 @@ class HITLResponse(Message):
             "`deny`: save a rule refusing it."
         ),
     )
+    edited_args: dict[str, WireJson] | None = Field(
+        default=None,
+        description=(
+            "With `confirm` and `once` only: the arguments to run the call with instead of the "
+            "model's, for a request whose `editable` is true. They must fit the tool's argument "
+            "schema, and the permission rules must not refuse the edited call; otherwise the "
+            "answer is refused with an `edit_refused` error and the request keeps waiting. "
+            "Null runs the call as the model asked."
+        ),
+    )
 
 
 class HITLDecision(Message):
@@ -124,6 +135,16 @@ class HITLDecision(Message):
     set_permission_mode: HitlModeValue = Field(
         default="",
         description="A permission mode to switch to before the run resumes; empty to keep the current one.",
+    )
+    edited_args: dict[str, WireJson] | None = Field(
+        default=None,
+        description=(
+            "With `confirm` and `once` only: the arguments to run the call with instead of the "
+            "model's, for a request whose `editable` is true. They must fit the tool's argument "
+            "schema, and the permission rules must not refuse the edited call; otherwise the "
+            "answer is refused with an `edit_refused` error and the request keeps waiting. "
+            "Null runs the call as the model asked."
+        ),
     )
 
 

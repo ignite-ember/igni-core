@@ -1,5 +1,5 @@
 {
-  "version": "1.16.0",
+  "version": "1.17.0",
   "permissions": [
     {
       "name": "app",
@@ -1162,6 +1162,12 @@
           "type": "list[str]",
           "doc": "Which sub-agent is asking, outermost first.",
           "optional": false
+        },
+        {
+          "name": "editable",
+          "type": "bool",
+          "doc": "True when an answer may carry `edited_args`: the person's own arguments for the call.",
+          "optional": false
         }
       ]
     },
@@ -1203,6 +1209,12 @@
           "name": "requirement_id",
           "type": "str",
           "doc": "The request that was answered.",
+          "optional": false
+        },
+        {
+          "name": "edited",
+          "type": "bool",
+          "doc": "True when it was approved with the person's own arguments.",
           "optional": false
         }
       ]
@@ -1401,6 +1413,12 @@
           "name": "choice",
           "type": "str",
           "doc": "`once`, `always` or `similar`; empty with `reject`.",
+          "optional": true
+        },
+        {
+          "name": "edited_args",
+          "type": "dict[str, json] | None",
+          "doc": "With `confirm` and `once`, for an `editable` request: the arguments to run it with.",
           "optional": true
         }
       ]
@@ -3906,6 +3924,12 @@
           "optional": false
         },
         {
+          "name": "secrets",
+          "type": "list[str] | None",
+          "doc": "The only named secrets its runs get by default; null for all the VM holds.",
+          "optional": false
+        },
+        {
           "name": "path",
           "type": "str",
           "doc": "Where it lives on this machine.",
@@ -4035,6 +4059,12 @@
           "name": "retry_of",
           "type": "str",
           "doc": "The run this occurrence tries again; empty if none.",
+          "optional": false
+        },
+        {
+          "name": "secrets",
+          "type": "list[str] | None",
+          "doc": "The only named secrets its runs' shell commands get; null for all the VM holds.",
           "optional": false
         }
       ]
@@ -5919,6 +5949,12 @@
               "type": "str",
               "doc": "`once`, `always` or `similar`.",
               "optional": true
+            },
+            {
+              "name": "edited_args",
+              "type": "dict[str, json]",
+              "doc": "With `confirm` and `once`, for an `editable` request: the arguments to run the call with instead. Checked against the tool and the rules; a refused edit answers nothing.",
+              "optional": true
             }
           ],
           "result": "None",
@@ -6437,6 +6473,12 @@
               "type": "dict[str, json]",
               "doc": "What the workflow works on, as its own words.",
               "optional": true
+            },
+            {
+              "name": "secrets",
+              "type": "list[str]",
+              "doc": "The only named secrets the run gets; the workflow's own when left out.",
+              "optional": true
             }
           ],
           "result": "WorkflowRun",
@@ -6605,6 +6647,12 @@
               "optional": true
             },
             {
+              "name": "secrets",
+              "type": "list[str]",
+              "doc": "The only named secrets its runs get; all the VM holds when left out.",
+              "optional": true
+            },
+            {
               "name": "permission_mode",
               "type": "str",
               "doc": "`default` (Ask) or `dontAsk` (Strict); Auto is the person's.",
@@ -6667,6 +6715,12 @@
               "name": "retries",
               "type": "int",
               "doc": "Tries again a failed run, up to 5 times.",
+              "optional": true
+            },
+            {
+              "name": "secrets",
+              "type": "list[str]",
+              "doc": "The only named secrets its runs get; all the VM holds when left out.",
               "optional": true
             },
             {

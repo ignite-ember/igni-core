@@ -1176,6 +1176,26 @@
           "title": "Retries",
           "type": "integer"
         },
+        "secrets": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "maxItems": 64,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The only named secrets the task's runs' shell commands get, by name; omit or null for every secret the VM holds, `[]` for none. A name the VM does not hold fails the run.",
+          "title": "Secrets"
+        },
         "time_zone": {
           "default": "",
           "description": "The IANA zone the times are read in; empty for the person's (`set_time_zone`).",
@@ -1880,7 +1900,7 @@
           "type": "array"
         },
         "host_schema_version": {
-          "default": "1.16.0",
+          "default": "1.17.0",
           "description": "The host object model's schema version this backend serves, which a client passes to the extension's pages so their SDK can check it.",
           "title": "Host Schema Version",
           "type": "string"
@@ -2430,6 +2450,31 @@
           "title": "Choice",
           "type": "string"
         },
+        "edited_args": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "description": "Any JSON value.",
+                "type": [
+                  "object",
+                  "array",
+                  "string",
+                  "number",
+                  "integer",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With `confirm` and `once` only: the arguments to run the call with instead of the model's, for a request whose `editable` is true. They must fit the tool's argument schema, and the permission rules must not refuse the edited call; otherwise the answer is refused with an `edit_refused` error and the request keeps waiting. Null runs the call as the model asked.",
+          "title": "Edited Args"
+        },
         "event_seq": {
           "default": 0,
           "description": "The message's place in its stream, counting from 1; a client drops a message whose (id, event_seq) it has seen. 0 on messages sent to igni.",
@@ -2500,6 +2545,12 @@
           "default": false,
           "description": "True when `details` is still being written; it arrives later in a `requirement_details` message. Show a placeholder until then.",
           "title": "Details Pending",
+          "type": "boolean"
+        },
+        "editable": {
+          "default": false,
+          "description": "True when the answer may carry `edited_args`: the call is the agent's own and its arguments are not the question itself. The edit is checked against the tool's argument schema and the permission rules when it is sent.",
+          "title": "Editable",
           "type": "boolean"
         },
         "event_seq": {
@@ -2592,6 +2643,31 @@
           ],
           "title": "Choice",
           "type": "string"
+        },
+        "edited_args": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "description": "Any JSON value.",
+                "type": [
+                  "object",
+                  "array",
+                  "string",
+                  "number",
+                  "integer",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With `confirm` and `once` only: the arguments to run the call with instead of the model's, for a request whose `editable` is true. They must fit the tool's argument schema, and the permission rules must not refuse the edited call; otherwise the answer is refused with an `edit_refused` error and the request keeps waiting. Null runs the call as the model asked.",
+          "title": "Edited Args"
         },
         "event_seq": {
           "default": 0,
@@ -6897,6 +6973,37 @@
     "RequirementResolved": {
       "description": "An approval request was answered, in any client, or withdrawn; close its dialog if you show one.\n\nA cancel withdraws the approvals of the run it ends, and a new message\nthose of the run it moves on from: neither is waiting any more, and an\nanswer to one is refused (an `error` with the `unknown_requirement` code).",
       "properties": {
+        "edited": {
+          "default": false,
+          "description": "True when the person approved the call with arguments of their own.",
+          "title": "Edited",
+          "type": "boolean"
+        },
+        "edited_args": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "description": "Any JSON value.",
+                "type": [
+                  "object",
+                  "array",
+                  "string",
+                  "number",
+                  "integer",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For an edited call: the arguments it runs with.",
+          "title": "Edited Args"
+        },
         "event_seq": {
           "default": 0,
           "description": "The message's place in its stream, counting from 1; a client drops a message whose (id, event_seq) it has seen. 0 on messages sent to igni.",
@@ -6908,6 +7015,31 @@
           "description": "Ties messages together: a reply carries its request's id, and the events a request streams carry it too. Empty when nothing is tied.",
           "title": "Id",
           "type": "string"
+        },
+        "original_args": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "description": "Any JSON value.",
+                "type": [
+                  "object",
+                  "array",
+                  "string",
+                  "number",
+                  "integer",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For an edited call: the arguments the model asked for.",
+          "title": "Original Args"
         },
         "requirement_id": {
           "default": "",
@@ -7437,6 +7569,22 @@
           "title": "Run Id",
           "type": "string"
         },
+        "secrets": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The names of the only secrets the run's shell commands got; null for all the VM held. Never a value.",
+          "title": "Secrets"
+        },
         "session_deleted": {
           "default": false,
           "description": "True once the run's session was deleted to keep the task's last runs only.",
@@ -7566,6 +7714,26 @@
           "format": "date-time",
           "title": "Scheduled At",
           "type": "string"
+        },
+        "secrets": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "maxItems": 64,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The only named secrets the task's runs' shell commands get; null for all the VM holds, `[]` for none.",
+          "title": "Secrets"
         },
         "series_id": {
           "default": "",
@@ -7981,6 +8149,24 @@
         }
       },
       "title": "SearchCodeResult",
+      "type": "object"
+    },
+    "SecretNames": {
+      "description": "The names of the secrets this VM holds; never a value.",
+      "properties": {
+        "names": {
+          "description": "Each held secret's name, sorted: what a run's `secrets` may name.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Names",
+          "type": "array"
+        }
+      },
+      "required": [
+        "names"
+      ],
+      "title": "SecretNames",
       "type": "object"
     },
     "Selection": {
@@ -10922,6 +11108,26 @@
           "title": "Retries",
           "type": "integer"
         },
+        "secrets": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "maxItems": 64,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The only named secrets the task's runs' shell commands get, by name; omit or null for every secret the VM holds, `[]` for none. A name the VM does not hold fails the run.",
+          "title": "Secrets"
+        },
         "task_id": {
           "description": "The task's `id`, as `get_scheduled_tasks` lists it.",
           "title": "Task Id",
@@ -12278,6 +12484,25 @@
           "title": "Phases",
           "type": "array"
         },
+        "secrets": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The only named secrets a run's shell commands get unless its start says otherwise (the workflow's `meta.secrets`); null for every secret the VM holds.",
+          "title": "Secrets"
+        },
         "whenToUse": {
           "default": "",
           "description": "When the workflow is the right choice; may be empty.",
@@ -12570,6 +12795,22 @@
           "title": "Retry Of",
           "type": "string"
         },
+        "secrets": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The names of the only secrets the run's shell commands got; null for every secret the VM held. A retry keeps them. Never a value.",
+          "title": "Secrets"
+        },
         "started_at": {
           "description": "When it started, in Unix epoch milliseconds.",
           "title": "Started At",
@@ -12659,6 +12900,26 @@
           "minLength": 1,
           "title": "Name",
           "type": "string"
+        },
+        "secrets": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "maxItems": 64,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The only named secrets the run's shell commands get (its agents' and its `tool()` calls'), by name: `[]` for none. Omit or null for the workflow's own `meta.secrets`, or every secret the VM holds when it declares none. A name the VM does not hold refuses the start.",
+          "title": "Secrets"
         }
       },
       "required": [
@@ -13670,7 +13931,7 @@
         "$ref": "#/defs/CreateScheduledTaskArgs"
       },
       "correlate": null,
-      "doc": "Schedule a task in this session's project: a prompt or a workflow, once or repeatedly.\n\n`description` is the prompt the agent runs; with `workflow` set,\nthe task starts that workflow (with `workflow_args` as its input)\ninstead, and `description` is the name it is listed under. When it\nruns: `when` as `/schedule` reads it (`in 30 minutes`,\n`daily at 9am`, `every 2 hours`\u2026), or `cron` as a five-field\nexpression; either is read in `time_zone`, the person's when\nempty. `retries` (0\u20135) tries a failed run again a minute later,\nas a new occurrence of the same series. `permission_mode` is Ask\nor Strict: Auto is the person's to set, in igni's window. Returns\nthe task. Fails when the time cannot be read or Auto is asked for.",
+      "doc": "Schedule a task in this session's project: a prompt or a workflow, once or repeatedly.\n\n`description` is the prompt the agent runs; with `workflow` set,\nthe task starts that workflow (with `workflow_args` as its input)\ninstead, and `description` is the name it is listed under. When it\nruns: `when` as `/schedule` reads it (`in 30 minutes`,\n`daily at 9am`, `every 2 hours`\u2026), or `cron` as a five-field\nexpression; either is read in `time_zone`, the person's when\nempty. `retries` (0\u20135) tries a failed run again a minute later,\nas a new occurrence of the same series. `secrets` holds every\nrun's shell commands to the named secrets only (left out: all the\nVM holds; a name it does not hold fails the run). `permission_mode` is Ask\nor Strict: Auto is the person's to set, in igni's window. Returns\nthe task. Fails when the time cannot be read or Auto is asked for.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",
@@ -14880,6 +15141,25 @@
       "summary": "List this session's MCP servers that need a first-use approval.",
       "timeout_seconds": 10
     },
+    "list_secret_names": {
+      "access": "client",
+      "area": "scheduler",
+      "args": {
+        "$ref": "#/defs/NoArgs"
+      },
+      "correlate": null,
+      "doc": "The names of the secrets this VM holds, sorted; never a value.\n\nThe organisation gives a VM its secrets (by group, app, profile and\nspace). A scheduled task's or a workflow run's `secrets` names some\nof them to hold its shell commands to those only.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/SecretNames"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "The names of the secrets this VM holds, sorted; never a value.",
+      "timeout_seconds": 10
+    },
     "list_session_states": {
       "access": "client",
       "area": "session_states",
@@ -15546,7 +15826,7 @@
         "by": "payload.workflow_run_id",
         "from": "result.workflow_run_id"
       },
-      "doc": "Start a workflow in this session and return its run id at once.\n\n`name` is the workflow (from `list_workflows`); `args` its\ninput, a JSON object the workflow reads as it defines. Returns the\n`workflow_run_id` and `name`. The run goes on in the\nbackground: each step it takes is pushed as `workflow_event`\ncarrying that id, ending with `workflow_completed` or\n`workflow_failed`. Fails when there is no such workflow or the\nworkflow runtime is missing.",
+      "doc": "Start a workflow in this session and return its run id at once.\n\n`name` is the workflow (from `list_workflows`); `args` its\ninput, a JSON object the workflow reads as it defines. Returns the\n`workflow_run_id` and `name`. The run goes on in the\nbackground: each step it takes is pushed as `workflow_event`\ncarrying that id, ending with `workflow_completed` or\n`workflow_failed`. `secrets` holds the run's shell commands to\nthe named secrets only (the workflow's `meta.secrets` when left\nout). Fails when there is no such workflow, the workflow runtime is\nmissing, or a named secret is not held.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",

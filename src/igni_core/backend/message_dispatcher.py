@@ -425,24 +425,46 @@ class MessageDispatcher:
         return None
 
     async def _on_hitl_response(self, message: msg.HITLResponse, req_id: str) -> None:
-        # Mirroring: dismiss the now-stale permission dialog on
-        # every other view before the resumed run starts streaming.
-        await self._transport.send(msg.RequirementResolved(requirement_id=message.requirement_id))
-        outcome = await self._stream(
-            self._backend.resolve_hitl(message.requirement_id, message.action, message.choice),
-            req_id,
+        decision = msg.HITLDecision(
+            requirement_id=message.requirement_id,
+            action=message.action,
+            choice=message.choice,
+            edited_args=message.edited_args,
         )
+        if not await self._announce_answers([decision], req_id):
+            return
+        if message.edited_args is not None:
+            stream = self._backend.resolve_hitl_batch([decision])
+        else:
+            stream = self._backend.resolve_hitl(
+                message.requirement_id, message.action, message.choice
+            )
+        outcome = await self._stream(stream, req_id)
         if outcome is _RunOutcome.ENDED:
             await self._run_queued()
 
     async def _on_hitl_response_batch(self, message: msg.HITLResponseBatch, req_id: str) -> None:
-        for decision in message.decisions:
-            await self._transport.send(
-                msg.RequirementResolved(requirement_id=decision.requirement_id)
-            )
+        if not await self._announce_answers(message.decisions, req_id):
+            return
         outcome = await self._stream(self._backend.resolve_hitl_batch(message.decisions), req_id)
         if outcome is _RunOutcome.ENDED:
             await self._run_queued()
+
+    async def _announce_answers(self, decisions: list[msg.HITLDecision], req_id: str) -> bool:
+        """Close the answered requests on every view, or say why an edit is refused.
+
+        Mirroring: the now-stale permission dialogs close on every other view
+        before the resumed run starts streaming. A refused edit answers
+        nothing, so the requests keep waiting and their dialogs stay open.
+        """
+        check = self._backend.check_hitl_answers(decisions)
+        if check.errors:
+            for error in check.errors:
+                await self._transport.send(error.model_copy(update={"id": req_id}))
+            return False
+        for resolved in check.resolved:
+            await self._transport.send(resolved)
+        return True
 
     async def _on_command(self, message: msg.Command, req_id: str) -> None:
         result = await self._backend.handle_command(message.text)

@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import TYPE_CHECKING, Any
 
 from igni_core.backend.agno_decision_applier import AgnoDecisionApplier
@@ -29,6 +29,7 @@ from igni_core.backend.hitl_tracer import HITLTracer
 from igni_core.backend.pause_handler import PauseHandler
 from igni_core.backend.pending_requirements_store import PendingRequirementsStore
 from igni_core.backend.schemas_hitl import (
+    HitlAnswerCheck,
     PausedRun,
     RequirementTool,
     ResolvedBatch,
@@ -39,6 +40,7 @@ from igni_core.backend.schemas_pause import PauseHandleResult
 from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.config.permission_eval import PermissionDecision
+from igni_core.core.hitl.editable_call import EditableCall
 from igni_core.core.hooks.permission_notices import PermissionNotices
 from igni_core.core.observability import OtelRuntime
 from igni_core.core.paths import MAIN_AGENT_NAME
@@ -115,6 +117,83 @@ class HitlController:
         return HitlPermissions(self._session)
 
     # ── Resolution ──────────────────────────────────────────────
+
+    def check_answers(self, decisions: list[msg.HITLDecision]) -> HitlAnswerCheck:
+        """Refuse a batch whose edits do not hold, or say how each request is answered.
+
+        A refused edit refuses the whole batch, so the person can answer again:
+        nothing is resolved and every request keeps waiting.
+        """
+        check = HitlAnswerCheck()
+        for d in decisions:
+            if d.edited_args is None:
+                check.resolved.append(msg.RequirementResolved(requirement_id=d.requirement_id))
+                continue
+            requirement = self._waiting_requirement(d.requirement_id)
+            if requirement is None:
+                # Answered elsewhere or withdrawn: ``resolve_batch`` says so as usual.
+                check.resolved.append(msg.RequirementResolved(requirement_id=d.requirement_id))
+                continue
+            why = self._edit_refusal(d, requirement)
+            if why:
+                check.errors.append(
+                    msg.Error(
+                        text=f"The edit to {d.requirement_id} was refused: {why}.",
+                        code=msg.ErrorCode.EDIT_REFUSED.value,
+                    )
+                )
+                continue
+            check.resolved.append(
+                msg.RequirementResolved(
+                    requirement_id=d.requirement_id,
+                    edited=True,
+                    original_args=dict(requirement.tool_execution.tool_args or {}),
+                    edited_args=dict(d.edited_args),
+                )
+            )
+        if check.errors:
+            check.resolved = []
+        return check
+
+    def _waiting_requirement(self, req_id: str) -> Any:
+        """The requirement ``req_id`` names while it waits: the main team's or a sub-agent's."""
+        entry = self._store.entry(req_id)
+        if entry is not None:
+            return entry.req
+        sub = self._session.sub_agent_hitl.pending.entry(req_id)
+        if sub is not None and not sub.event.is_set():
+            return sub.requirement
+        return None
+
+    def _edit_refusal(self, d: msg.HITLDecision, requirement: Any) -> str:
+        """Why ``d``'s edit may not run, or ``""``."""
+        if not msg.HITLAction(d.action).is_confirm():
+            return "an edit goes with `confirm`"
+        if d.choice not in ("", msg.HITLChoice.ONCE.value):
+            return "an edited call is approved `once`; no rule is saved for it"
+        return EditableCall.refusal(
+            requirement,
+            d.edited_args or {},
+            self._session.main_team,
+            getattr(self._session, "permission_evaluator", None),
+        )
+
+    def _apply_edit(self, d: msg.HITLDecision, requirement: Any, agent: str) -> None:
+        """Run ``requirement`` with ``d``'s edited arguments, and note the edit for the audit."""
+        if d.edited_args is None or not msg.HITLAction(d.action).is_confirm():
+            return
+        execution = requirement.tool_execution
+        original = dict(execution.tool_args or {})
+        execution.tool_args = dict(d.edited_args)
+        audit = getattr(self._session, "tool_audit", None)
+        if audit is not None:
+            audit.edited.record(str(execution.tool_name or ""), original, execution.tool_args)
+        _HITL_LLM_LOGGER.info(
+            "HITL %s: %s approved %s with edited arguments",
+            d.requirement_id,
+            agent,
+            execution.tool_name,
+        )
 
     async def resolve_batch(self, decisions: list[msg.HITLDecision]) -> AsyncIterator[msg.Message]:
         """Resolve every requirement from a multi-req pause in one shot.
@@ -254,7 +333,7 @@ class HitlController:
             # The wire carries the action as a plain string; the
             # coordinator reads it as the domain action it names.
             if await self._session.sub_agent_hitl.resolve(
-                d.requirement_id, msg.HITLAction(d.action)
+                d.requirement_id, msg.HITLAction(d.action), edit=self._sub_agent_edit(d)
             ):
                 # Sub-agent coordinator owns this req — drop any
                 # main-team entry under the same id.
@@ -283,6 +362,8 @@ class HitlController:
                     )
                 )
                 continue
+            if d.edited_args is not None:
+                self._apply_edit(d, entry.req, MAIN_AGENT_NAME)
             applied = _DECISION_APPLIER.apply(d, entry.req)
             if not applied.ok:
                 batch.errors.append(msg.Error(text=applied.reason))
@@ -300,6 +381,12 @@ class HitlController:
         if batch.run_id is not None:
             batch.requirements.extend(await self._store.drain_auto_resolved(batch.run_id))
         return batch
+
+    def _sub_agent_edit(self, d: msg.HITLDecision) -> Callable[[Any], None] | None:
+        """What the sub-agent coordinator calls on ``d``'s requirement before confirming it."""
+        if d.edited_args is None:
+            return None
+        return lambda requirement: self._apply_edit(d, requirement, "sub-agent")
 
     def _flip_mode(self, decisions: list[msg.HITLDecision]) -> msg.Error | None:
         """Apply the batch's mode switch, if a decision carries one.
