@@ -73,6 +73,19 @@ class McpApproval(BaseModel):
     )
 
 
+class McpSessionHeaders(BaseModel):
+    """The headers this session sends an MCP server on top of its own: their names only."""
+
+    name: str = Field(description="The server's name, as configured.")
+    header_names: list[str] = Field(
+        description="The headers this session adds, by name; their values are never sent back."
+    )
+    connected: bool = Field(description="`true` when the server is connected now.")
+    error: str = Field(
+        default="", description="Why the server did not reconnect with them; empty when it did."
+    )
+
+
 class MCPServerSummary(BaseModel):
     """An MCP server's name and whether it is connected.
 

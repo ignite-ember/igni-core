@@ -49,7 +49,8 @@ from igni_core.core.mcp.config import (
     MCPPolicy,
     MCPServerConfig,
 )
-from igni_core.core.mcp.naming import tool_name_prefix
+from igni_core.core.mcp.header_values import ResolvedHeaders
+from igni_core.core.mcp.http_binding import HttpMCPBinding
 from igni_core.core.mcp.notification_tap import McpNotificationRouter
 from igni_core.core.mcp.schemas import (
     MCPConnectResult,
@@ -61,6 +62,7 @@ from igni_core.core.mcp.stdio_binding import StdioMCPBinding
 from igni_core.core.mcp.tool_filter import MCPToolFilter
 from igni_core.core.mcp.tool_state import MCPToolStateStore
 from igni_core.core.network_policy import NetworkPolicy
+from igni_core.core.shell_secrets.holder import ShellSecrets
 
 if TYPE_CHECKING:
     from agno.tools.mcp import MCPTools
@@ -116,6 +118,7 @@ class MCPClientManager:
         stdio_binding: StdioMCPBinding | None = None,
         group_mcps_dir: Path | None = None,
         network_policy: NetworkPolicy | None = None,
+        http_binding: HttpMCPBinding | None = None,
     ):
         # ``group_mcps_dir`` is the org's, from the policy cache. It has
         # to arrive here: this is the loader whose result becomes
@@ -150,6 +153,10 @@ class MCPClientManager:
         self._stdio_binding = stdio_binding or StdioMCPBinding(
             StdioMCPBinding.default_errlog_path()
         )
+        self._http_binding = http_binding or HttpMCPBinding()
+        #: Headers this session adds to a server's own, by server: held in
+        #: memory only, and masked wherever a tool's output would show them.
+        self._session_headers: dict[str, dict[str, str]] = {}
         #: Notification methods outside the MCP specification, and who
         #: takes them — ``notifications/igni/notify`` from an extension
         #: is the first. Applied to every stdio connection opened here.
@@ -413,21 +420,13 @@ class MCPClientManager:
         Result with the transport type interpolated.
         """
         transport = str(getattr(config.type, "value", config.type))
-        if transport == "sse":
+        if transport in ("sse", "http"):
             if not config.url:
-                raise MCPConnectError("SSE transport requires a 'url' field")
-            # Same prefix the stdio path applies. Without it an SSE server's
-            # tools land under their bare MCP names, so a server exposing
-            # ``read_file`` or ``run_shell_command`` shadows — or is shadowed by
-            # — the built-in of that name, depending on registration order. The
-            # asymmetry was silent: stdio servers were namespaced, SSE servers
-            # were not, and nothing in the config hints that the transport
-            # decides it.
-            mcp_tools = _MCPTools(
-                url=config.url, transport="sse", tool_name_prefix=tool_name_prefix(name)
-            )
-            await mcp_tools.__aenter__()
-            return mcp_tools
+                raise MCPConnectError(f"{transport.upper()} transport requires a 'url' field")
+            headers = self._headers_for(name, config)
+            # Prefixed as the stdio path is: unprefixed, a server's ``read_file``
+            # would shadow — or be shadowed by — the built-in of that name.
+            return await self._http_binding.open(name, config, headers)
         if transport == "stdio":
             request_meta = self.extension_request_meta if config.source == "extension" else None
             return await self._stdio_binding.open(
@@ -436,26 +435,10 @@ class MCPClientManager:
         return None
 
     async def disconnect_all(self) -> None:
-        """Disconnect from all MCP servers.
-
-        SSE connections use anyio task groups internally.
-        During shutdown the exit may run in a different task
-        than the entry, causing RuntimeError from anyio's
-        cancel scope. For SSE clients we skip ``__aexit__``
-        entirely — the connection is abandoned and the OS
-        cleans up the socket on process exit.
-        """
+        """Disconnect from all MCP servers, each closed by the task that owns it."""
         for name, client in list(self._clients.items()):
-            # ``MCPTransport`` is a str-mixin enum, so ``==`` against the
-            # string literal works for both enum members and raw strings
-            # (config dicts loaded from disk). ``str(...)`` would render
-            # as ``"MCPTransport.sse"`` on the enum branch — wrong.
-            transport = getattr(self.configs.get(name), "type", "")
-            if transport == "sse":
-                # SSE async generators can't be closed across tasks.
-                # Just drop the reference — the OS reclaims the socket.
-                logger.debug("MCP '%s' (SSE) — abandoning connection", name)
-                continue
+            # Every connection lives in a task of its own (``OwnedConnection``),
+            # so it is closed from here whatever its transport.
             try:
                 await client.__aexit__(None, None, None)
             except BaseException as exc:
@@ -465,6 +448,7 @@ class MCPClientManager:
         # pre-disconnect one.
         for name in list(self._clients.keys()):
             self._tool_filter.forget(name)
+            ShellSecrets.unmask(self._mask_owner(name))
         self._clients.clear()
 
     async def disconnect_one(self, name: str) -> bool:
@@ -472,27 +456,66 @@ class MCPClientManager:
 
         Returns ``True`` if the server was previously connected
         and its connection closed, ``False`` if the server was
-        never in the connected set. A stdio connection is closed
-        by the task that owns it, so closing it from here is safe;
-        an SSE one is abandoned and the OS reclaims the socket.
+        never in the connected set. Every connection is closed by
+        the task that owns it, so closing it from here is safe.
         """
         client = self._clients.pop(name, None)
         if client is None:
             return False
         self._tool_filter.forget(name)
-        transport = getattr(self.configs.get(name), "type", "")
-        if transport == "sse":
-            logger.debug("MCP '%s' (SSE) — dropping connection reference", name)
-            return True
-        # A stdio connection is closed, from any task: it lives in a task of
-        # its own (``stdio_binding.OwnedStdioConnection``). Dropped instead,
-        # its server would outlive it, and mcp 2's client would hold the
-        # event loop open on exit.
+        # Every connection lives in a task of its own (``owned_connection``),
+        # so it is closed from any task. Dropped instead, its transport
+        # would outlive it and hold the event loop open on exit.
         try:
             await client.__aexit__(None, None, None)
         except BaseException as exc:  # noqa: BLE001 — a close never fails a disconnect
             logger.debug("MCP '%s' disconnect error (safe to ignore): %s", name, exc)
         return True
+
+    # ── Headers ───────────────────────────────────────────────────
+
+    def _headers_for(self, name: str, config: MCPServerConfig) -> dict[str, str]:
+        """The headers ``name`` connects with: its own, filled in, then this session's."""
+        resolved = ResolvedHeaders.of(config.headers)
+        if resolved.refusal:
+            raise MCPConnectError(f"MCP server '{name}': {resolved.refusal}")
+        headers = {**resolved.values, **self._session_headers.get(name, {})}
+        ShellSecrets.mask_also(
+            self._mask_owner(name),
+            {f"header:{name}/{key}": value for key, value in headers.items()},
+        )
+        return headers
+
+    def _mask_owner(self, name: str) -> str:
+        return f"mcp-headers:{id(self):x}:{name}"
+
+    async def set_session_headers(
+        self, name: str, headers: dict[str, str]
+    ) -> MCPConnectResult | None:
+        """Send ``headers`` to ``name`` from now on, in this session only; ``{}`` drops them.
+
+        Held in memory, never written. A connected server is reconnected
+        with them, and that connect's result comes back; ``None`` when the
+        server was not connected and takes them on its next connect.
+        """
+        config = self.configs.get(name)
+        if config is None:
+            raise ValueError(f"no MCP server {name!r}")
+        transport = str(getattr(config.type, "value", config.type))
+        if transport == "stdio":
+            raise ValueError(f"MCP server {name!r} runs over stdio, which carries no headers")
+        if headers:
+            self._session_headers[name] = dict(headers)
+        else:
+            self._session_headers.pop(name, None)
+            ShellSecrets.unmask(self._mask_owner(name))
+        if not await self.disconnect_one(name):
+            return None
+        return await self.connect(name)
+
+    def session_header_names(self, name: str) -> list[str]:
+        """The names of the headers this session adds to ``name``, never their values."""
+        return sorted(self._session_headers.get(name, {}))
 
     # ── Client lookup ─────────────────────────────────────────────
 

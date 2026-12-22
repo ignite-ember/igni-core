@@ -73,6 +73,8 @@ class RpcMethod(StrEnum):
     # terminal to answer the prompt on.
     LIST_MCP_APPROVALS = "list_mcp_approvals"
     SET_MCP_APPROVAL = "set_mcp_approval"
+    # Headers one session adds to an MCP server's own (the person's token).
+    SET_MCP_SESSION_HEADERS = "set_mcp_session_headers"
 
     # ── Session / status ──────────────────────────────────────────
     GET_SESSION_ID = "get_session_id"

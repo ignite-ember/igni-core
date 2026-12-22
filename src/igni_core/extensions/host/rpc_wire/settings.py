@@ -21,6 +21,11 @@ class ToolEnabledArgs(RpcArgs):
     enabled: bool
 
 
+class SessionHeadersArgs(RpcArgs):
+    server_name: str
+    headers: dict[str, str]
+
+
 class PluginNameArgs(RpcArgs):
     name: str
 
@@ -76,6 +81,7 @@ __all__ = [
     "SaveRuleArgs",
     "ServerNameArgs",
     "SwitchModelArgs",
+    "SessionHeadersArgs",
     "ToolEnabledArgs",
     "UpdatePluginArgs",
     "UrlArgs",

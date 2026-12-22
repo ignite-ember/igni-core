@@ -41,7 +41,7 @@ OPENABLE_SUFFIXES = frozenset(
 )
 
 #: The model's version. Semver; see the module docstring.
-SCHEMA_VERSION = "1.15.0"
+SCHEMA_VERSION = "1.16.0"
 
 # ── Permissions ───────────────────────────────────────────────────
 
@@ -1198,6 +1198,14 @@ TYPES = (
         field("server", "str", "The server the tool belongs to."),
         field("tool", "str", "The tool's name."),
         field("enabled", "bool", "Whether it is offered to the agent."),
+    ),
+    typedef(
+        "McpSessionHeaders",
+        "The headers one session adds to a server's own: their names, never their values.",
+        field("name", "str", "The server's name."),
+        field("header_names", "list[str]", "The headers this session adds, by name."),
+        field("connected", "bool", "Whether the server is connected now."),
+        field("error", "str", "Why it did not reconnect with them; empty when it did."),
     ),
     typedef(
         "PluginInfo",
@@ -2601,6 +2609,17 @@ OBJECTS = (
                 param("tool", "str", "The tool's name."),
                 param("on", "bool", "True to offer the tool, false to withhold it."),
                 result="McpToolToggle",
+            ),
+            method(
+                "set_session_headers",
+                "Send headers to an HTTP or SSE server in this session only: the person's token.",
+                param("name", "str", "The server to send them to."),
+                param(
+                    "headers",
+                    "dict[str, str]",
+                    "Header names and values, over the server's own; `{}` drops them.",
+                ),
+                result="McpSessionHeaders",
             ),
         ),
     ),

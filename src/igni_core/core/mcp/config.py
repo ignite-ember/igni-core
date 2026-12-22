@@ -6,7 +6,7 @@ import logging
 from enum import Enum
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from igni_core.core.paths import CONFIG_DIR, managed_policy_dir
 
@@ -18,6 +18,18 @@ class MCPTransport(str, Enum):
 
     stdio = "stdio"
     sse = "sse"
+    http = "http"
+
+    @classmethod
+    def of(cls, raw: object) -> object:
+        """``raw`` as a transport, taking the other clients' spellings of streamable HTTP."""
+        if isinstance(raw, str) and raw.replace("_", "-").lower() in _HTTP_SPELLINGS:
+            return cls.http
+        return raw
+
+
+#: How other clients' ``.mcp.json`` files name the streamable HTTP transport.
+_HTTP_SPELLINGS: frozenset[str] = frozenset({"http", "streamable-http", "streamablehttp"})
 
 
 # Stored file extension for per-server group policy MCP configs.
@@ -39,6 +51,12 @@ class MCPServerConfig(BaseModel):
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
     url: str = ""
+    headers: dict[str, str] = Field(default_factory=dict)
+    """HTTP headers sent to an ``sse`` or ``http`` server.
+
+    A value may name a held secret as ``${secret:NAME}`` or a variable of
+    igni's environment as ``${env:NAME}``; either is filled in when the
+    server connects and never written back."""
     cwd: str = ""
     """Working directory for a stdio server.
 
@@ -63,6 +81,11 @@ class MCPServerConfig(BaseModel):
     Group-policy servers sit above the user's home config and below
     anything the project declares, matching every other kind a group
     ships. Managed policy still outranks all of them."""
+
+    @field_validator("type", mode="before")
+    @classmethod
+    def _transport(cls, raw: object) -> object:
+        return MCPTransport.of(raw)
 
 
 class MCPPolicy(BaseModel):
@@ -210,6 +233,7 @@ class MCPConfigLoader:
                     args=config.get("args", []),
                     env=config.get("env", {}),
                     url=config.get("url", ""),
+                    headers=config.get("headers", {}),
                     source_path=str(path),
                     source=source,
                 )
@@ -273,6 +297,7 @@ class MCPConfigLoader:
                     args=config.get("args", []),
                     env=config.get("env", {}),
                     url=config.get("url", ""),
+                    headers=config.get("headers", {}),
                     source_path=str(path),
                     source="plugin",
                 )

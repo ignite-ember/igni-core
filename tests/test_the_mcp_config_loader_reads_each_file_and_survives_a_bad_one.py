@@ -49,7 +49,8 @@ def test_a_server_has_the_defaults_an_extension_relies_on() -> None:
     assert cfg.cwd == ""
     assert cfg.source_path == ""
     assert cfg.source == "user"
-    assert [t.value for t in MCPTransport] == ["stdio", "sse"]
+    assert cfg.headers == {}
+    assert [t.value for t in MCPTransport] == ["stdio", "sse", "http"]
 
 
 def test_an_entry_is_mapped_field_by_field_with_its_file_and_tier(

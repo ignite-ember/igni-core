@@ -8,7 +8,7 @@ igni connects to external MCP servers at session start and makes their tools ava
 
 To add an MCP server, create or edit `.mcp.json` in your project root (see below).
 
-> **Note:** Both **stdio** and **SSE** transports are supported. Set `"type": "sse"` with a `"url"` field for SSE servers.
+> **Note:** Three transports are supported: **stdio** (a local process), **streamable HTTP** (`"type": "http"`; `"streamable-http"` and `"streamableHttp"` are read the same) and **SSE** (`"type": "sse"`). The two HTTP ones take a `"url"` and optional `"headers"`.
 
 ## Configuration (.mcp.json)
 
@@ -25,6 +25,29 @@ Project-level MCP configuration lives in `.mcp.json` at the project root. This f
   }
 }
 ```
+
+### HTTP servers and their headers
+
+```json
+{
+  "mcpServers": {
+    "isora": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${secret:ISORA_TOKEN}",
+        "X-Tenant": "${env:TENANT_ID}"
+      }
+    }
+  }
+}
+```
+
+- A header value may name a secret the organisation gives this VM (`${secret:NAME}`) or a variable of igni's environment (`${env:NAME}`). They are filled in when the server connects and never written back. A server whose headers name something igni does not hold does not connect, and the reason names the placeholder, never a value.
+- **Per-session headers.** An app embedding igni can send a server headers for one session only, for example the signed-in person's own token: the `set_mcp_session_headers` RPC (`host.mcp.set_session_headers` in the host object model). They go on top of the configured ones and win over them, are held in that session's memory only, and a connected server is reconnected with them at once. `{}` drops them.
+- Header values, configured or per session, are masked as `[header:<server>/<name>]` wherever a tool's output would show them, as the shell's secrets are.
+- An air-gapped install checks an HTTP server's URL against the network policy, as it does an SSE one's.
+- OAuth sign-in to an MCP server is not supported; send a token as a header.
 
 ### Config Scopes
 
@@ -86,7 +109,7 @@ MCP Servers  2 connected / 3 total
 ## Security
 
 - **Tool filtering** -- the `mcp_servers` frontmatter field limits which agents can use which MCP tools
-- **Connection isolation** -- each MCP server runs in its own process
+- **Connection isolation** -- each stdio MCP server runs in its own process; every connection, whatever its transport, is opened and closed by a task of its own, so a disconnect always closes it
 
 ## Tracing
 
@@ -97,5 +120,6 @@ While igni exports to your OpenTelemetry collector ([Configuration](CONFIGURATIO
 - **Commit `.mcp.json`** to version control so the team shares the same integrations
 - **Use `.igni/.mcp.json`** for machine-specific servers (it is gitignored)
 - **Restrict MCP servers per agent** using the `mcp_servers` frontmatter field -- don't give every agent access to every server
-- **Prefer stdio** for local tools -- it requires no network configuration and is fully supported today
+- **Prefer stdio** for local tools -- it requires no network configuration
+- **Use streamable HTTP** for a remote server; SSE is the older transport
 

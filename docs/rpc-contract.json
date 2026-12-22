@@ -1796,7 +1796,7 @@
           "type": "array"
         },
         "host_schema_version": {
-          "default": "1.15.0",
+          "default": "1.16.0",
           "description": "The host object model's schema version this backend serves, which a client passes to the extension's pages so their SDK can check it.",
           "title": "Host Schema Version",
           "type": "string"
@@ -3841,6 +3841,66 @@
         "connected"
       ],
       "title": "McpServerStatus",
+      "type": "object"
+    },
+    "McpSessionHeaders": {
+      "description": "The headers this session sends an MCP server on top of its own: their names only.",
+      "properties": {
+        "connected": {
+          "description": "`true` when the server is connected now.",
+          "title": "Connected",
+          "type": "boolean"
+        },
+        "error": {
+          "default": "",
+          "description": "Why the server did not reconnect with them; empty when it did.",
+          "title": "Error",
+          "type": "string"
+        },
+        "header_names": {
+          "description": "The headers this session adds, by name; their values are never sent back.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Header Names",
+          "type": "array"
+        },
+        "name": {
+          "description": "The server's name, as configured.",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "header_names",
+        "connected"
+      ],
+      "title": "McpSessionHeaders",
+      "type": "object"
+    },
+    "McpSessionHeadersArgs": {
+      "description": "Arguments setting the headers this session sends an MCP server.",
+      "properties": {
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Header names and values, sent on top of the server's own and winning over them; `{}` drops what this session added.",
+          "title": "Headers",
+          "type": "object"
+        },
+        "server_name": {
+          "description": "The server's name in the MCP configuration.",
+          "title": "Server Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "server_name",
+        "headers"
+      ],
+      "title": "McpSessionHeadersArgs",
       "type": "object"
     },
     "McpToolEnabledArgs": {
@@ -15303,6 +15363,25 @@
       "streams": [],
       "summary": "Approve a configured MCP server, or withdraw its approval.",
       "timeout_seconds": 30
+    },
+    "set_mcp_session_headers": {
+      "access": "client",
+      "area": "mcp",
+      "args": {
+        "$ref": "#/defs/McpSessionHeadersArgs"
+      },
+      "correlate": null,
+      "doc": "Set the headers this session sends an `sse` or `http` MCP server.\n\n`server_name` names the server; `headers` are sent on top of the\nones its configuration gives, and win over them \u2014 the person's own\ntoken, say. They are held in this session's memory only: never\nwritten, never logged, and masked wherever a tool's output would\nshow them. A connected server is reconnected with them at once;\nanother takes them on its next connect. `{}` drops them. Returns\nthe header names (never their values), whether the server is\nconnected, and why a reconnect failed. Fails for a server not\nconfigured, and for a stdio server, which carries no headers.",
+      "duration": "network",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/McpSessionHeaders"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Set the headers this session sends an `sse` or `http` MCP server.",
+      "timeout_seconds": 60
     },
     "set_mcp_tool_enabled": {
       "access": "client",

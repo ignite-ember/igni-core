@@ -10,6 +10,7 @@ from igni_core.backend.schemas_mcp import (
     McpApproval,
     MCPServerSnapshot,
     MCPServerSummary,
+    McpSessionHeaders,
     MCPToolToggleResult,
 )
 from igni_core.core.session.schemas import McpInitResult, McpServerStatus
@@ -43,6 +44,18 @@ class McpApprovalArgs(BaseModel):
     server_name: str = Field(description="The server's name in the MCP configuration.")
     approved: bool = Field(
         description="`true` approves it; `false` withdraws its approval and disconnects it."
+    )
+
+
+class McpSessionHeadersArgs(BaseModel):
+    """Arguments setting the headers this session sends an MCP server."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    server_name: str = Field(description="The server's name in the MCP configuration.")
+    headers: dict[str, str] = Field(
+        description="Header names and values, sent on top of the server's own and winning over "
+        "them; `{}` drops what this session added."
     )
 
 
@@ -188,3 +201,24 @@ class McpRpcHandler(RpcHandler):
         which is always trusted. Only igni's window may call it.
         """
         return await self._controllers.mcp.set_approval(args.server_name, args.approved)
+
+    @rpc(
+        RpcMethod.SET_MCP_SESSION_HEADERS,
+        duration=RpcDuration.NETWORK,
+        args=McpSessionHeadersArgs,
+        scope=RpcScope.SESSION,
+    )
+    async def set_mcp_session_headers(self, args: McpSessionHeadersArgs) -> McpSessionHeaders:
+        """Set the headers this session sends an ``sse`` or ``http`` MCP server.
+
+        ``server_name`` names the server; ``headers`` are sent on top of the
+        ones its configuration gives, and win over them — the person's own
+        token, say. They are held in this session's memory only: never
+        written, never logged, and masked wherever a tool's output would
+        show them. A connected server is reconnected with them at once;
+        another takes them on its next connect. ``{}`` drops them. Returns
+        the header names (never their values), whether the server is
+        connected, and why a reconnect failed. Fails for a server not
+        configured, and for a stdio server, which carries no headers.
+        """
+        return await self._controllers.mcp.set_session_headers(args.server_name, args.headers)

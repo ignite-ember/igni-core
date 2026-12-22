@@ -166,6 +166,7 @@ RPC: dict[RpcMethod, str] = {
     RpcMethod.GET_MCP_SERVERS: "mcp.servers",
     RpcMethod.GET_MCP_SERVER_DETAILS: "mcp.details",
     RpcMethod.SET_MCP_TOOL_ENABLED: "mcp.set_tool_enabled",
+    RpcMethod.SET_MCP_SESSION_HEADERS: "mcp.set_session_headers",
     RpcMethod.GET_SESSION_ID: "chat.session_id",
     RpcMethod.GET_RUN_TIMEOUT: "chat.timeout",
     RpcMethod.GET_STATUS: "chat.status",

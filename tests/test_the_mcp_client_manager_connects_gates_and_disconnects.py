@@ -22,7 +22,6 @@ from igni_core.core.mcp import client as client_mod
 from igni_core.core.mcp.approval import MCPApprovalManager
 from igni_core.core.mcp.client import MCPClientManager, _no_tools_reason, _with_stderr
 from igni_core.core.mcp.config import MCPPolicy, MCPServerConfig, MCPTransport
-from igni_core.core.mcp.naming import tool_name_prefix
 from igni_core.core.network_policy import NetworkPolicy
 
 
@@ -74,8 +73,23 @@ class _Binding:
         return self.tail
 
 
+class _HttpBinding:
+    """Stands in for :class:`HttpMCPBinding`: records what it was asked to open."""
+
+    def __init__(self, client: _Client | Exception | None = None) -> None:
+        self.client = client if client is not None else _Client(("x",))
+        self.opened: list[tuple[str, MCPServerConfig, dict[str, str]]] = []
+
+    async def open(self, name: str, config: MCPServerConfig, headers: dict[str, str]) -> Any:
+        self.opened.append((name, config, headers))
+        if isinstance(self.client, Exception):
+            raise self.client
+        return self.client
+
+
 def _manager(tmp_path: Path, binding: _Binding | None = None, **kw: Any) -> MCPClientManager:
     kw.setdefault("policy", MCPPolicy())
+    kw.setdefault("http_binding", _HttpBinding())
     return MCPClientManager(
         project_dir=tmp_path,
         stdio_binding=binding or _Binding(),
@@ -255,8 +269,6 @@ class TestTheGate:
     async def test_an_internal_url_passes_the_air_gap(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        sse = _SseRecorder()
-        monkeypatch.setattr(client_mod, "_MCPTools", sse)
         mcp = _manager(
             tmp_path,
             network_policy=NetworkPolicy(air_gapped=True, internal_hosts=["mcp.corp.example"]),
@@ -301,66 +313,39 @@ class TestTheGate:
 # -- opening a transport --------------------------------------------------
 
 
-class _SseRecorder:
-    """Stands in for ``agno.tools.mcp.MCPTools`` when an SSE server is opened."""
-
-    instances: list[_SseRecorder]
-
-    def __init__(self, **kwargs: Any) -> None:
-        self.kwargs = kwargs
-        self.functions = {"x": _Entry("x")}
-        self.session = None
-        self.entered = 0
-        self.instances.append(self)
-
-    async def __aenter__(self) -> _SseRecorder:
-        self.entered += 1
-        return self
-
-    def __call__(self, **kwargs: Any) -> _SseRecorder:
-        return _SseRecorder(**kwargs)
-
-
-@pytest.fixture(autouse=True)
-def _sse_instances() -> None:
-    _SseRecorder.instances = []
-
-
 class TestOpeningATransport:
-    async def test_an_sse_server_gets_the_same_tool_prefix_a_stdio_one_does(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    async def test_an_sse_server_is_opened_by_the_http_binding_with_its_headers(
+        self, tmp_path: Path
     ) -> None:
-        monkeypatch.setattr(client_mod, "_MCPTools", _SseRecorder)
-        mcp = _manager(tmp_path)
+        http = _HttpBinding()
+        mcp = _manager(tmp_path, http_binding=http)
         mcp.register_server(
             MCPServerConfig(
                 name="remote",
                 type=MCPTransport.sse,
                 url="https://x.example/sse",
+                headers={"X-Team": "blue"},
                 source="extension",
             )
         )
 
         assert (await mcp.connect("remote")).ok
 
-        (opened,) = _SseRecorder.instances
-        assert opened.kwargs == {
-            "url": "https://x.example/sse",
-            "transport": "sse",
-            "tool_name_prefix": tool_name_prefix("remote"),
-        }
-        assert opened.kwargs["tool_name_prefix"] == "mcp_remote"
-        assert opened.entered == 1
+        ((name, config, headers),) = http.opened
+        assert (name, config.url, headers) == (
+            "remote",
+            "https://x.example/sse",
+            {"X-Team": "blue"},
+        )
 
-    async def test_an_sse_type_given_as_plain_text_is_still_sse(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(client_mod, "_MCPTools", _SseRecorder)
-        mcp = _manager(tmp_path)
+    async def test_an_sse_type_given_as_plain_text_is_still_sse(self, tmp_path: Path) -> None:
+        http = _HttpBinding()
+        mcp = _manager(tmp_path, http_binding=http)
         cfg = MCPServerConfig.model_construct(
             name="r",
             type="sse",
             url="https://x.example/sse",
+            headers={},
             source="extension",
             command="",
             args=[],
@@ -371,7 +356,15 @@ class TestOpeningATransport:
         mcp.register_server(cfg)
 
         assert (await mcp.connect("r")).ok
-        assert _SseRecorder.instances[0].kwargs["transport"] == "sse"
+        assert http.opened[0][1].type == "sse"
+
+    async def test_an_http_server_without_a_url_says_so(self, tmp_path: Path) -> None:
+        http = _HttpBinding()
+        mcp = _manager(tmp_path, http_binding=http)
+        mcp.register_server(MCPServerConfig(name="h", type="http", source="extension"))
+
+        assert (await mcp.connect("h")).reason == "HTTP transport requires a 'url' field"
+        assert http.opened == []
 
     async def test_an_unsupported_type_is_a_failure_naming_it(self, tmp_path: Path) -> None:
         mcp = _manager(tmp_path)
@@ -444,16 +437,13 @@ class TestOpeningATransport:
         assert (await mcp.connect("s")).reason == "spawn failed"
 
     async def test_an_sse_failure_never_borrows_a_stdio_servers_stderr(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path
     ) -> None:
-        class Down:
-            def __init__(self, **kw: Any) -> None: ...
-
-            async def __aenter__(self) -> None:
-                raise ConnectionError("refused")
-
-        monkeypatch.setattr(client_mod, "_MCPTools", Down)
-        mcp = _manager(tmp_path, _Binding(tail="stdio noise"))
+        mcp = _manager(
+            tmp_path,
+            _Binding(tail="stdio noise"),
+            http_binding=_HttpBinding(ConnectionError("refused")),
+        )
         mcp.register_server(
             MCPServerConfig(
                 name="r", type=MCPTransport.sse, url="https://x.example/sse", source="extension"
@@ -518,24 +508,24 @@ class TestDisconnecting:
             mcp._tool_filter.snapshot(name, c)  # type: ignore[arg-type]
         return mcp, clients
 
-    async def test_disconnect_all_closes_stdio_and_abandons_sse(self, tmp_path: Path) -> None:
+    async def test_disconnect_all_closes_stdio_and_sse_alike(self, tmp_path: Path) -> None:
         stdio, sse = _Client(), _Client()
         mcp, _ = await self._connected(tmp_path, a=stdio, b=sse)
         mcp.configs["b"] = MCPServerConfig(name="b", type=MCPTransport.sse, url="u")
 
         await mcp.disconnect_all()
 
-        assert (stdio.exited, sse.exited) == (1, 0)
+        assert (stdio.exited, sse.exited) == (1, 1)
         assert mcp.list_connected() == []
 
-    async def test_a_sse_type_held_as_plain_text_is_abandoned_too(self, tmp_path: Path) -> None:
+    async def test_a_sse_type_held_as_plain_text_is_closed_too(self, tmp_path: Path) -> None:
         sse = _Client()
         mcp, _ = await self._connected(tmp_path, b=sse)
         mcp.configs["b"] = MCPServerConfig.model_construct(name="b", type="sse")
 
         await mcp.disconnect_all()
 
-        assert sse.exited == 0
+        assert sse.exited == 1
 
     async def test_a_close_that_raises_even_a_cancellation_does_not_stop_the_rest(
         self, tmp_path: Path
@@ -592,13 +582,13 @@ class TestDisconnecting:
         assert await mcp.disconnect_one("a") is True
         assert mcp.list_connected() == []
 
-    async def test_disconnect_one_abandons_a_sse_connection(self, tmp_path: Path) -> None:
+    async def test_disconnect_one_closes_a_sse_connection(self, tmp_path: Path) -> None:
         sse = _Client()
         mcp, _ = await self._connected(tmp_path, b=sse)
         mcp.configs["b"] = MCPServerConfig(name="b", type=MCPTransport.sse, url="u")
 
         assert await mcp.disconnect_one("b") is True
-        assert sse.exited == 0
+        assert sse.exited == 1
         assert mcp.list_connected() == []
 
 

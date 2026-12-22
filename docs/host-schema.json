@@ -1,5 +1,5 @@
 {
-  "version": "1.15.0",
+  "version": "1.16.0",
   "permissions": [
     {
       "name": "app",
@@ -3033,6 +3033,36 @@
           "name": "enabled",
           "type": "bool",
           "doc": "Whether it is offered to the agent.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "McpSessionHeaders",
+      "doc": "The headers one session adds to a server's own: their names, never their values.",
+      "fields": [
+        {
+          "name": "name",
+          "type": "str",
+          "doc": "The server's name.",
+          "optional": false
+        },
+        {
+          "name": "header_names",
+          "type": "list[str]",
+          "doc": "The headers this session adds, by name.",
+          "optional": false
+        },
+        {
+          "name": "connected",
+          "type": "bool",
+          "doc": "Whether the server is connected now.",
+          "optional": false
+        },
+        {
+          "name": "error",
+          "type": "str",
+          "doc": "Why it did not reconnect with them; empty when it did.",
           "optional": false
         }
       ]
@@ -6952,6 +6982,29 @@
           ],
           "result": "McpToolToggle",
           "doc": "Offer or withhold one tool.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "set_session_headers",
+          "params": [
+            {
+              "name": "name",
+              "type": "str",
+              "doc": "The server to send them to.",
+              "optional": false
+            },
+            {
+              "name": "headers",
+              "type": "dict[str, str]",
+              "doc": "Header names and values, over the server's own; `{}` drops them.",
+              "optional": false
+            }
+          ],
+          "result": "McpSessionHeaders",
+          "doc": "Send headers to an HTTP or SSE server in this session only: the person's token.",
           "permission": null,
           "inherit_permission": true,
           "stage": 1,
