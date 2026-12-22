@@ -24,6 +24,7 @@ from igni_core.core.workspace_trust.policy import WorkspaceTrustConfig
 
 if TYPE_CHECKING:
     from igni_core.core.config.group_policy.pack import GroupPolicyPack
+    from igni_core.core.config.permission_eval.schemas import PermissionMode
 
 
 logger = logging.getLogger(__name__)
@@ -121,6 +122,10 @@ class OrganisationTiers:
         A pack without one, of any shape, asks: the safe side.
         """
         return getattr(self.group_pack(), "approvals", None)
+
+    def user_mode_limit(self) -> PermissionMode | None:
+        """The loosest mode the app's users may switch to, from the signed pack alone; ``None`` without one."""
+        return getattr(self.group_pack(), "user_mode_limit", None)
 
     def final_permission_fields(self) -> frozenset[str]:
         """The ``permissions`` fields either tier sets — final for every lower tier."""
