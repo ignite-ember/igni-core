@@ -6,10 +6,13 @@ from importlib.metadata import PackageNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from igni_core.backend.mode_refused import ModeRefusedError
 from igni_core.backend.rpc_binding import NoArgs, rpc
 from igni_core.backend.rpc_handlers.base import RpcHandler
 from igni_core.backend.schemas_hitl import ToolCallArgs
+from igni_core.backend.schemas_permission_mode import PermissionModeState, SetPermissionModeArgs
 from igni_core.backend.schemas_rpc import ModelRegistryResult, UpdateAvailable
+from igni_core.core.config.permission_eval.schemas import PermissionMode
 from igni_core.core.config.schemas.display import DisplayConfig
 from igni_core.core.config.tool_permissions import PermissionLevel
 from igni_core.core.utils.update_checker import PackageMetadata, UpdateChecker
@@ -115,6 +118,54 @@ class ModelsRpcHandler(RpcHandler):
         """
         return self._controllers.hitl.permissions.check(
             args.tool_name, args.func_name, args.tool_args
+        )
+
+    @rpc(
+        RpcMethod.GET_PERMISSION_MODE,
+        duration=RpcDuration.INSTANT,
+        args=NoArgs,
+        scope=RpcScope.SESSION,
+    )
+    def get_permission_mode(self, args: NoArgs) -> PermissionModeState:
+        """This session's permission mode, the mode it started in, and the modes it may take.
+
+        ``allowed`` lists the modes the organisation's managed settings, its
+        group policy and the VM's approvals policy let it switch to now;
+        ``locked_by`` says who limits them (``organisation``, ``group`` or
+        null). ``label`` is the name igni's window shows. Takes no arguments.
+        """
+        return self._mode_state()
+
+    @rpc(
+        RpcMethod.SET_PERMISSION_MODE,
+        duration=RpcDuration.INSTANT,
+        args=SetPermissionModeArgs,
+        scope=RpcScope.SESSION,
+    )
+    def set_permission_mode(self, args: SetPermissionModeArgs) -> PermissionModeState:
+        """Switch this session's permission mode, as the window's mode chip does.
+
+        ``mode`` is a wire value (``default``, ``plan``, ``acceptEdits``,
+        ``bypassPermissions``, ``dontAsk``, ``unchecked``). The policy is
+        never loosened: a mode it does not allow fails with
+        ``mode_refused`` and the reason. On a change every window gets the
+        ``permission_mode_changed`` push. Returns the session's mode state.
+        """
+        switch = self._ctx.backend.session.mode.set_permission_mode(args.mode)
+        if switch.refused:
+            raise ModeRefusedError(switch.text.removeprefix("Error: "))
+        return self._mode_state()
+
+    def _mode_state(self) -> PermissionModeState:
+        session = self._ctx.backend.session
+        modes = session.mode
+        current = PermissionMode(session.permission_mode_value)
+        return PermissionModeState(
+            mode=current.value,
+            label=PermissionModeState.LABELS[current],
+            started_in=modes.starting_mode.value,
+            allowed=[mode.value for mode in modes.allowed()],
+            locked_by=modes.locked_by(),
         )
 
     @rpc(

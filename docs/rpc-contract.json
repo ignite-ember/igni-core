@@ -1900,7 +1900,7 @@
           "type": "array"
         },
         "host_schema_version": {
-          "default": "1.17.0",
+          "default": "1.18.0",
           "description": "The host object model's schema version this backend serves, which a client passes to the extension's pages so their SDK can check it.",
           "title": "Host Schema Version",
           "type": "string"
@@ -5415,6 +5415,60 @@
       ],
       "title": "PermissionModeChangedPayload"
     },
+    "PermissionModeState": {
+      "additionalProperties": false,
+      "description": "The mode a session is in, where it started, and which modes the policy allows now.",
+      "properties": {
+        "allowed": {
+          "description": "The modes the organisation's policy lets this session switch to now.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed",
+          "type": "array"
+        },
+        "label": {
+          "description": "The mode's name as igni's window shows it, e.g. `Auto`.",
+          "title": "Label",
+          "type": "string"
+        },
+        "locked_by": {
+          "anyOf": [
+            {
+              "enum": [
+                "organisation",
+                "group"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who limits the modes: the organisation's managed settings, its group policy, or nobody (null).",
+          "title": "Locked By"
+        },
+        "mode": {
+          "description": "The mode now: `default`, `plan`, `acceptEdits`, `bypassPermissions`, `dontAsk` or `unchecked`.",
+          "title": "Mode",
+          "type": "string"
+        },
+        "started_in": {
+          "description": "The mode the session started in.",
+          "title": "Started In",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "label",
+        "started_in",
+        "allowed",
+        "locked_by"
+      ],
+      "title": "PermissionModeState",
+      "type": "object"
+    },
     "PickDirArgs": {
       "description": "Arguments for opening the operating system's folder picker.",
       "properties": {
@@ -7097,7 +7151,8 @@
         "unavailable",
         "not_ready",
         "cancelled",
-        "failed"
+        "failed",
+        "mode_refused"
       ],
       "title": "RpcErrorCode",
       "type": "string"
@@ -8970,6 +9025,23 @@
         "values"
       ],
       "title": "SetExtensionSettingsArgs",
+      "type": "object"
+    },
+    "SetPermissionModeArgs": {
+      "additionalProperties": false,
+      "description": "Arguments for switching a session's permission mode.",
+      "properties": {
+        "mode": {
+          "description": "The mode to switch to, by its wire value.",
+          "minLength": 1,
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "SetPermissionModeArgs",
       "type": "object"
     },
     "SetServerArgs": {
@@ -13262,6 +13334,7 @@
     "failed": "It was allowed and it went wrong. The sentence says what happened.",
     "forbidden": "This connection may not make the call: its standing, or the extension it speaks for, does not reach it.",
     "invalid": "The arguments do not fit the method: one is missing, unknown, or of the wrong type.",
+    "mode_refused": "The permission mode asked for is not allowed here: the organisation's managed settings or group policy keep the session stricter. The sentence says which.",
     "not_found": "What the call names does not exist: a file, a task, a run.",
     "not_ready": "igni cannot do it yet: what the call needs is still on its way (in the cloud, igni server's model list after the VM starts). Nothing changed; the same call made again shortly works.",
     "refused": "The call was understood and not done: a rule, a policy or the state of things said no. Nothing changed.",
@@ -14632,6 +14705,25 @@
       "summary": "List a session's messages whose run started but never finished.",
       "timeout_seconds": 30
     },
+    "get_permission_mode": {
+      "access": "client",
+      "area": "models",
+      "args": {
+        "$ref": "#/defs/NoArgs"
+      },
+      "correlate": null,
+      "doc": "This session's permission mode, the mode it started in, and the modes it may take.\n\n`allowed` lists the modes the organisation's managed settings, its\ngroup policy and the VM's approvals policy let it switch to now;\n`locked_by` says who limits them (`organisation`, `group` or\nnull). `label` is the name igni's window shows. Takes no arguments.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/PermissionModeState"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "This session's permission mode, the mode it started in, and the modes it may take.",
+      "timeout_seconds": 10
+    },
     "get_plugin_contents": {
       "access": "client",
       "area": "plugins",
@@ -15997,6 +16089,25 @@
       "streams": [],
       "summary": "Switch one MCP server's tool on or off for this project.",
       "timeout_seconds": 30
+    },
+    "set_permission_mode": {
+      "access": "client",
+      "area": "models",
+      "args": {
+        "$ref": "#/defs/SetPermissionModeArgs"
+      },
+      "correlate": null,
+      "doc": "Switch this session's permission mode, as the window's mode chip does.\n\n`mode` is a wire value (`default`, `plan`, `acceptEdits`,\n`bypassPermissions`, `dontAsk`, `unchecked`). The policy is\nnever loosened: a mode it does not allow fails with\n`mode_refused` and the reason. On a change every window gets the\n`permission_mode_changed` push. Returns the session's mode state.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/PermissionModeState"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Switch this session's permission mode, as the window's mode chip does.",
+      "timeout_seconds": 10
     },
     "set_plugin_enabled": {
       "access": "window",

@@ -1,5 +1,5 @@
 {
-  "version": "1.17.0",
+  "version": "1.18.0",
   "permissions": [
     {
       "name": "app",
@@ -1191,6 +1191,42 @@
           "name": "requirements",
           "type": "list[Approval]",
           "doc": "The requests it waits on.",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "PermissionModeState",
+      "doc": "A session's permission mode and what the policy lets it be.",
+      "fields": [
+        {
+          "name": "mode",
+          "type": "str",
+          "doc": "The mode now, by its wire value.",
+          "optional": false
+        },
+        {
+          "name": "label",
+          "type": "str",
+          "doc": "The mode's name as igni's window shows it, e.g. `Auto`.",
+          "optional": false
+        },
+        {
+          "name": "started_in",
+          "type": "str",
+          "doc": "The mode the session started in.",
+          "optional": false
+        },
+        {
+          "name": "allowed",
+          "type": "list[str]",
+          "doc": "The modes the policy lets the session switch to now.",
+          "optional": false
+        },
+        {
+          "name": "locked_by",
+          "type": "str | None",
+          "doc": "`organisation` (managed settings), `group` (group policy), or `None`.",
           "optional": false
         }
       ]
@@ -7682,6 +7718,33 @@
           ],
           "result": "None",
           "doc": "Save a permission rule.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "mode_state",
+          "params": [],
+          "result": "PermissionModeState",
+          "doc": "The mode now, the mode the session started in, and the modes it may take.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "set_mode",
+          "params": [
+            {
+              "name": "mode",
+              "type": "str",
+              "doc": "`default`, `plan`, `acceptEdits`, `bypassPermissions`, `dontAsk` or `unchecked`.",
+              "optional": false
+            }
+          ],
+          "result": "PermissionModeState",
+          "doc": "Switch the session's mode, as the mode chip does; never past the policy.",
           "permission": null,
           "inherit_permission": true,
           "stage": 1,

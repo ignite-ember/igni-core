@@ -288,6 +288,8 @@ Repeatable and deferred work.
 | `create_scheduled_task` | A cron task, a workflow task with `retries`; Auto refused. | `todo` |
 | `update_scheduled_task` | A pending task changed in full, its mode kept; a running one refused. | `todo` |
 | `delete_scheduled_task` | A series deleted, a running occurrence kept cancelled. | `todo` |
+| `get_permission_mode` | The mode, its chip name, the start mode, the modes the policy allows and who limits them. | `todo` |
+| `set_permission_mode` | A switch moves the mode and pushes `permission_mode_changed`; a mode the policy refuses answers `mode_refused`. | `todo` |
 | `list_secret_names` | The VM's secret names, sorted, for a task's or a run's `secrets`; never a value. | `todo` |
 | `start_scheduler` | Starting twice. Sweep: **answers** (`--mutating`). | `answers` |
 | `get_scheduled_task_runs` | A task with no runs; a recurring task's runs under any occurrence's id; a run whose session was deleted. Covered by `tests/test_a_scheduled_task_runs_in_a_session_of_its_own.py`. | `todo` |

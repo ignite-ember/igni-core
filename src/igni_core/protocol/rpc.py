@@ -227,6 +227,8 @@ class RpcMethod(StrEnum):
     # ── Permissions ──────────────────────────────────────────────
     CHECK_PERMISSION = "check_permission"
     SAVE_PERMISSION_RULE = "save_permission_rule"
+    GET_PERMISSION_MODE = "get_permission_mode"
+    SET_PERMISSION_MODE = "set_permission_mode"
 
     # ── Misc ──────────────────────────────────────────────────────
     CHECK_FOR_UPDATE = "check_for_update"

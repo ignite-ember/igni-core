@@ -41,7 +41,7 @@ OPENABLE_SUFFIXES = frozenset(
 )
 
 #: The model's version. Semver; see the module docstring.
-SCHEMA_VERSION = "1.17.0"
+SCHEMA_VERSION = "1.18.0"
 
 # ── Permissions ───────────────────────────────────────────────────
 
@@ -560,6 +560,19 @@ TYPES = (
         field("session_id", "str", "The session the run is in."),
         field("run_id", "str", "The run that is waiting."),
         field("requirements", "list[Approval]", "The requests it waits on."),
+    ),
+    typedef(
+        "PermissionModeState",
+        "A session's permission mode and what the policy lets it be.",
+        field("mode", "str", "The mode now, by its wire value."),
+        field("label", "str", "The mode's name as igni's window shows it, e.g. `Auto`."),
+        field("started_in", "str", "The mode the session started in."),
+        field("allowed", "list[str]", "The modes the policy lets the session switch to now."),
+        field(
+            "locked_by",
+            "str | None",
+            "`organisation` (managed settings), `group` (group policy), or `None`.",
+        ),
     ),
     typedef(
         "ApprovalResolved",
@@ -2927,6 +2940,22 @@ OBJECTS = (
                 "Save a permission rule.",
                 param("rule", "str", "What the rule matches, as the rules are written."),
                 param("level", "str", "`allow`, `ask` or `deny`."),
+            ),
+            method(
+                "mode_state",
+                "The mode now, the mode the session started in, and the modes it may take.",
+                result="PermissionModeState",
+            ),
+            method(
+                "set_mode",
+                "Switch the session's mode, as the mode chip does; never past the policy.",
+                param(
+                    "mode",
+                    "str",
+                    "`default`, `plan`, `acceptEdits`, `bypassPermissions`, `dontAsk` or "
+                    "`unchecked`.",
+                ),
+                result="PermissionModeState",
             ),
         ),
     ),

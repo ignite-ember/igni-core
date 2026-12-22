@@ -220,6 +220,8 @@ RPC: dict[RpcMethod, str] = {
     RpcMethod.TOGGLE_VERBOSE: "app.set_verbose",
     RpcMethod.CHECK_PERMISSION: "permissions.check",
     RpcMethod.SAVE_PERMISSION_RULE: "permissions.save_rule",
+    RpcMethod.GET_PERMISSION_MODE: "permissions.mode_state",
+    RpcMethod.SET_PERMISSION_MODE: "permissions.set_mode",
     RpcMethod.CHECK_FOR_UPDATE: "app.check_for_update",
     RpcMethod.COMPLETE_FILES: "workspace.complete",
     RpcMethod.RUN_SHELL: "processes.run",

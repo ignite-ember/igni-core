@@ -1,7 +1,7 @@
 # Wave 2: what changed on the wire and in the host object model
 
 Branch `feat/job-secrets-mcp-oauth-edit-approve`, on top of wave 1
-(`feat/mcp-http-schedules-retry-tool`). Host schema **1.17.0** (from 1.16.0);
+(`feat/mcp-http-schedules-retry-tool`). Host schema **1.18.0** (from 1.16.0; 1.17.0 for items 1–3, 1.18.0 with item 4);
 `docs/host-schema.json`, `docs/rpc-contract.json` and `docs/wire-schema.json`
 are regenerated. Nothing model-facing changed: no tool name, description,
 argument schema or prompt.
@@ -109,3 +109,19 @@ carry `editable`, `edited`, `original_args` and `edited_args`.
 types), sends `confirm` + `once` + `edited_args`, keeps the card open on an
 `edit_refused` error (showing its text), and shows "edited" on the resolved
 card (with before/after on expand).
+
+
+## 4. A session's permission mode, without slash commands
+
+| Where | Change |
+|---|---|
+| RPC `get_permission_mode` (session, no args) | → `PermissionModeState` |
+| RPC `set_permission_mode {mode}` (session) | → `PermissionModeState`; goes through the same coordinator as the slash commands and the mode chip, so managed settings, group policy, `allow_bypass` and the VM's approvals policy are never loosened. A refused or unknown mode fails with the new RPC error code **`mode_refused`** and the reason (no `Error:` prefix); nothing moves and no push is sent. A change sends `permission_mode_changed` as today. |
+| `PermissionModeState` | `mode` (wire value), `label` (the composer chip's name: `default` Execute, `plan` Plan, `acceptEdits` Accept edits, `bypassPermissions` Auto, `dontAsk` Don't ask, `unchecked` Unchecked), `started_in`, `allowed` (wire values the policy permits now), `locked_by` (`"organisation"` for managed settings, `"group"` for group policy or the VM's approvals policy, or null). |
+| `RpcErrorCode` | new `mode_refused`. |
+| Host `permissions.mode_state()` / `permissions.set_mode(mode)` | the two RPCs; host type `PermissionModeState`. |
+
+Labels are the composer chip's (`igni-app/clients/web/src/components/composer/permissionModes.ts`).
+The scheduled-task run view uses Ask/Auto/Strict for `default`/`bypassPermissions`/`dontAsk`,
+which differs from the chip for `default` (Execute) and `dontAsk` (Don't ask); a host showing
+both should pick one vocabulary.
