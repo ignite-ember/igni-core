@@ -483,6 +483,7 @@
       "role"
     ],
     "scheduled_run": [
+      "attempt",
       "clamped",
       "detail",
       "effective_mode",
@@ -494,13 +495,16 @@
       "occurrence_id",
       "outcome",
       "output_tokens",
+      "retry_of",
       "run_id",
       "session_deleted",
       "session_id",
       "task_id",
-      "title"
+      "title",
+      "workflow_run_id"
     ],
     "scheduled_task": [
+      "attempt",
       "created_at",
       "description",
       "due_at",
@@ -509,10 +513,14 @@
       "permission_mode",
       "recurrence",
       "result",
+      "retries",
+      "retry_of",
       "scheduled_at",
       "series_id",
       "status",
-      "time_zone"
+      "time_zone",
+      "workflow",
+      "workflow_args"
     ]
   }
 }

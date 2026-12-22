@@ -81,6 +81,8 @@ class PoolScheduledRuns(ScheduledRunLauncher):
             title=ScheduledRunSession.titled(task, fired_at),
             mode=task.permission_mode,
             now=fired_at,
+            attempt=task.attempt,
+            retry_of=task.retry_of,
         )
         handle = self._session(run)
         await handle.open(task, self._policy(self._project_dir))

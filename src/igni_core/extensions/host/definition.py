@@ -1490,6 +1490,11 @@ TYPES = (
         ),
         field("time_zone", "str", "The IANA zone `scheduled_at` is read in."),
         field("due_at", "str", "ISO 8601 in UTC, when it is next due."),
+        field("workflow", "str", "The workflow it starts instead of a prompt; empty for a prompt."),
+        field("workflow_args", "dict[str, json]", "The input the workflow is started with."),
+        field("retries", "int", "How many times a failed run is tried again; at most 5."),
+        field("attempt", "int", "0 for the task's own run; 1 and on for its retries."),
+        field("retry_of", "str", "The run this occurrence tries again; empty if none."),
     ),
     typedef(
         "ProcessRow",
@@ -2428,6 +2433,75 @@ OBJECTS = (
                 "cancel",
                 "Cancel a scheduled task.",
                 param("task_id", "str", "The scheduled task to cancel."),
+            ),
+            method(
+                "create",
+                "Schedule a prompt or a workflow, once or repeatedly.",
+                param("description", "str", "The prompt it runs; for a workflow, its listed name."),
+                param(
+                    "when",
+                    "str",
+                    "When it runs, as `/schedule` reads it: `in 30 minutes`, `daily at 9am`, "
+                    "`every 2 hours`.",
+                    optional=True,
+                ),
+                param(
+                    "cron",
+                    "str",
+                    "A five-field cron expression, in place of `when`.",
+                    optional=True,
+                ),
+                param(
+                    "time_zone", "str", "The IANA zone; the person's when left out.", optional=True
+                ),
+                param("workflow", "str", "A workflow to start instead of a prompt.", optional=True),
+                param("input", "dict[str, json]", "The workflow's input.", optional=True),
+                param("retries", "int", "Tries again a failed run, up to 5 times.", optional=True),
+                param(
+                    "permission_mode",
+                    "str",
+                    "`default` (Ask) or `dontAsk` (Strict); Auto is the person's.",
+                    optional=True,
+                ),
+                result="ScheduledTask",
+            ),
+            method(
+                "update",
+                "Change a pending scheduled task, given in full.",
+                param("task_id", "str", "The scheduled task to change."),
+                param("description", "str", "The prompt it runs; for a workflow, its listed name."),
+                param(
+                    "when",
+                    "str",
+                    "When it runs, as `/schedule` reads it: `in 30 minutes`, `daily at 9am`, "
+                    "`every 2 hours`.",
+                    optional=True,
+                ),
+                param(
+                    "cron",
+                    "str",
+                    "A five-field cron expression, in place of `when`.",
+                    optional=True,
+                ),
+                param(
+                    "time_zone", "str", "The IANA zone; the person's when left out.", optional=True
+                ),
+                param("workflow", "str", "A workflow to start instead of a prompt.", optional=True),
+                param("input", "dict[str, json]", "The workflow's input.", optional=True),
+                param("retries", "int", "Tries again a failed run, up to 5 times.", optional=True),
+                param(
+                    "permission_mode",
+                    "str",
+                    "`default` or `dontAsk`; left out, the task keeps its mode.",
+                    optional=True,
+                ),
+                result="ScheduledTask",
+            ),
+            method(
+                "delete",
+                "Delete a scheduled task and every occurrence of it.",
+                param("task_id", "str", "The scheduled task to delete."),
+                result="int",
             ),
         ),
     ),

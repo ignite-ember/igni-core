@@ -10,11 +10,13 @@ the sibling ``schemas_loop.py`` views make.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import Enum
+from typing import ClassVar
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, JsonValue, field_validator, model_validator
 
+from igni_core.core.scheduler.cron import CronSchedule
 from igni_core.core.scheduler.recurrence import Recurrence
 from igni_core.core.scheduler.run_mode import TaskRunMode
 from igni_core.core.scheduler.task_zone import TaskTimeZone
@@ -45,20 +47,27 @@ class TaskStatus(str, Enum):
         return self in (TaskStatus.pending, TaskStatus.running)
 
 
-# ``recurrence`` accepts only the canonical ``every N <unit>`` form (the
-# field validator below enforces it). User-facing phrases ("daily",
+# ``recurrence`` accepts only the canonical ``every N <unit>`` or
+# ``cron <five fields>`` form (the field validator below enforces it). User-facing phrases ("daily",
 # "weekly") must go through Recurrence.parse and be stored as
 # ``.canonical()``. After completion, the runner creates the next
 # occurrence automatically.
 class ScheduledTask(BaseModel):
-    """A prompt scheduled to run at a later time, once or repeatedly.
+    """A prompt or a workflow scheduled to run at a later time, once or repeatedly.
 
     When a recurring task completes, igni schedules its next occurrence
-    as a new task.
+    as a new task; a failed run is tried again as one more, while it has
+    retries left.
     """
 
+    #: The most retries a task may ask for.
+    MAX_RETRIES: ClassVar[int] = 5
+
     id: str = Field(description="Short identifier of the task (8 hex characters).")
-    description: str = Field(description="What the task does: the prompt igni runs when it is due.")
+    description: str = Field(
+        description="What the task does: the prompt igni runs when it is due, or the name a "
+        "workflow task is listed under."
+    )
     scheduled_at: datetime = Field(
         description="When the task is due to run, as a wall-clock time in its `time_zone`."
     )
@@ -77,8 +86,28 @@ class ScheduledTask(BaseModel):
     )
     recurrence: str = Field(
         default="",
-        description="Repeat pattern in the form `every N <minutes|hours|days|weeks>` (e.g. "
-        "`every 1 days`, `every 7 days`). Empty for a one-time task.",
+        description="Repeat pattern: `every N <minutes|hours|days|weeks>` (e.g. `every 1 days`), "
+        "or `cron <minute> <hour> <day> <month> <weekday>` read in `time_zone` (e.g. "
+        "`cron 0 9 * * 1-5`). Empty for a one-time task.",
+    )
+    workflow: str = Field(
+        default="",
+        description="The workflow the task starts instead of a prompt, by name; empty for a prompt.",
+    )
+    workflow_args: dict[str, JsonValue] = Field(
+        default_factory=dict, description="The input the workflow is started with."
+    )
+    retries: int = Field(
+        default=0,
+        ge=0,
+        le=5,
+        description="How many times a failed run is tried again, a minute apart; at most 5.",
+    )
+    attempt: int = Field(
+        default=0, ge=0, description="0 for the task's own run; 1 and on for its retries."
+    )
+    retry_of: str = Field(
+        default="", description="The `run_id` of the failed run this occurrence tries again."
     )
     series_id: str = Field(
         default="",
@@ -147,6 +176,31 @@ class ScheduledTask(BaseModel):
             permission_mode=self.permission_mode,
             series_id=self.series_id,
             due_at=due,
+            workflow=self.workflow,
+            workflow_args=self.workflow_args,
+            retries=self.retries,
+        )
+
+    #: How long a failed run waits before it is tried again.
+    RETRY_AFTER: ClassVar[timedelta] = timedelta(minutes=1)
+
+    def retry(self, failed_run_id: str, now: datetime) -> "ScheduledTask | None":
+        """One more try of this occurrence after ``failed_run_id``, or ``None`` with none left."""
+        if self.attempt >= self.retries:
+            return None
+        due = now.astimezone(UTC) + self.RETRY_AFTER
+        return ScheduledTask.new(
+            description=self.description,
+            scheduled_at=self.zone.to_wall(due),
+            time_zone=self.time_zone,
+            permission_mode=self.permission_mode,
+            series_id=self.series_id,
+            due_at=due,
+            workflow=self.workflow,
+            workflow_args=self.workflow_args,
+            retries=self.retries,
+            attempt=self.attempt + 1,
+            retry_of=failed_run_id,
         )
 
     @classmethod
@@ -160,6 +214,11 @@ class ScheduledTask(BaseModel):
         permission_mode: TaskRunMode = TaskRunMode.ASK,
         series_id: str = "",
         due_at: datetime | None = None,
+        workflow: str = "",
+        workflow_args: dict[str, JsonValue] | None = None,
+        retries: int = 0,
+        attempt: int = 0,
+        retry_of: str = "",
     ) -> "ScheduledTask":
         """Construct a fresh task with a generated 8-hex-char id.
 
@@ -182,6 +241,11 @@ class ScheduledTask(BaseModel):
             permission_mode=permission_mode,
             series_id=series_id,
             due_at=due_at,
+            workflow=workflow,
+            workflow_args=workflow_args or {},
+            retries=retries,
+            attempt=attempt,
+            retry_of=retry_of,
         )
 
     @field_validator("recurrence")
@@ -196,11 +260,16 @@ class ScheduledTask(BaseModel):
         the recurring task without an error at construction time.
         """
         if v and Recurrence.from_canonical(v) is None:
-            raise ValueError(f"recurrence must be canonical (e.g. 'every 1 days'), got {v!r}")
+            cron = CronSchedule.parse(v) if v.startswith("cron ") else None
+            if cron is None or cron.canonical() != v:
+                raise ValueError(
+                    f"recurrence must be canonical (e.g. 'every 1 days' or 'cron 0 9 * * 1-5'), "
+                    f"got {v!r}"
+                )
         return v
 
     @property
-    def recurrence_obj(self) -> Recurrence | None:
+    def recurrence_obj(self) -> Recurrence | CronSchedule | None:
         """Typed view of the persisted recurrence string.
 
         Returns ``None`` for one-shot tasks (``recurrence == ""``) so
@@ -209,4 +278,6 @@ class ScheduledTask(BaseModel):
         site. Replaces the old ``next_occurrence_from_recurrence``
         free-function — the operation now lives on the value object.
         """
+        if self.recurrence.startswith("cron "):
+            return CronSchedule.parse(self.recurrence)
         return Recurrence.from_canonical(self.recurrence)

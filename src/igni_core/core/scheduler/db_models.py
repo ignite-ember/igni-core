@@ -12,15 +12,17 @@ store that queries the table stays free of the conversion.
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Index, String, Text
+from sqlalchemy import DateTime, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
 from igni_core.core.db.scope import ScopedColumns
+from igni_core.core.scheduler.cron import CronSchedule
 from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
 from igni_core.core.scheduler.recurrence import Recurrence
 from igni_core.core.scheduler.run_mode import TaskRunMode
@@ -48,6 +50,12 @@ class ScheduledTaskModel(ScopedColumns, Base):
     due_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False), nullable=False, default=lambda ctx: _due_at_of(ctx)
     )
+    workflow: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    #: The workflow's input, as JSON.
+    workflow_args: Mapped[str] = mapped_column(Text, nullable=False, server_default="{}")
+    retries: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    retry_of: Mapped[str] = mapped_column(String, nullable=False, server_default="")
 
     # ── Mapping ───────────────────────────────────────────────────
 
@@ -71,6 +79,11 @@ class ScheduledTaskModel(ScopedColumns, Base):
             permission_mode=task.permission_mode.value,
             time_zone=task.time_zone,
             due_at=task.due.astimezone(UTC).replace(tzinfo=None),
+            workflow=task.workflow,
+            workflow_args=json.dumps(task.workflow_args),
+            retries=task.retries,
+            attempt=task.attempt,
+            retry_of=task.retry_of,
         )
 
     def to_task(self) -> ScheduledTask | None:
@@ -95,6 +108,11 @@ class ScheduledTaskModel(ScopedColumns, Base):
                 permission_mode=self._readable_mode(),
                 time_zone=self.time_zone or "",
                 due_at=self.due_at.replace(tzinfo=UTC) if self.due_at else None,
+                workflow=self.workflow or "",
+                workflow_args=json.loads(self.workflow_args or "{}"),
+                retries=self.retries or 0,
+                attempt=self.attempt or 0,
+                retry_of=self.retry_of or "",
             )
         except ValueError as exc:
             logger.warning("Skipping unreadable scheduler row %s: %s", self.id, exc)
@@ -131,7 +149,9 @@ class ScheduledTaskModel(ScopedColumns, Base):
         raw = self.recurrence or ""
         if not raw:
             return ""
-        recognised = Recurrence.from_canonical(raw) is not None
+        recognised = Recurrence.from_canonical(raw) is not None or (
+            raw.startswith("cron ") and CronSchedule.parse(raw) is not None
+        )
         if not recognised:
             logger.warning(
                 "Task %s holds an unrecognised recurrence %r — reading it as one-shot",

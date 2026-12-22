@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from igni_core.backend.rpc_binding import Correlation, NoArgs, RpcArgs, rpc
 from igni_core.backend.rpc_handlers.base import RpcHandler
@@ -13,6 +13,7 @@ from igni_core.core.scheduler.models import ScheduledTask
 from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.run_mode import TaskRunMode
 from igni_core.core.scheduler.run_record import ScheduledRun
+from igni_core.core.scheduler.task_spec import ScheduledTaskSpec
 from igni_core.protocol import messages as msg
 from igni_core.protocol.rpc import RpcDuration, RpcMethod, RpcScope
 from igni_core.protocol.schemas.enums import PushChannel
@@ -63,6 +64,37 @@ class ScheduledTaskModeArgs(RpcArgs):
         "asking; deny and ask rules and secret protection still hold) or `dontAsk` (Strict: "
         "refuse what is not allowed)."
     )
+
+
+class CreateScheduledTaskArgs(ScheduledTaskSpec):
+    """Arguments making a scheduled task."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class UpdateScheduledTaskArgs(ScheduledTaskSpec):
+    """Arguments changing a pending scheduled task: what it runs and when, in full."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    task_id: str = Field(description="The task's `id`, as `get_scheduled_tasks` lists it.")
+    permission_mode: TaskRunMode | None = Field(  # type: ignore[assignment]
+        default=None,
+        description="`default` (Ask) or `dontAsk` (Strict); omit to keep the task's mode.",
+    )
+
+    def spec(self) -> ScheduledTaskSpec:
+        """What the task becomes, without its id and mode."""
+        return ScheduledTaskSpec.model_validate(
+            self.model_dump(exclude={"task_id", "permission_mode"})
+        )
+
+
+class DeletedScheduledTask(BaseModel):
+    """What deleting a scheduled task removed."""
+
+    task_id: str = Field(description="The task asked about.")
+    removed: int = Field(description="How many of its occurrences were deleted.")
 
 
 class TimeZoneArgs(RpcArgs):
@@ -223,3 +255,63 @@ class SchedulerRpcHandler(RpcHandler):
         take the machine's zone. Fails for a name the zone database does not know.
         """
         return TimeZoneResult(time_zone=PersonTimeZone.shared().set(args.time_zone).name)
+
+    @rpc(
+        RpcMethod.CREATE_SCHEDULED_TASK,
+        duration=RpcDuration.IO,
+        args=CreateScheduledTaskArgs,
+        scope=RpcScope.SESSION,
+    )
+    async def create_scheduled_task(self, args: CreateScheduledTaskArgs) -> ScheduledTask:
+        """Schedule a task in this session's project: a prompt or a workflow, once or repeatedly.
+
+        ``description`` is the prompt the agent runs; with ``workflow`` set,
+        the task starts that workflow (with ``workflow_args`` as its input)
+        instead, and ``description`` is the name it is listed under. When it
+        runs: ``when`` as ``/schedule`` reads it (``in 30 minutes``,
+        ``daily at 9am``, ``every 2 hours``…), or ``cron`` as a five-field
+        expression; either is read in ``time_zone``, the person's when
+        empty. ``retries`` (0–5) tries a failed run again a minute later,
+        as a new occurrence of the same series. ``permission_mode`` is Ask
+        or Strict: Auto is the person's to set, in igni's window. Returns
+        the task. Fails when the time cannot be read or Auto is asked for.
+        """
+        return await self._controllers.loop.scheduler.create(args)
+
+    @rpc(
+        RpcMethod.UPDATE_SCHEDULED_TASK,
+        duration=RpcDuration.IO,
+        args=UpdateScheduledTaskArgs,
+        scope=RpcScope.SESSION,
+    )
+    async def update_scheduled_task(self, args: UpdateScheduledTaskArgs) -> ScheduledTask:
+        """Change a pending scheduled task: what it runs and when, given in full.
+
+        ``task_id`` is the task; the other arguments are as for
+        ``create_scheduled_task`` and replace what the task had. Its id and
+        series stay, and its mode unless ``permission_mode`` is given (Auto
+        cannot be). Returns the task as it now is. Fails for an id the
+        project has no task for, and for a task already running, finished
+        or cancelled.
+        """
+        return await self._controllers.loop.scheduler.update(
+            args.task_id, args.spec(), args.permission_mode
+        )
+
+    @rpc(
+        RpcMethod.DELETE_SCHEDULED_TASK,
+        duration=RpcDuration.IO,
+        args=ScheduledTaskArgs,
+        scope=RpcScope.SESSION,
+    )
+    async def delete_scheduled_task(self, args: ScheduledTaskArgs) -> DeletedScheduledTask:
+        """Delete a scheduled task and every occurrence of its series.
+
+        ``task_id`` is any occurrence's ``id``. A run going now is not
+        stopped but its occurrence is cancelled, so nothing is scheduled
+        after it. The runs' records stay (``get_scheduled_task_runs``).
+        Returns how many occurrences were deleted. Fails for an id the
+        project has no task for.
+        """
+        removed = await self._controllers.loop.scheduler.delete(args.task_id)
+        return DeletedScheduledTask(task_id=args.task_id, removed=removed)

@@ -163,6 +163,8 @@ def test_the_members_still_written_json_are_exactly_the_known_ones() -> None:
         "ProcessEvent.payload",
         "SettingsChange.values",
         "ModelEntry.thinking",
+        # A workflow's input is the workflow's own words, as `workflows.run(input)`.
+        "ScheduledTask.workflow_args",
         "ui.open_panel(params)",
         "ui.show_dialog()",
         "ui.show_dialog(spec)",
@@ -180,6 +182,8 @@ def test_the_members_still_written_json_are_exactly_the_known_ones() -> None:
         "chat.views.dispatch()",
         "chat.views.dispatch(params)",
         "workflows.run(input)",
+        "scheduler.create(input)",
+        "scheduler.update(input)",
         "workspace.read()",
         "workspace.list()",
         "workspace.complete()",

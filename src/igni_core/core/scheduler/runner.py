@@ -349,6 +349,8 @@ class SchedulerRunner:
                 session_id="",
                 title="",
                 mode=task.permission_mode,
+                attempt=task.attempt,
+                retry_of=task.retry_of,
             ).ended(RunOutcome.FAILED, str(exc))
             await self._finish(task, failed, reschedule=True)
             return
@@ -441,9 +443,29 @@ class SchedulerRunner:
         )
         # How the run ended, for the host that waited for it.
         SchedulerSignals.shared().ran(succeeded)
+        if run.outcome is RunOutcome.FAILED:
+            await self._retry(task, run)
         if reschedule:
             # Even after failure — the schedule continues.
             await self._reschedule_if_recurring(task.id)
+
+    async def _retry(self, task: ScheduledTask, run: ScheduledRun) -> None:
+        """Try a failed run again as one more occurrence, while the task has retries left.
+
+        A run that gave up on its approval is not tried again: nobody
+        answered, and asking again would not change that.
+        """
+        again = task.retry(run.run_id, datetime.now(UTC))
+        if again is None:
+            return
+        await self._store.add(again)
+        logger.info(
+            "Task %s failed; trying it again as %s (try %d of %d)",
+            task.id,
+            again.id,
+            again.attempt,
+            task.retries,
+        )
 
     @staticmethod
     def _notify(

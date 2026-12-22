@@ -427,6 +427,7 @@ Enables agents to schedule tasks for later or recurring execution. All agents wi
 **Time formats:**
 - One-shot: `"in 30 minutes"`, `"at 5pm"`, `"tomorrow"`, `"2026-12-25 14:00"`
 - Recurring: `"daily"`, `"daily at 9am"`, `"hourly"`, `"every 2 hours"`, `"weekly"`
+- Cron (`create_scheduled_task` only): `"0 9 * * 1-5"`
 
 A clock time keeps the time of day it names and is placed at its next
 occurrence: `"at 9am"` typed at 14:30 is tomorrow at 9:00, typed at 8:00 it
@@ -447,6 +448,26 @@ sessions of its last `scheduler.keep_runs` (30) runs.
 Strict (`dontAsk`), held at fire time to what the organisation allows. The
 agent's tool and `/schedule` always create Ask; only the person, in igni's
 window, changes it (`set_scheduled_task_mode`).
+
+**Made by a program.** An app (through the host object model,
+`host.scheduler.create/update/delete`) or any RPC client makes, changes and
+deletes tasks with `create_scheduled_task`, `update_scheduled_task` and
+`delete_scheduled_task`. These take more than the agent's tool does:
+
+- `cron` — a five-field cron expression (`minute hour day month weekday`,
+  e.g. `0 9 * * 1-5`), read in the task's time zone, in place of `when`.
+  Ranges, lists, steps and month/day names work; when both day fields are
+  set, a day matching either fires, as in cron.
+- `workflow` and `workflow_args` — the task starts that workflow
+  (`.igni/workflows/<name>.mjs`) in its run's session instead of a prompt.
+  The run ends as the workflow does: its result, or why it failed. The
+  workflow runs in the run's mode, like a prompt.
+- `retries` (0–5) — a failed run is tried again a minute later, as a new
+  occurrence of the same series that names the run it follows (`retry_of`,
+  `attempt`). A run that gave up on its approval is not tried again, nor a
+  cancelled task. A run igni stopped under (a restart) counts as failed, so
+  it is tried again too.
+- `permission_mode` — Ask or Strict. Auto stays the person's to set.
 
 **Configuration:**
 ```yaml

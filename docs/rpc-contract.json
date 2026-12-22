@@ -1147,6 +1147,90 @@
       "title": "ContextBreakdown",
       "type": "object"
     },
+    "CreateScheduledTaskArgs": {
+      "additionalProperties": false,
+      "description": "Arguments making a scheduled task.",
+      "properties": {
+        "cron": {
+          "default": "",
+          "description": "A five-field cron expression (`minute hour day month weekday`, e.g. `0 9 * * 1-5`), read in `time_zone`. Takes the place of `when`.",
+          "title": "Cron",
+          "type": "string"
+        },
+        "description": {
+          "description": "The prompt the agent runs; for a workflow task, the name it is listed under.",
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "permission_mode": {
+          "$ref": "#/defs/TaskRunMode",
+          "default": "default",
+          "description": "`default` (Ask: pause and ask) or `dontAsk` (Strict: refuse what is not allowed). Auto is the person's to set, in igni's window."
+        },
+        "retries": {
+          "default": 0,
+          "description": "How many times a failed run is tried again, a minute apart; at most 5.",
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Retries",
+          "type": "integer"
+        },
+        "time_zone": {
+          "default": "",
+          "description": "The IANA zone the times are read in; empty for the person's (`set_time_zone`).",
+          "title": "Time Zone",
+          "type": "string"
+        },
+        "when": {
+          "default": "",
+          "description": "When it runs, as the `/schedule` command reads it: `in 30 minutes`, `at 5pm`, `2026-03-20 14:00`, or a repeat such as `every 2 hours`, `daily at 9am`, `weekly`. Leave empty when `cron` is given.",
+          "title": "When",
+          "type": "string"
+        },
+        "workflow": {
+          "default": "",
+          "description": "A workflow to start instead of a prompt, by name; empty for none.",
+          "title": "Workflow",
+          "type": "string"
+        },
+        "workflow_args": {
+          "additionalProperties": {
+            "$ref": "#/defs/JsonValue"
+          },
+          "default": {},
+          "description": "The input the workflow is started with.",
+          "title": "Workflow Args",
+          "type": "object"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "CreateScheduledTaskArgs",
+      "type": "object"
+    },
+    "DeletedScheduledTask": {
+      "description": "What deleting a scheduled task removed.",
+      "properties": {
+        "removed": {
+          "description": "How many of its occurrences were deleted.",
+          "title": "Removed",
+          "type": "integer"
+        },
+        "task_id": {
+          "description": "The task asked about.",
+          "title": "Task Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "removed"
+      ],
+      "title": "DeletedScheduledTask",
+      "type": "object"
+    },
     "Dialog": {
       "description": "A dialog on screen: igni's own or an extension's. One at a time.",
       "properties": {
@@ -7251,6 +7335,12 @@
     "ScheduledRun": {
       "description": "One firing of a scheduled task, its session, and how it ended.",
       "properties": {
+        "attempt": {
+          "default": 0,
+          "description": "0 for a task's own run; 1 and on for a retry.",
+          "title": "Attempt",
+          "type": "integer"
+        },
         "clamped": {
           "default": false,
           "description": "True when the organisation's policy made the run stricter than its task asked.",
@@ -7336,6 +7426,12 @@
           "title": "Output Tokens",
           "type": "integer"
         },
+        "retry_of": {
+          "default": "",
+          "description": "The `run_id` of the failed run this one tried again; empty if none.",
+          "title": "Retry Of",
+          "type": "string"
+        },
         "run_id": {
           "description": "The run's id.",
           "title": "Run Id",
@@ -7368,6 +7464,12 @@
           "readOnly": true,
           "title": "Tokens",
           "type": "integer"
+        },
+        "workflow_run_id": {
+          "default": "",
+          "description": "For a task that starts a workflow: the run's `workflow_run_id` in its session.",
+          "title": "Workflow Run Id",
+          "type": "string"
         }
       },
       "required": [
@@ -7383,8 +7485,15 @@
       "type": "object"
     },
     "ScheduledTask": {
-      "description": "A prompt scheduled to run at a later time, once or repeatedly.\n\nWhen a recurring task completes, igni schedules its next occurrence\nas a new task.",
+      "description": "A prompt or a workflow scheduled to run at a later time, once or repeatedly.\n\nWhen a recurring task completes, igni schedules its next occurrence\nas a new task; a failed run is tried again as one more, while it has\nretries left.",
       "properties": {
+        "attempt": {
+          "default": 0,
+          "description": "0 for the task's own run; 1 and on for its retries.",
+          "minimum": 0,
+          "title": "Attempt",
+          "type": "integer"
+        },
         "created_at": {
           "description": "When the task was scheduled, in the machine's local time.",
           "format": "date-time",
@@ -7392,7 +7501,7 @@
           "type": "string"
         },
         "description": {
-          "description": "What the task does: the prompt igni runs when it is due.",
+          "description": "What the task does: the prompt igni runs when it is due, or the name a workflow task is listed under.",
           "title": "Description",
           "type": "string"
         },
@@ -7428,7 +7537,7 @@
         },
         "recurrence": {
           "default": "",
-          "description": "Repeat pattern in the form `every N <minutes|hours|days|weeks>` (e.g. `every 1 days`, `every 7 days`). Empty for a one-time task.",
+          "description": "Repeat pattern: `every N <minutes|hours|days|weeks>` (e.g. `every 1 days`), or `cron <minute> <hour> <day> <month> <weekday>` read in `time_zone` (e.g. `cron 0 9 * * 1-5`). Empty for a one-time task.",
           "title": "Recurrence",
           "type": "string"
         },
@@ -7436,6 +7545,20 @@
           "default": "",
           "description": "Output of the run once it completed. Empty until then.",
           "title": "Result",
+          "type": "string"
+        },
+        "retries": {
+          "default": 0,
+          "description": "How many times a failed run is tried again, a minute apart; at most 5.",
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Retries",
+          "type": "integer"
+        },
+        "retry_of": {
+          "default": "",
+          "description": "The `run_id` of the failed run this occurrence tries again.",
+          "title": "Retry Of",
           "type": "string"
         },
         "scheduled_at": {
@@ -7460,6 +7583,21 @@
           "description": "The IANA time zone `scheduled_at` is read in, e.g. `Europe/Amsterdam`; empty means the machine's own zone.",
           "title": "Time Zone",
           "type": "string"
+        },
+        "workflow": {
+          "default": "",
+          "description": "The workflow the task starts instead of a prompt, by name; empty for a prompt.",
+          "title": "Workflow",
+          "type": "string"
+        },
+        "workflow_args": {
+          "additionalProperties": {
+            "$ref": "#/defs/JsonValue"
+          },
+          "default": {},
+          "description": "The input the workflow is started with.",
+          "title": "Workflow Args",
+          "type": "object"
         }
       },
       "required": [
@@ -10748,6 +10886,82 @@
       "title": "UpdatePluginArgs",
       "type": "object"
     },
+    "UpdateScheduledTaskArgs": {
+      "additionalProperties": false,
+      "description": "Arguments changing a pending scheduled task: what it runs and when, in full.",
+      "properties": {
+        "cron": {
+          "default": "",
+          "description": "A five-field cron expression (`minute hour day month weekday`, e.g. `0 9 * * 1-5`), read in `time_zone`. Takes the place of `when`.",
+          "title": "Cron",
+          "type": "string"
+        },
+        "description": {
+          "description": "The prompt the agent runs; for a workflow task, the name it is listed under.",
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "permission_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/defs/TaskRunMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`default` (Ask) or `dontAsk` (Strict); omit to keep the task's mode."
+        },
+        "retries": {
+          "default": 0,
+          "description": "How many times a failed run is tried again, a minute apart; at most 5.",
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Retries",
+          "type": "integer"
+        },
+        "task_id": {
+          "description": "The task's `id`, as `get_scheduled_tasks` lists it.",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "time_zone": {
+          "default": "",
+          "description": "The IANA zone the times are read in; empty for the person's (`set_time_zone`).",
+          "title": "Time Zone",
+          "type": "string"
+        },
+        "when": {
+          "default": "",
+          "description": "When it runs, as the `/schedule` command reads it: `in 30 minutes`, `at 5pm`, `2026-03-20 14:00`, or a repeat such as `every 2 hours`, `daily at 9am`, `weekly`. Leave empty when `cron` is given.",
+          "title": "When",
+          "type": "string"
+        },
+        "workflow": {
+          "default": "",
+          "description": "A workflow to start instead of a prompt, by name; empty for none.",
+          "title": "Workflow",
+          "type": "string"
+        },
+        "workflow_args": {
+          "additionalProperties": {
+            "$ref": "#/defs/JsonValue"
+          },
+          "default": {},
+          "description": "The input the workflow is started with.",
+          "title": "Workflow Args",
+          "type": "object"
+        }
+      },
+      "required": [
+        "description",
+        "task_id"
+      ],
+      "title": "UpdateScheduledTaskArgs",
+      "type": "object"
+    },
     "UploadAttachmentArgs": {
       "description": "Arguments for uploading a file to attach to a message.",
       "properties": {
@@ -13409,6 +13623,44 @@
       "summary": "Estimate how many tokens this session's conversation takes up.",
       "timeout_seconds": 30
     },
+    "create_scheduled_task": {
+      "access": "client",
+      "area": "scheduler",
+      "args": {
+        "$ref": "#/defs/CreateScheduledTaskArgs"
+      },
+      "correlate": null,
+      "doc": "Schedule a task in this session's project: a prompt or a workflow, once or repeatedly.\n\n`description` is the prompt the agent runs; with `workflow` set,\nthe task starts that workflow (with `workflow_args` as its input)\ninstead, and `description` is the name it is listed under. When it\nruns: `when` as `/schedule` reads it (`in 30 minutes`,\n`daily at 9am`, `every 2 hours`\u2026), or `cron` as a five-field\nexpression; either is read in `time_zone`, the person's when\nempty. `retries` (0\u20135) tries a failed run again a minute later,\nas a new occurrence of the same series. `permission_mode` is Ask\nor Strict: Auto is the person's to set, in igni's window. Returns\nthe task. Fails when the time cannot be read or Auto is asked for.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/ScheduledTask"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Schedule a task in this session's project: a prompt or a workflow, once or repeatedly.",
+      "timeout_seconds": 30
+    },
+    "delete_scheduled_task": {
+      "access": "client",
+      "area": "scheduler",
+      "args": {
+        "$ref": "#/defs/ScheduledTaskArgs"
+      },
+      "correlate": null,
+      "doc": "Delete a scheduled task and every occurrence of its series.\n\n`task_id` is any occurrence's `id`. A run going now is not\nstopped but its occurrence is cancelled, so nothing is scheduled\nafter it. The runs' records stay (`get_scheduled_task_runs`).\nReturns how many occurrences were deleted. Fails for an id the\nproject has no task for.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/DeletedScheduledTask"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Delete a scheduled task and every occurrence of its series.",
+      "timeout_seconds": 30
+    },
     "deliver_service_events": {
       "access": "platform",
       "area": "platform_calls",
@@ -15827,6 +16079,25 @@
       "streams": [],
       "summary": "Move an installed plugin to another commit.",
       "timeout_seconds": 600
+    },
+    "update_scheduled_task": {
+      "access": "client",
+      "area": "scheduler",
+      "args": {
+        "$ref": "#/defs/UpdateScheduledTaskArgs"
+      },
+      "correlate": null,
+      "doc": "Change a pending scheduled task: what it runs and when, given in full.\n\n`task_id` is the task; the other arguments are as for\n`create_scheduled_task` and replace what the task had. Its id and\nseries stay, and its mode unless `permission_mode` is given (Auto\ncannot be). Returns the task as it now is. Fails for an id the\nproject has no task for, and for a task already running, finished\nor cancelled.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/ScheduledTask"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Change a pending scheduled task: what it runs and when, given in full.",
+      "timeout_seconds": 30
     },
     "upload_attachment": {
       "access": "client",

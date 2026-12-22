@@ -10,12 +10,14 @@ from igni_core.core.scheduler.models import ScheduledTask
 from igni_core.extensions.host.errors import HostModelError
 from igni_core.extensions.host.members.base import Members
 from igni_core.extensions.host.members.call import Call
-from igni_core.extensions.host.members.reads import read_answers
+from igni_core.extensions.host.members.reads import read_answer, read_answers
 from igni_core.extensions.host.members.tag import call, get
 from igni_core.extensions.host.rpc_wire.work import (
+    CreateTaskArgs,
     ExecuteTaskArgs,
     ScheduledTaskArgs,
     ScheduledTasksArgs,
+    UpdateTaskArgs,
 )
 from igni_core.extensions.host.spec import ErrorCode
 from igni_core.protocol.rpc import RpcMethod
@@ -45,6 +47,32 @@ class SchedulerMembers(Members):
         args = ScheduledTaskArgs(task_id=c.params["task_id"])
         await self.rpc(RpcMethod.CANCEL_SCHEDULED_TASK, args, c=c)
 
+    @call("scheduler.create")
+    async def create(self, c: Call) -> ScheduledTask:
+        args = CreateTaskArgs(**_task_fields(c.params))
+        return read_answer(
+            ScheduledTask,
+            await self.rpc(RpcMethod.CREATE_SCHEDULED_TASK, args, c=c),
+            method="scheduler.create",
+        )
+
+    @call("scheduler.update")
+    async def update(self, c: Call) -> ScheduledTask:
+        fields = _task_fields(c.params)
+        fields["permission_mode"] = c.params.get("permission_mode")
+        args = UpdateTaskArgs(task_id=str(c.params["task_id"]), **fields)
+        return read_answer(
+            ScheduledTask,
+            await self.rpc(RpcMethod.UPDATE_SCHEDULED_TASK, args, c=c),
+            method="scheduler.update",
+        )
+
+    @call("scheduler.delete")
+    async def delete(self, c: Call) -> int:
+        args = ScheduledTaskArgs(task_id=c.params["task_id"])
+        deleted = await self.rpc(RpcMethod.DELETE_SCHEDULED_TASK, args, c=c)
+        return int(deleted["removed"])
+
     async def _tasks(self, c: Call) -> list[ScheduledTask]:
         """The scheduled tasks, read through the model that carries them."""
         return read_answers(ScheduledTask, await self._listing(c), method="scheduler.tasks")
@@ -60,6 +88,20 @@ class SchedulerMembers(Members):
                 f"scheduler.tasks answered with {type(found).__name__}, not a list",
             )
         return found
+
+
+def _task_fields(params: dict) -> dict:
+    """The task a call describes, as the backend's arguments name it."""
+    return {
+        "description": str(params["description"]),
+        "when": str(params.get("when") or ""),
+        "cron": str(params.get("cron") or ""),
+        "time_zone": str(params.get("time_zone") or ""),
+        "workflow": str(params.get("workflow") or ""),
+        "workflow_args": dict(params.get("input") or {}),
+        "retries": int(params.get("retries") or 0),
+        "permission_mode": str(params.get("permission_mode") or "default"),
+    }
 
 
 __all__ = ["SchedulerMembers"]

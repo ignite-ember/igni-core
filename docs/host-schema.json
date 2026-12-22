@@ -4006,6 +4006,36 @@
           "type": "str",
           "doc": "ISO 8601 in UTC, when it is next due.",
           "optional": false
+        },
+        {
+          "name": "workflow",
+          "type": "str",
+          "doc": "The workflow it starts instead of a prompt; empty for a prompt.",
+          "optional": false
+        },
+        {
+          "name": "workflow_args",
+          "type": "dict[str, json]",
+          "doc": "The input the workflow is started with.",
+          "optional": false
+        },
+        {
+          "name": "retries",
+          "type": "int",
+          "doc": "How many times a failed run is tried again; at most 5.",
+          "optional": false
+        },
+        {
+          "name": "attempt",
+          "type": "int",
+          "doc": "0 for the task's own run; 1 and on for its retries.",
+          "optional": false
+        },
+        {
+          "name": "retry_of",
+          "type": "str",
+          "doc": "The run this occurrence tries again; empty if none.",
+          "optional": false
         }
       ]
     },
@@ -6507,6 +6537,147 @@
           ],
           "result": "None",
           "doc": "Cancel a scheduled task.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "create",
+          "params": [
+            {
+              "name": "description",
+              "type": "str",
+              "doc": "The prompt it runs; for a workflow, its listed name.",
+              "optional": false
+            },
+            {
+              "name": "when",
+              "type": "str",
+              "doc": "When it runs, as `/schedule` reads it: `in 30 minutes`, `daily at 9am`, `every 2 hours`.",
+              "optional": true
+            },
+            {
+              "name": "cron",
+              "type": "str",
+              "doc": "A five-field cron expression, in place of `when`.",
+              "optional": true
+            },
+            {
+              "name": "time_zone",
+              "type": "str",
+              "doc": "The IANA zone; the person's when left out.",
+              "optional": true
+            },
+            {
+              "name": "workflow",
+              "type": "str",
+              "doc": "A workflow to start instead of a prompt.",
+              "optional": true
+            },
+            {
+              "name": "input",
+              "type": "dict[str, json]",
+              "doc": "The workflow's input.",
+              "optional": true
+            },
+            {
+              "name": "retries",
+              "type": "int",
+              "doc": "Tries again a failed run, up to 5 times.",
+              "optional": true
+            },
+            {
+              "name": "permission_mode",
+              "type": "str",
+              "doc": "`default` (Ask) or `dontAsk` (Strict); Auto is the person's.",
+              "optional": true
+            }
+          ],
+          "result": "ScheduledTask",
+          "doc": "Schedule a prompt or a workflow, once or repeatedly.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "update",
+          "params": [
+            {
+              "name": "task_id",
+              "type": "str",
+              "doc": "The scheduled task to change.",
+              "optional": false
+            },
+            {
+              "name": "description",
+              "type": "str",
+              "doc": "The prompt it runs; for a workflow, its listed name.",
+              "optional": false
+            },
+            {
+              "name": "when",
+              "type": "str",
+              "doc": "When it runs, as `/schedule` reads it: `in 30 minutes`, `daily at 9am`, `every 2 hours`.",
+              "optional": true
+            },
+            {
+              "name": "cron",
+              "type": "str",
+              "doc": "A five-field cron expression, in place of `when`.",
+              "optional": true
+            },
+            {
+              "name": "time_zone",
+              "type": "str",
+              "doc": "The IANA zone; the person's when left out.",
+              "optional": true
+            },
+            {
+              "name": "workflow",
+              "type": "str",
+              "doc": "A workflow to start instead of a prompt.",
+              "optional": true
+            },
+            {
+              "name": "input",
+              "type": "dict[str, json]",
+              "doc": "The workflow's input.",
+              "optional": true
+            },
+            {
+              "name": "retries",
+              "type": "int",
+              "doc": "Tries again a failed run, up to 5 times.",
+              "optional": true
+            },
+            {
+              "name": "permission_mode",
+              "type": "str",
+              "doc": "`default` or `dontAsk`; left out, the task keeps its mode.",
+              "optional": true
+            }
+          ],
+          "result": "ScheduledTask",
+          "doc": "Change a pending scheduled task, given in full.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "delete",
+          "params": [
+            {
+              "name": "task_id",
+              "type": "str",
+              "doc": "The scheduled task to delete.",
+              "optional": false
+            }
+          ],
+          "result": "int",
+          "doc": "Delete a scheduled task and every occurrence of it.",
           "permission": null,
           "inherit_permission": true,
           "stage": 1,

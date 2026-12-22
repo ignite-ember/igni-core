@@ -200,6 +200,9 @@ class RpcMethod(StrEnum):
     GET_SCHEDULED_TASK_RUNS = "get_scheduled_task_runs"
     SET_SCHEDULED_TASK_MODE = "set_scheduled_task_mode"
     SET_TIME_ZONE = "set_time_zone"
+    CREATE_SCHEDULED_TASK = "create_scheduled_task"
+    UPDATE_SCHEDULED_TASK = "update_scheduled_task"
+    DELETE_SCHEDULED_TASK = "delete_scheduled_task"
 
     # ── Auth / models / config ───────────────────────────────────
     LOGIN = "login"
