@@ -280,7 +280,14 @@ async def test_an_agent_request_is_answered_from_the_team_and_never_published_as
         "summarise", stream=False, session_id="s-1:workflow:wf_1"
     )
     assert proc.stdin.lines == [
-        {"type": "agent_response", "id": "req_a", "ok": True, "result": "done", "error": None}
+        {
+            "type": "agent_response",
+            "id": "req_a",
+            "ok": True,
+            "result": "done",
+            "error": None,
+            "retryable": False,
+        }
     ]
     assert session.appended == []
 
@@ -700,7 +707,7 @@ async def test_a_started_run_is_live_with_a_fresh_id_for_the_sessions_own_id_and
     assert runner.has_live_runs()
     assert [lease.holder for lease in activity.busy()] == [f"workflow:{result.workflow_run_id}"]
     kwargs = runner._runtime.start.await_args.kwargs  # type: ignore[attr-defined]  # noqa: SLF001
-    assert kwargs == {"session_id": "s-real", "args": {"k": [1, {"z": None}]}}
+    assert kwargs == {"session_id": "s-real", "args": {"k": [1, {"z": None}]}, "retry_of": ""}
     proc.stdout.close()
     proc.exit(0)
     await _until(lambda: not runner.has_live_runs())

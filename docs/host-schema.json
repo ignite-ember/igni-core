@@ -6462,6 +6462,23 @@
           "inherit_permission": true,
           "stage": 1,
           "elsewhere": null
+        },
+        {
+          "name": "retry",
+          "params": [
+            {
+              "name": "workflow_run_id",
+              "type": "str",
+              "doc": "The run to try again.",
+              "optional": false
+            }
+          ],
+          "result": "WorkflowRun",
+          "doc": "Run a failed, cancelled or interrupted run again, from the top.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
         }
       ]
     },

@@ -13,6 +13,7 @@ from igni_core.backend.rpc_handlers.base import RpcHandler
 from igni_core.backend.schemas_workflow_runs import (
     WorkflowEventsPage,
     WorkflowEventsRequest,
+    WorkflowRetryRequest,
     WorkflowRunDetail,
     WorkflowRunGetRequest,
     WorkflowRunListRequest,
@@ -162,3 +163,27 @@ class WorkflowsRpcHandler(RpcHandler):
         id.
         """
         return self._ctx.workflows.read_events(session=self._ctx.backend.session, request=args)
+
+    @rpc(
+        RpcMethod.RETRY_WORKFLOW_RUN,
+        correlate=Correlation(by="payload.workflow_run_id", source="result.workflow_run_id"),
+        duration=RpcDuration.IO,
+        args=WorkflowRetryRequest,
+        scope=RpcScope.SESSION,
+        streams=(PushChannel.WORKFLOW_EVENT,),
+    )
+    async def retry_workflow_run(self, args: WorkflowRetryRequest) -> WorkflowRunResponse:
+        """Run an ended workflow run of this session again, from the top.
+
+        ``workflow_run_id`` is the run; it must have failed, been cancelled
+        or been interrupted. The new run starts with the same workflow and
+        input, and its record names the old one (``retry_of``). A run keeps
+        no checkpoint: nothing the old run did is skipped or undone.
+        ``approvals`` is the new run's policy, as ``run_workflow`` takes it.
+        Returns the new run's ``workflow_run_id`` and ``name``; its events
+        follow as ``workflow_event`` pushes. Fails when the session has no
+        run by that id, the run is still going or completed, or the
+        workflow no longer exists.
+        """
+        result = await self._ctx.workflows.retry(request=args, session=self._ctx.backend.session)
+        return result.to_response()

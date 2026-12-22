@@ -12422,6 +12422,34 @@
       "title": "WorkflowPhaseProgress",
       "type": "object"
     },
+    "WorkflowRetryRequest": {
+      "description": "Arguments for running an ended workflow run again from the top.",
+      "properties": {
+        "approvals": {
+          "anyOf": [
+            {
+              "$ref": "#/defs/ApprovalsMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The new run's approvals policy, as `run_workflow` takes it; a run does not keep its own, so omit it to run in the session's mode."
+        },
+        "workflow_run_id": {
+          "description": "Id of the run to try again.",
+          "minLength": 1,
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id"
+      ],
+      "title": "WorkflowRetryRequest",
+      "type": "object"
+    },
     "WorkflowRunDetail": {
       "additionalProperties": false,
       "description": "One workflow run of the session, as far as it has gone.",
@@ -12535,6 +12563,12 @@
             "boolean",
             "null"
           ]
+        },
+        "retry_of": {
+          "default": "",
+          "description": "The `workflow_run_id` of the run this one tries again (`retry_workflow_run`); empty for a first run.",
+          "title": "Retry Of",
+          "type": "string"
         },
         "started_at": {
           "description": "When it started, in Unix epoch milliseconds.",
@@ -12693,6 +12727,12 @@
         "name": {
           "description": "Name of the workflow.",
           "title": "Name",
+          "type": "string"
+        },
+        "retry_of": {
+          "default": "",
+          "description": "The `workflow_run_id` of the run this one tries again (`retry_workflow_run`); empty for a first run.",
+          "title": "Retry Of",
           "type": "string"
         },
         "started_at": {
@@ -15425,6 +15465,30 @@
       "streams": [],
       "summary": "Tell this session what the client drew of a card the agent drew.",
       "timeout_seconds": 10
+    },
+    "retry_workflow_run": {
+      "access": "client",
+      "area": "workflows",
+      "args": {
+        "$ref": "#/defs/WorkflowRetryRequest"
+      },
+      "correlate": {
+        "by": "payload.workflow_run_id",
+        "from": "result.workflow_run_id"
+      },
+      "doc": "Run an ended workflow run of this session again, from the top.\n\n`workflow_run_id` is the run; it must have failed, been cancelled\nor been interrupted. The new run starts with the same workflow and\ninput, and its record names the old one (`retry_of`). A run keeps\nno checkpoint: nothing the old run did is skipped or undone.\n`approvals` is the new run's policy, as `run_workflow` takes it.\nReturns the new run's `workflow_run_id` and `name`; its events\nfollow as `workflow_event` pushes. Fails when the session has no\nrun by that id, the run is still going or completed, or the\nworkflow no longer exists.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/WorkflowRunResponse"
+      },
+      "scope": "session",
+      "streams": [
+        "push_notification:workflow_event"
+      ],
+      "summary": "Run an ended workflow run of this session again, from the top.",
+      "timeout_seconds": 30
     },
     "revoke_approver_tokens": {
       "access": "window",

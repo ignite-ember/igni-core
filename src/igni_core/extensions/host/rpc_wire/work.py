@@ -27,6 +27,10 @@ class CancelWorkflowArgs(RpcArgs):
     workflow_run_id: str
 
 
+class RetryWorkflowArgs(RpcArgs):
+    workflow_run_id: str
+
+
 class ScheduledTasksArgs(RpcArgs):
     include_done: bool
 
@@ -84,6 +88,7 @@ __all__ = [
     "ExecuteTaskArgs",
     "PidArgs",
     "PromoteArgs",
+    "RetryWorkflowArgs",
     "RunWorkflowArgs",
     "ScheduledTaskArgs",
     "ScheduledTasksArgs",

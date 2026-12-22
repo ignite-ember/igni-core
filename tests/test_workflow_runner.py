@@ -407,6 +407,7 @@ async def test_agent_request_bridges_to_team(tmp_path: Path) -> None:
         "ok": True,
         "result": "agent result text",
         "error": None,
+        "retryable": False,
     }
 
 

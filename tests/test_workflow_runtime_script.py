@@ -219,6 +219,7 @@ async def test_without_flags_the_run_has_a_local_id_no_name_and_empty_args(
         "session_id": "",
         "args": {},
         "cwd": started["payload"]["cwd"],
+        "retry_of": None,
     }
 
 

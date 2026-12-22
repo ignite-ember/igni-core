@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from igni_core.backend.schemas_workflow_events import WorkflowEventRecord
+from igni_core.core.sandbox_approvals.enums import ApprovalsMode
 from igni_core.protocol.json_value import WireJson
 
 #: Where a run stands, as a client reads it.
@@ -24,6 +25,9 @@ WorkflowRunState = Literal[
 
 #: The states after which a run records nothing more.
 ENDED_STATES: frozenset[str] = frozenset({"completed", "failed", "cancelled", "interrupted"})
+
+#: The states a run may be tried again from.
+RETRYABLE_STATES: frozenset[str] = frozenset({"failed", "cancelled", "interrupted"})
 
 #: Where one phase of a run stands.
 WorkflowPhaseState = Literal["running", "completed", "failed", "cancelled"]
@@ -49,6 +53,17 @@ class WorkflowRunGetRequest(_WorkflowRunArgs):
     """Arguments for reading one workflow run."""
 
     workflow_run_id: str = Field(min_length=1, description="Id of the workflow run to read.")
+
+
+class WorkflowRetryRequest(_WorkflowRunArgs):
+    """Arguments for running an ended workflow run again from the top."""
+
+    workflow_run_id: str = Field(min_length=1, description="Id of the run to try again.")
+    approvals: ApprovalsMode | None = Field(
+        default=None,
+        description="The new run's approvals policy, as `run_workflow` takes it; a run does not "
+        "keep its own, so omit it to run in the session's mode.",
+    )
 
 
 class WorkflowRunListRequest(_WorkflowRunArgs):
@@ -160,6 +175,11 @@ class WorkflowRunSummary(BaseModel):
     last_seq: int = Field(
         description="`run_seq` of the run's latest event: follow from here for what comes next."
     )
+    retry_of: str = Field(
+        default="",
+        description="The `workflow_run_id` of the run this one tries again (`retry_workflow_run`); "
+        "empty for a first run.",
+    )
 
 
 class WorkflowRunDetail(WorkflowRunSummary):
@@ -189,6 +209,7 @@ class WorkflowRunDetail(WorkflowRunSummary):
             ended_at=self.ended_at,
             current_phase=self.current_phase,
             last_seq=self.last_seq,
+            retry_of=self.retry_of,
         )
 
 

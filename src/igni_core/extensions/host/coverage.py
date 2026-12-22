@@ -239,6 +239,7 @@ RPC: dict[RpcMethod, str] = {
     RpcMethod.LIST_WORKFLOWS: "workflows.list",
     RpcMethod.RUN_WORKFLOW: "workflows.run",
     RpcMethod.CANCEL_WORKFLOW: "workflows.cancel",
+    RpcMethod.RETRY_WORKFLOW_RUN: "workflows.retry",
     RpcMethod.GET_PLUGIN_DETAILS: "plugins.installed",
     RpcMethod.GET_PLUGIN_CONTENTS: "plugins.contents",
     RpcMethod.PREVIEW_PLUGIN: "plugins.preview",

@@ -211,6 +211,7 @@ def test_a_success_reply_carries_the_result_and_no_error():
         "ok": True,
         "result": {"k": [1]},
         "error": None,
+        "retryable": False,
     }
 
 
@@ -222,6 +223,7 @@ def test_a_refusal_reply_carries_the_error_and_no_result():
         "ok": False,
         "result": None,
         "error": "no",
+        "retryable": False,
     }
 
 

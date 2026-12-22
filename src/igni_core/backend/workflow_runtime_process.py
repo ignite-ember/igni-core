@@ -197,8 +197,9 @@ class WorkflowRuntime:
         *,
         session_id: str,
         args: dict[str, JsonValue],
+        retry_of: str = "",
     ) -> WorkflowRuntimeProcess:
-        """Spawn a run of the workflow ``envelope`` describes."""
+        """Spawn a run of the workflow ``envelope`` describes; ``retry_of`` names the run it retries."""
         node = self._node.command()
         if node is None:
             raise FileNotFoundError(self._node.missing_message)
@@ -214,6 +215,7 @@ class WorkflowRuntime:
             envelope.meta.name,
             "--args",
             json.dumps(args),
+            *(("--retry-of", retry_of) if retry_of else ()),
             cwd=str(self._cwd),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,

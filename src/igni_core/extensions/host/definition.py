@@ -2411,6 +2411,12 @@ OBJECTS = (
                 param("workflow_run_id", "str", "The run to stop."),
                 result="bool",
             ),
+            method(
+                "retry",
+                "Run a failed, cancelled or interrupted run again, from the top.",
+                param("workflow_run_id", "str", "The run to try again."),
+                result="WorkflowRun",
+            ),
         ),
     ),
     ObjectSpec(

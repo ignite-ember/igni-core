@@ -594,9 +594,12 @@ get it.
 
 **The script.** A workflow exports `meta` (`name`, `description`,
 `whenToUse`, `phases`) and calls the globals `phase(title)`,
-`agent(prompt, opts)`, `parallel(thunks)`, `pipeline(steps)` and
-`log(text)`; `args` holds the run's input. `agent()` returns a promise of the
-answer and throws, with the reason, when the call fails.
+`agent(prompt, opts)`, `tool(name, args, opts)`, `parallel(thunks)`,
+`pipeline(steps)` and `log(text)`; `args` holds the run's input. `agent()`
+returns a promise of the answer and throws, with the reason, when the call
+fails. The script itself has no `fetch`, `require`, `fs` or `process`: it
+reaches the outside through an agent or a tool, each decided by the run's
+approvals policy.
 
 | `agent()` option | Default | What it does |
 |---|---|---|
@@ -606,7 +609,28 @@ answer and throws, with the reason, when the call fails.
 | `agent` | none | Runs that agent from the pool directly, built as `spawn_agent` builds it (its own prompt, tools, model and hooks), with the prompt as its task. The prompt must then be text. An unknown name fails with the list of agents there are |
 | `schema` | none | A JSON Schema the answer must follow. It goes to the provider as native structured output, unchanged, the answer is checked against it, and the call returns the parsed object. A model connection with no native structured output fails the call before the model is asked: igni adds no JSON instructions to the prompt. A schema the provider's structured output does not take fails before the call too (see below). An answer that does not match fails with where it broke |
 | `context` | `"fresh"` when `agent` is set, else `"shared"` | `"shared"`: the call continues the conversation every shared call of this workflow run has; `"fresh"`: the call starts a conversation of its own |
+| `retries` | `0` | How many more times (at most 5) a call that failed or timed out is made again; each try is shown as `<label> (retry N)`. A call that was refused (an approval declined, the run gate shut, an invalid request) or a cancelled run is not tried again |
 
+**`tool(name, args, opts)`** calls one tool directly, without a model turn,
+and returns its result: an MCP tool by the name an agent sees it under
+(`mcp_<server>_<tool>`), or igni's `fetch_url`, `fetch_json` or
+`read_document`. Anything else (the shell, file writes) is an agent's job and
+is refused. The call is decided as an agent's would be: the rules allow or
+refuse it, and one they leave to a person is asked of the person (in `ask`)
+or refused (in `rules`). A refused or failed call throws into the script.
+The result is masked like any tool's (held secrets and MCP header values
+become `[secret:…]` / `[header:…]`), the call is in the audit log as made by
+`workflow`, and the run's events show it as `tool_started` /
+`tool_completed`. `opts.label` names it in the workflow view.
+
+**Trying a run again.** A run keeps no checkpoint, so it cannot be resumed
+where it stopped. A run that failed, was cancelled or was interrupted (igni
+stopped under it) is tried again from the top with `retry_workflow_run`
+(`host.workflows.retry`): the same workflow and input, a new run whose record
+names the old one (`retry_of`). Nothing the old run did is undone or skipped,
+so a workflow tried again should be safe to repeat. A scheduled task can
+start a workflow and try its failed runs again by itself
+([TOOLS.md](TOOLS.md#task-scheduling)).
 **A schema the provider does not take.** igni sends the schema as it is
 written and never rewrites it: adding a keyword would change what the model
 is asked for and what it may answer. So a schema the provider's structured
