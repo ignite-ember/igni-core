@@ -46,6 +46,7 @@ from igni_core.core.scheduler.runner import SchedulerRunner
 from igni_core.core.scheduler.store import TaskStore
 from igni_core.core.scheduler.task_spec import AUTO_REFUSAL, ScheduledTaskSpec
 from igni_core.core.session.message_outcome import OutcomeKind, TurnOutcome
+from igni_core.core.shell_secrets.use_report import SecretUseReporter
 from igni_core.core.utils.response import extract_response_text
 from igni_core.protocol import messages as msg
 from igni_core.protocol.schemas.enums import SchedulerEventType
@@ -194,6 +195,7 @@ class SchedulerController:
         """Schedule the task ``spec`` asks for; ``ValueError`` saying why it cannot be."""
         task = spec.to_task(PersonTimeZone.shared().current())
         await TaskStore(project_dir=self._session.project_dir).add(task)
+        await self.report_secret_uses()
         return task
 
     async def update(
@@ -223,6 +225,7 @@ class SchedulerController:
             raise ValueError(
                 f"task {task_id} is {old.status.value}; only a pending task can be changed"
             )
+        await self.report_secret_uses()
         return task
 
     async def delete(self, task_id: str) -> int:
@@ -233,7 +236,15 @@ class SchedulerController:
             and await TaskStore(project_dir=self._session.project_dir).get(task_id) is None
         ):
             raise ValueError(f"no scheduled task {task_id!r}")
+        await self.report_secret_uses()
         return removed
+
+    async def report_secret_uses(self) -> None:
+        """Tell igni server the pending tasks that name secrets, by name: one per series."""
+        tasks = await TaskStore(project_dir=self._session.project_dir).get_all()
+        SecretUseReporter.shared().scheduled_tasks(
+            [(task.description.strip().splitlines()[0], task.secrets) for task in tasks]
+        )
 
     # ── Runner lifecycle ─────────────────────────────────────────
 
@@ -292,6 +303,12 @@ class SchedulerController:
         runner.start()
         self._runner = runner
         self._project_runners[key] = runner
+        # The tasks as stored, so a VM back from a restart reports them before any change.
+        background.start(
+            self.report_secret_uses(),
+            holder="secret-uses",
+            reason="reading the tasks that name secrets",
+        )
         return runner
 
     def _project_key(self) -> str:

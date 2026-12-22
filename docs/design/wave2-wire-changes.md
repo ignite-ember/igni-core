@@ -37,7 +37,21 @@ run's detail.
 
 New RPC `list_secret_names` (session scope, no arguments) answers
 `{"names": ["QA_A", ...]}`: the names of the secrets the VM holds, sorted,
-never a value.
+never a value. Host member `scheduler.secret_names()` returns the same list.
+
+**Reported to igni server.** From a cloud VM only, igni sends `PUT
+/v1/me/secrets/uses` with `{"uses": [{"kind": "scheduled_task" | "workflow",
+"name", "secrets": [NAME]}]}` (names only) whenever the set changes: a
+scheduled task made, changed or deleted over RPC, the tasks read when the
+scheduler starts, the workflows listed (`meta.secrets`). A pending task is
+reported under the first line of its `description`, a workflow under its
+`meta.name`; a job that names no secrets is left out. It goes out 2 s after the
+last change, once; an unchanged set is not sent again; nothing is sent before
+the scheduled tasks were read (an empty report would replace the VM's last
+one). A failure is logged and the next change sends again; a 404 (a server
+from before the report) is not an error. Names igni server could not hold (not
+`^[A-Z_][A-Z0-9_]{0,127}$`) are left out; at most 1,000 jobs and 100 names
+each.
 
 ## 2. OAuth for MCP (client credentials)
 

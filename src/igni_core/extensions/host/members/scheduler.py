@@ -74,6 +74,11 @@ class SchedulerMembers(Members):
         deleted = await self.rpc(RpcMethod.DELETE_SCHEDULED_TASK, args, c=c)
         return int(deleted["removed"])
 
+    @call("scheduler.secret_names")
+    async def secret_names(self, c: Call) -> list[str]:
+        found = await self.rpc(RpcMethod.LIST_SECRET_NAMES, c=c)
+        return [str(name) for name in found["names"]]
+
     async def _tasks(self, c: Call) -> list[ScheduledTask]:
         """The scheduled tasks, read through the model that carries them."""
         return read_answers(ScheduledTask, await self._listing(c), method="scheduler.tasks")

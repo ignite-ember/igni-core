@@ -6753,6 +6753,16 @@
           "inherit_permission": true,
           "stage": 1,
           "elsewhere": null
+        },
+        {
+          "name": "secret_names",
+          "params": [],
+          "result": "list[str]",
+          "doc": "The names of the secrets this VM holds, for a task's `secrets`; never a value.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
         }
       ]
     },

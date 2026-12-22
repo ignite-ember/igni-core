@@ -212,6 +212,7 @@ RPC: dict[RpcMethod, str] = {
     RpcMethod.CREATE_SCHEDULED_TASK: "scheduler.create",
     RpcMethod.UPDATE_SCHEDULED_TASK: "scheduler.update",
     RpcMethod.DELETE_SCHEDULED_TASK: "scheduler.delete",
+    RpcMethod.LIST_SECRET_NAMES: "scheduler.secret_names",
     RpcMethod.SWITCH_MODEL: "models.current",
     RpcMethod.GET_MODEL_REGISTRY: "models.registry",
     RpcMethod.GET_DISPLAY_CONFIG: "app.display",

@@ -698,6 +698,7 @@
     "member:scheduler.delete method {\"result\":\"int\",\"permission\":null,\"inherit_permission\":true,\"elsewhere\":null}",
     "member:scheduler.event signal {\"type\":\"SchedulerEvent\",\"wire\":null,\"permission\":null,\"inherit_permission\":true}",
     "member:scheduler.run_now method {\"result\":\"str\",\"permission\":null,\"inherit_permission\":true,\"elsewhere\":null}",
+    "member:scheduler.secret_names method {\"result\":\"list[str]\",\"permission\":null,\"inherit_permission\":true,\"elsewhere\":null}",
     "member:scheduler.start method {\"result\":\"None\",\"permission\":null,\"inherit_permission\":true,\"elsewhere\":null}",
     "member:scheduler.tasks property {\"type\":\"list[ScheduledTask]\",\"writable\":false,\"changed_by\":[\"event\"],\"constant\":false,\"permission\":null,\"inherit_permission\":true}",
     "member:scheduler.update method {\"result\":\"ScheduledTask\",\"permission\":null,\"inherit_permission\":true,\"elsewhere\":null}",

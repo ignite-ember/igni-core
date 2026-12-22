@@ -474,7 +474,9 @@ deletes tasks with `create_scheduled_task`, `update_scheduled_task` and
   an approval is held to them too. A name the VM does not hold fails the run,
   saying which. For a workflow task, they are its workflow run's.
   `list_secret_names` lists the names the VM holds (never a value), for a
-  form to choose from.
+  form to choose from. In a cloud VM, igni tells igni server which tasks and
+  workflows name which secrets (names only), so the portal can show each
+  secret beside the jobs that use it.
 - `permission_mode` — Ask or Strict. Auto stays the person's to set.
 
 **Configuration:**

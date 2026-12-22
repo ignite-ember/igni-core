@@ -2557,6 +2557,11 @@ OBJECTS = (
                 param("task_id", "str", "The scheduled task to delete."),
                 result="int",
             ),
+            method(
+                "secret_names",
+                "The names of the secrets this VM holds, for a task's `secrets`; never a value.",
+                result="list[str]",
+            ),
         ),
     ),
     ObjectSpec(

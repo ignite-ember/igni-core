@@ -39,6 +39,7 @@ from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.config.organisation_policy import OrganisationPolicy
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.shell_secrets.holder import ShellSecrets
+from igni_core.core.shell_secrets.use_report import SecretUseReporter
 
 if TYPE_CHECKING:
     from igni_core.backend.push_bridge import PushNotificationBridge
@@ -93,7 +94,10 @@ class WorkflowRunner:
         )
 
     async def list_workflows(self) -> list[WorkflowMetaEnvelope]:
-        return await self._discovery.list_workflows()
+        """The workflows there are; igni server is told those that name secrets."""
+        found = await self._discovery.list_workflows()
+        SecretUseReporter.shared().workflows([(env.meta.name, env.meta.secrets) for env in found])
+        return found
 
     def is_live(self, workflow_run_id: str) -> bool:
         return workflow_run_id in self._registry
