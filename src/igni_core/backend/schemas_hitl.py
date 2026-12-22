@@ -133,6 +133,18 @@ class ResolvedBatch(BaseModel):
         return self.run_id == run_id
 
 
+class HitlAnswerCheck(BaseModel):
+    """What answering a batch of decisions announces before it runs: refusals, or each answer.
+
+    ``errors`` non-empty means nothing is answered: every request keeps
+    waiting. Otherwise ``resolved`` holds one ``requirement_resolved`` per
+    decision, an edited one carrying the arguments before and after.
+    """
+
+    errors: list[msg.Error] = []
+    resolved: list[msg.RequirementResolved] = []
+
+
 # Type alias for the stream-factory callback: takes a live
 # team-stream AsyncIterator, returns an AsyncIterator of protocol
 # messages. Used to inject a HITL-aware multiplexer over the raw

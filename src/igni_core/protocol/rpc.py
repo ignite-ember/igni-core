@@ -203,6 +203,8 @@ class RpcMethod(StrEnum):
     CREATE_SCHEDULED_TASK = "create_scheduled_task"
     UPDATE_SCHEDULED_TASK = "update_scheduled_task"
     DELETE_SCHEDULED_TASK = "delete_scheduled_task"
+    # The names (never values) of the secrets this VM holds, for a run's `secrets`.
+    LIST_SECRET_NAMES = "list_secret_names"  # noqa: S105 — an RPC name, not a credential
 
     # ── Auth / models / config ───────────────────────────────────
     LOGIN = "login"
@@ -225,6 +227,8 @@ class RpcMethod(StrEnum):
     # ── Permissions ──────────────────────────────────────────────
     CHECK_PERMISSION = "check_permission"
     SAVE_PERMISSION_RULE = "save_permission_rule"
+    GET_PERMISSION_MODE = "get_permission_mode"
+    SET_PERMISSION_MODE = "set_permission_mode"
 
     # ── Misc ──────────────────────────────────────────────────────
     CHECK_FOR_UPDATE = "check_for_update"

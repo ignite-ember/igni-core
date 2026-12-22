@@ -198,7 +198,7 @@ async def test_an_approval_is_requested_detailed_and_resolved(rig, heard):
     await _send(rig, msg.RequirementResolved(session_id="boot", requirement_id="q1"))
 
     assert heard.values("chat.approvals.resolved") == [
-        {"session_id": "boot", "requirement_id": "q1"}
+        {"session_id": "boot", "requirement_id": "q1", "edited": False}
     ]
     assert rig.model.services.state.approvals.knows("boot")
     assert rig.model.services.state.approvals.waiting("boot") == []

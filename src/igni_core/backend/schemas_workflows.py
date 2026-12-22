@@ -33,6 +33,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from igni_core.core.sandbox_approvals.enums import ApprovalsMode
+from igni_core.core.shell_secrets.schemas import MAX_DECLARED_SECRETS, SecretName
 
 # ── Discovery (LIST_WORKFLOWS) ─────────────────────────────────────
 
@@ -63,6 +64,8 @@ class WorkflowMeta(BaseModel):
     description: str = ""
     when_to_use: str = Field(default="", alias="whenToUse")
     phases: list[WorkflowPhase] = Field(default_factory=list)
+    secrets: list[SecretName] | None = Field(default=None, max_length=MAX_DECLARED_SECRETS)
+    """The only secrets a run's shell commands get when its start names none; ``None`` for all."""
 
 
 class WorkflowMetaEnvelope(BaseModel):
@@ -87,6 +90,7 @@ class WorkflowMetaEnvelope(BaseModel):
             description=self.meta.description,
             when_to_use=self.meta.when_to_use,
             phases=self.meta.phases,
+            secrets=self.meta.secrets,
             path=self.path,
         )
 
@@ -106,6 +110,11 @@ class WorkflowListItem(BaseModel):
         description="When the workflow is the right choice; may be empty.",
     )
     phases: list[WorkflowPhase] = Field(description="The workflow's steps, in order.")
+    secrets: list[SecretName] | None = Field(
+        default=None,
+        description="The only named secrets a run's shell commands get unless its start says "
+        "otherwise (the workflow's `meta.secrets`); null for every secret the VM holds.",
+    )
     path: str = Field(
         description=(
             "Where the workflow file is: relative to the project root, or absolute "
@@ -153,6 +162,16 @@ class WorkflowRunRequest(_WorkflowRpcArgs):
             "runs; the Bypass guard still stops a dangerous one). At most as permissive as "
             "the VM's approvals policy (`ask` without one); a looser one is refused. Omit to "
             "run in the session's mode."
+        ),
+    )
+    secrets: list[SecretName] | None = Field(
+        default=None,
+        max_length=MAX_DECLARED_SECRETS,
+        description=(
+            "The only named secrets the run's shell commands get (its agents' and its "
+            "`tool()` calls'), by name: `[]` for none. Omit or null for the workflow's own "
+            "`meta.secrets`, or every secret the VM holds when it declares none. A name the "
+            "VM does not hold refuses the start."
         ),
     )
 
@@ -282,7 +301,9 @@ class WorkflowStartResult(BaseModel):
 
     ok: bool
     reason: str = ""
-    failure: Literal["not_found", "runtime_missing", "approvals_refused"] | None = None
+    failure: (
+        Literal["not_found", "runtime_missing", "approvals_refused", "secrets_missing"] | None
+    ) = None
     workflow_run_id: str = ""
     name: str = ""
 
@@ -301,6 +322,12 @@ class WorkflowStartResult(BaseModel):
     @classmethod
     def approvals_refused(cls, reason: str) -> WorkflowStartResult:
         return cls(ok=False, reason=reason, failure="approvals_refused")
+
+    @classmethod
+    def secrets_missing(cls, names: list[str]) -> WorkflowStartResult:
+        """The run names secrets this VM does not hold; the reason names them, never a value."""
+        reason = "the run names secrets this VM does not hold: " + ", ".join(names)
+        return cls(ok=False, reason=reason, failure="secrets_missing")
 
     def to_response(self) -> WorkflowRunResponse:
         """The ``RUN_WORKFLOW`` response for a started run; raises on a miss.
@@ -323,6 +350,8 @@ class WorkflowStartResult(BaseModel):
             return FileNotFoundError(self.reason)
         if self.failure == "approvals_refused":
             return PermissionError(self.reason)
+        if self.failure == "secrets_missing":
+            return ValueError(self.reason)
         return RuntimeError(self.reason)
 
 

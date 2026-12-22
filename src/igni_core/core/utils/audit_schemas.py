@@ -150,6 +150,16 @@ class ToolCallDetails(BaseModel):
     guard: GuardJudgment | None = None
     #: The approvals policy the call was decided under, e.g. ``sandbox, app <id>``; absent for a person's mode.
     approvals: str | None = None
+    #: When the person edited the call before approving it: the arguments they changed, added
+    #: or removed, by name; their values, before and after, are in the session's run events.
+    edited_arg_names: list[str] | None = None
+
+
+class EditedCall(BaseModel):
+    """A paused call the person approved with arguments of their own."""
+
+    #: The arguments whose value the edit changed, added or removed.
+    changed: list[str]
 
 
 class SettledCall(BaseModel):

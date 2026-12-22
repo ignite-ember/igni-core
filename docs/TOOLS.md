@@ -467,6 +467,16 @@ deletes tasks with `create_scheduled_task`, `update_scheduled_task` and
   `attempt`). A run that gave up on its approval is not tried again, nor a
   cancelled task. A run igni stopped under (a restart) counts as failed, so
   it is tried again too.
+- `secrets` — the only named secrets the task's runs get in their shell
+  commands (a list of names; `[]` for none). Left out, a run gets every
+  secret the VM holds, as before. Each run records the names it got (never a
+  value); a retry and the next occurrence keep them, and a turn resumed after
+  an approval is held to them too. A name the VM does not hold fails the run,
+  saying which. For a workflow task, they are its workflow run's.
+  `list_secret_names` lists the names the VM holds (never a value), for a
+  form to choose from. In a cloud VM, igni tells igni server which tasks and
+  workflows name which secrets (names only), so the portal can show each
+  secret beside the jobs that use it.
 - `permission_mode` — Ask or Strict. Auto stays the person's to set.
 
 **Configuration:**

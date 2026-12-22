@@ -12,6 +12,7 @@ from igni_core.core.scheduler.parser import parse_time
 from igni_core.core.scheduler.recurrence import Recurrence
 from igni_core.core.scheduler.run_mode import TaskRunMode
 from igni_core.core.scheduler.task_zone import TaskTimeZone
+from igni_core.core.shell_secrets.schemas import MAX_DECLARED_SECRETS, SecretName
 
 #: Why a program cannot set Auto.
 AUTO_REFUSAL = (
@@ -56,6 +57,13 @@ class ScheduledTaskSpec(BaseModel):
         le=ScheduledTask.MAX_RETRIES,
         description="How many times a failed run is tried again, a minute apart; at most 5.",
     )
+    secrets: list[SecretName] | None = Field(
+        default=None,
+        max_length=MAX_DECLARED_SECRETS,
+        description="The only named secrets the task's runs' shell commands get, by name; omit "
+        "or null for every secret the VM holds, `[]` for none. A name the VM does not hold "
+        "fails the run.",
+    )
     permission_mode: TaskRunMode = Field(
         default=TaskRunMode.ASK,
         description="`default` (Ask: pause and ask) or `dontAsk` (Strict: refuse what is not "
@@ -78,6 +86,7 @@ class ScheduledTaskSpec(BaseModel):
             workflow=self.workflow,
             workflow_args=self.workflow_args,
             retries=self.retries,
+            secrets=self.secrets,
         )
 
     def _timing(self, zone: TaskTimeZone) -> tuple[datetime, str]:

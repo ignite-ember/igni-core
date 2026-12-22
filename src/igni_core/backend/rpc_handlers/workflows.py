@@ -73,8 +73,10 @@ class WorkflowsRpcHandler(RpcHandler):
         ``workflow_run_id`` and ``name``. The run goes on in the
         background: each step it takes is pushed as ``workflow_event``
         carrying that id, ending with ``workflow_completed`` or
-        ``workflow_failed``. Fails when there is no such workflow or the
-        workflow runtime is missing.
+        ``workflow_failed``. ``secrets`` holds the run's shell commands to
+        the named secrets only (the workflow's ``meta.secrets`` when left
+        out). Fails when there is no such workflow, the workflow runtime is
+        missing, or a named secret is not held.
         """
         # The session this call was routed to, read per call rather than bound at build.
         result = await self._ctx.workflows.run(request=args, session=self._ctx.backend.session)

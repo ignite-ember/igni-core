@@ -186,6 +186,11 @@ class WorkflowRunDetail(WorkflowRunSummary):
     """One workflow run of the session, as far as it has gone."""
 
     args: dict[str, WireJson] = Field(description="The input the run was started with.")
+    secrets: list[str] | None = Field(
+        default=None,
+        description="The names of the only secrets the run's shell commands got; null for every "
+        "secret the VM held. A retry keeps them. Never a value.",
+    )
     phases: list[WorkflowPhaseProgress] = Field(description="The phases it entered, in order.")
     agent_calls: list[WorkflowAgentCall] = Field(
         description="Its `agent()` calls, in the order they started."

@@ -31,6 +31,7 @@ from typing import Any
 
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.utils.audit import AuditEntry, AuditLogger, GuardJudgment, ToolCallDetails
+from igni_core.core.utils.person_edited_calls import PersonEditedCalls
 from igni_core.core.utils.policy_settled_calls import PolicySettledCalls
 
 logger = logging.getLogger(__name__)
@@ -89,6 +90,8 @@ class ToolAudit:
         self._failed = 0
         #: Sub-agents' paused calls the policy confirmed, not a person.
         self.settled = PolicySettledCalls()
+        #: Paused calls the person approved with arguments of their own.
+        self.edited = PersonEditedCalls()
 
     @property
     def failed(self) -> int:
@@ -108,7 +111,12 @@ class ToolAudit:
         error_type: str | None = None,
         guard: GuardJudgment | None = None,
     ) -> None:
-        """A call that was allowed and ran — returned, or failed with ``error_type``."""
+        """A call that was allowed and ran — returned, or failed with ``error_type``.
+
+        A call the person edited before approving it says which arguments
+        they changed (:attr:`edited`), by name.
+        """
+        edit = self.edited.take(tool, args)
         self._write(
             agent,
             tool,
@@ -122,6 +130,7 @@ class ToolAudit:
                 error_type=error_type,
                 guard=guard,
                 approvals=ApprovalsInEffect.attribution(mode),
+                edited_arg_names=edit.changed if edit is not None else None,
             ),
         )
 

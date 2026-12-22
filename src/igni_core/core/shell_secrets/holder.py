@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Iterable
 from typing import Any, ClassVar
 
 from agno.tools.function import ToolResult
 
 from igni_core.core.shell_secrets.schemas import ShellSecret
+from igni_core.core.shell_secrets.scope import SecretScope
 
 
 class ShellSecrets:
@@ -50,8 +52,24 @@ class ShellSecrets:
         return [secret.name for secret in cls._held]
 
     @classmethod
+    def missing(cls, names: Iterable[str]) -> list[str]:
+        """The names among ``names`` this VM does not hold, sorted."""
+        held = set(cls.names())
+        return sorted({name for name in names if name not in held})
+
+    @classmethod
     def environment(cls) -> dict[str, str]:
-        """The variables a shell command gets on top of igni's own environment."""
+        """The variables a shell command gets on top of igni's own: the run's declared ones, or all."""
+        scope = SecretScope.current()
+        return {
+            secret.name: secret.value.get_secret_value()
+            for secret in cls._held
+            if scope is None or secret.name in scope
+        }
+
+    @classmethod
+    def held_environment(cls) -> dict[str, str]:
+        """Every held secret by name, whatever run asks: for igni's own use, never a shell's."""
         return {secret.name: secret.value.get_secret_value() for secret in cls._held}
 
     @classmethod

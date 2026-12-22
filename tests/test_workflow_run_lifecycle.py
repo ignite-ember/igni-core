@@ -707,7 +707,12 @@ async def test_a_started_run_is_live_with_a_fresh_id_for_the_sessions_own_id_and
     assert runner.has_live_runs()
     assert [lease.holder for lease in activity.busy()] == [f"workflow:{result.workflow_run_id}"]
     kwargs = runner._runtime.start.await_args.kwargs  # type: ignore[attr-defined]  # noqa: SLF001
-    assert kwargs == {"session_id": "s-real", "args": {"k": [1, {"z": None}]}, "retry_of": ""}
+    assert kwargs == {
+        "session_id": "s-real",
+        "args": {"k": [1, {"z": None}]},
+        "retry_of": "",
+        "secrets": None,
+    }
     proc.stdout.close()
     proc.exit(0)
     await _until(lambda: not runner.has_live_runs())

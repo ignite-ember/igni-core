@@ -8,11 +8,17 @@ have to guess what it meant.
 
 from __future__ import annotations
 
+from igni_core.backend.schemas_permission_mode import PermissionModeState
 from igni_core.extensions.host.members.base import Members
 from igni_core.extensions.host.members.call import Call
 from igni_core.extensions.host.members.choice import Choice
+from igni_core.extensions.host.members.reads import read_answer
 from igni_core.extensions.host.members.tag import call, get
-from igni_core.extensions.host.rpc_wire.settings import CheckPermissionArgs, SaveRuleArgs
+from igni_core.extensions.host.rpc_wire.settings import (
+    CheckPermissionArgs,
+    SaveRuleArgs,
+    SetModeArgs,
+)
 from igni_core.protocol.rpc import RpcMethod
 
 
@@ -46,6 +52,17 @@ class PermissionMembers(Members):
         level = PermissionLevel.of(str(c.params["level"]))
         args = SaveRuleArgs(rule=c.params["rule"], level=level.value)
         await self.rpc(RpcMethod.SAVE_PERMISSION_RULE, args, c=c)
+
+    @call("permissions.mode_state")
+    async def mode_state(self, c: Call) -> PermissionModeState:
+        found = await self.rpc(RpcMethod.GET_PERMISSION_MODE, c=c)
+        return read_answer(PermissionModeState, found, method="permissions.mode_state")
+
+    @call("permissions.set_mode")
+    async def set_mode(self, c: Call) -> PermissionModeState:
+        args = SetModeArgs(mode=str(c.params["mode"]))
+        found = await self.rpc(RpcMethod.SET_PERMISSION_MODE, args, c=c)
+        return read_answer(PermissionModeState, found, method="permissions.set_mode")
 
 
 __all__ = ["PermissionLevel", "PermissionMembers"]

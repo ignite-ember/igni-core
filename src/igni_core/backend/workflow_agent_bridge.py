@@ -22,6 +22,7 @@ from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.session.message_outcome import OutcomeKind, TurnOutcome
 from igni_core.core.session.message_pause_policy import PausePolicyResolver
+from igni_core.core.shell_secrets.scope import SecretScope
 from igni_core.core.tools.orchestrate_spawn_types import AgentBuildResult
 
 if TYPE_CHECKING:
@@ -49,8 +50,11 @@ class WorkflowAgentBridge:
         *,
         approvals: RunApprovals | None = None,
         before_step: Callable[[], Awaitable[None]] | None = None,
+        secrets: list[str] | None = None,
     ) -> None:
         self._session = session
+        # The only secrets the run's shell commands get; ``None`` for all.
+        self._secrets = secrets
         # Brings the group up to date before each agent call; ``None`` for a
         # bridge built without a session that can.
         self._before_step = before_step
@@ -108,7 +112,7 @@ class WorkflowAgentBridge:
             runnable.output_schema = response_format
         prompt = target.task if payload.agent else payload.prompt
         try:
-            with ApprovalsInEffect.for_run(self._approvals):
+            with ApprovalsInEffect.for_run(self._approvals), SecretScope.for_run(self._secrets):
                 async with self._relaying():
                     response, stopped = await asyncio.wait_for(
                         self._run(runnable, prompt, request), timeout=payload.timeout

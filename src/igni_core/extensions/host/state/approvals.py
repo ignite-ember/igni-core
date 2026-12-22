@@ -22,6 +22,7 @@ class Approval(Signal):
     tool_args: dict[str, Any]
     details: str
     agent_path: list[str]
+    editable: bool = False
 
     @classmethod
     def requested(cls, session_id: str, request: msg.HITLRequest) -> Approval:
@@ -33,6 +34,7 @@ class Approval(Signal):
             tool_args=dict(request.tool_args),
             details=request.details,
             agent_path=list(request.agent_path),
+            editable=request.editable,
         )
 
 

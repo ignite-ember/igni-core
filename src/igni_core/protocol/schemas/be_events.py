@@ -272,6 +272,14 @@ class HITLRequest(Message):
             "started by an architect asked."
         ),
     )
+    editable: bool = Field(
+        default=False,
+        description=(
+            "True when the answer may carry `edited_args`: the call is the agent's own and its "
+            "arguments are not the question itself. The edit is checked against the tool's "
+            "argument schema and the permission rules when it is sent."
+        ),
+    )
 
     @classmethod
     def from_agno_requirement(

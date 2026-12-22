@@ -30,6 +30,7 @@ from igni_core.backend.schemas_pause import (
     PendingRequirement,
 )
 from igni_core.core.config.permission_eval import PermissionDecision
+from igni_core.core.hitl.editable_call import EditableCall
 from igni_core.core.hooks.bypass_guard import BypassGuard
 from igni_core.core.hooks.bypass_tool_kind import ToolKind
 from igni_core.core.hooks.permission_notices import PermissionNotices
@@ -131,6 +132,7 @@ class PauseHandler:
                 tool_name=raw_name,
                 friendly_name=ToolFriendlyNames.friendly_name(raw_name),
                 tool_args=tool_args,
+                editable=EditableCall.editable(req),
             )
             await self._store.register(
                 req_id, PendingRequirement(req=req, run_id=run_id, request=request)

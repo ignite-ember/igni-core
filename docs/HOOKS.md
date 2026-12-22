@@ -593,7 +593,7 @@ workflow is looked up, with a message saying Node.js is missing and where to
 get it.
 
 **The script.** A workflow exports `meta` (`name`, `description`,
-`whenToUse`, `phases`) and calls the globals `phase(title)`,
+`whenToUse`, `phases`, and optionally `secrets`) and calls the globals `phase(title)`,
 `agent(prompt, opts)`, `tool(name, args, opts)`, `parallel(thunks)`,
 `pipeline(steps)` and `log(text)`; `args` holds the run's input. `agent()`
 returns a promise of the answer and throws, with the reason, when the call
@@ -610,6 +610,17 @@ approvals policy.
 | `schema` | none | A JSON Schema the answer must follow. It goes to the provider as native structured output, unchanged, the answer is checked against it, and the call returns the parsed object. A model connection with no native structured output fails the call before the model is asked: igni adds no JSON instructions to the prompt. A schema the provider's structured output does not take fails before the call too (see below). An answer that does not match fails with where it broke |
 | `context` | `"fresh"` when `agent` is set, else `"shared"` | `"shared"`: the call continues the conversation every shared call of this workflow run has; `"fresh"`: the call starts a conversation of its own |
 | `retries` | `0` | How many more times (at most 5) a call that failed or timed out is made again; each try is shown as `<label> (retry N)`. A call that was refused (an approval declined, the run gate shut, an invalid request) or a cancelled run is not tried again |
+
+**A run's secrets.** A run's shell commands, its agents' and its `tool()`
+calls', get every secret the VM holds unless the run names its own:
+`run_workflow`'s `secrets` (`host.workflows.run({ secrets })`), a list of
+names, `[]` for none; or, when the start gives none, the workflow's
+`meta.secrets`. A name the VM does not hold refuses the start and names it
+(never a value). The run's record keeps the names (`secrets` in
+`get_workflow_run`), a retry keeps them, and a scheduled task's run passes its
+own. Masking is unchanged: every held value is masked in every output. An MCP
+server's headers still name any held secret, since its connection is the
+session's, not the run's.
 
 **`tool(name, args, opts)`** calls one tool directly, without a model turn,
 and returns its result: an MCP tool by the name an agent sees it under

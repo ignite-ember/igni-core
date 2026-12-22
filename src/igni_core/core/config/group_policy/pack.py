@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from igni_core.core.config.config_io import DictMerger
 from igni_core.core.config.group_policy.entry import GroupPolicyEntry
+from igni_core.core.config.permission_eval.schemas import PermissionMode
 from igni_core.core.sandbox_approvals.schemas import ApprovalsPolicy
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,8 @@ class SignedPolicy(BaseModel):
     approvals: ApprovalsPolicy | None = None
     #: The group's admin allows ``unchecked`` mode; only a literal ``true`` does.
     allow_unchecked: bool = False
+    #: The loosest mode the people using the app may switch to; absent for a person.
+    user_mode_limit: PermissionMode | None = None
 
     @field_validator("group_id", "group_name", mode="before")
     @classmethod
@@ -114,6 +117,27 @@ class SignedPolicy(BaseModel):
     @classmethod
     def _only_true_allows(cls, value: object) -> bool:
         return value is True
+
+    @field_validator("user_mode_limit", mode="before")
+    @classmethod
+    def _known_limit(cls, value: object) -> PermissionMode | None:
+        return read_user_mode_limit(value)
+
+
+def read_user_mode_limit(value: object) -> PermissionMode | None:
+    """An app's limit as signed: one of the three modes it may name; anything else reads as Ask (logged)."""
+    if value is None:
+        return None
+    allowed = (
+        PermissionMode.DEFAULT,
+        PermissionMode.ACCEPT_EDITS,
+        PermissionMode.BYPASS_PERMISSIONS,
+    )
+    for mode in allowed:
+        if value == mode.value:
+            return mode
+    logger.warning("group policy: unknown user_mode_limit %r; read as Ask", value)
+    return PermissionMode.DEFAULT
 
 
 class GroupPolicyPack(BaseModel):
@@ -149,6 +173,10 @@ class GroupPolicyPack(BaseModel):
     #: with the rest; a pack without it, or with anything but ``true``, does not.
     allow_unchecked: bool = False
 
+    #: The loosest mode the people using the app may switch to, signed with the
+    #: rest; ``None`` for a person's pack and for a pack from an older server.
+    user_mode_limit: PermissionMode | None = None
+
     #: The same pack as igni server signed it — a compact JWS, kept exactly
     #: as received. Only a pack that arrived with one, and whose signature
     #: verified, is ever applied (``group_policy/signature.py``).
@@ -178,6 +206,7 @@ class GroupPolicyPack(BaseModel):
             mode=policy.mode,
             approvals=policy.approvals,
             allow_unchecked=policy.allow_unchecked,
+            user_mode_limit=policy.user_mode_limit,
             etag=etag,
             signed_pack=signed_pack,
         )

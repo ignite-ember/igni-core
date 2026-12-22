@@ -20,6 +20,7 @@ from igni_core.core.scheduler.cron import CronSchedule
 from igni_core.core.scheduler.recurrence import Recurrence
 from igni_core.core.scheduler.run_mode import TaskRunMode
 from igni_core.core.scheduler.task_zone import TaskTimeZone
+from igni_core.core.shell_secrets.schemas import MAX_DECLARED_SECRETS, SecretName
 
 
 class TaskStatus(str, Enum):
@@ -103,6 +104,12 @@ class ScheduledTask(BaseModel):
         le=5,
         description="How many times a failed run is tried again, a minute apart; at most 5.",
     )
+    secrets: list[SecretName] | None = Field(
+        default=None,
+        max_length=MAX_DECLARED_SECRETS,
+        description="The only named secrets the task's runs' shell commands get; null for all "
+        "the VM holds, `[]` for none.",
+    )
     attempt: int = Field(
         default=0, ge=0, description="0 for the task's own run; 1 and on for its retries."
     )
@@ -179,6 +186,7 @@ class ScheduledTask(BaseModel):
             workflow=self.workflow,
             workflow_args=self.workflow_args,
             retries=self.retries,
+            secrets=self.secrets,
         )
 
     #: How long a failed run waits before it is tried again.
@@ -199,6 +207,7 @@ class ScheduledTask(BaseModel):
             workflow=self.workflow,
             workflow_args=self.workflow_args,
             retries=self.retries,
+            secrets=self.secrets,
             attempt=self.attempt + 1,
             retry_of=failed_run_id,
         )
@@ -217,6 +226,7 @@ class ScheduledTask(BaseModel):
         workflow: str = "",
         workflow_args: dict[str, JsonValue] | None = None,
         retries: int = 0,
+        secrets: list[str] | None = None,
         attempt: int = 0,
         retry_of: str = "",
     ) -> "ScheduledTask":
@@ -244,6 +254,7 @@ class ScheduledTask(BaseModel):
             workflow=workflow,
             workflow_args=workflow_args or {},
             retries=retries,
+            secrets=secrets,
             attempt=attempt,
             retry_of=retry_of,
         )

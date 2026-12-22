@@ -16,6 +16,7 @@ from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.config.permission_eval.schemas import PermissionDecision
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.shell_secrets.holder import ShellSecrets
+from igni_core.core.shell_secrets.scope import SecretScope
 from igni_core.core.utils.tool_audit import DecidedBy
 
 if TYPE_CHECKING:
@@ -49,11 +50,13 @@ class WorkflowToolBridge:
         relay: WorkflowApprovalRelay | None = None,
         *,
         approvals: RunApprovals | None = None,
+        secrets: list[str] | None = None,
     ) -> None:
         self._session = session
         self._gate = gate
         self._relay = relay
         self._approvals = approvals
+        self._secrets = secrets
 
     async def answer(self, request: ToolRequestEvent) -> AgentResponseMessage:
         payload = request.payload
@@ -76,7 +79,7 @@ class WorkflowToolBridge:
             return AgentResponseMessage.refusal(
                 payload.id, f"no tool {name!r} in this session (is its MCP server connected?)"
             )
-        with ApprovalsInEffect.for_run(self._approvals):
+        with ApprovalsInEffect.for_run(self._approvals), SecretScope.for_run(self._secrets):
             why_not = await self._decide(name, args, payload.label or CALLER)
             if why_not:
                 return AgentResponseMessage.refusal(payload.id, why_not)

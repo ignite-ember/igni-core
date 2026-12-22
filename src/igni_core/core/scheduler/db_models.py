@@ -56,6 +56,8 @@ class ScheduledTaskModel(ScopedColumns, Base):
     retries: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     attempt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     retry_of: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    #: The only secrets the task's runs get, as a JSON list; null for all.
+    secrets: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # ── Mapping ───────────────────────────────────────────────────
 
@@ -84,6 +86,7 @@ class ScheduledTaskModel(ScopedColumns, Base):
             retries=task.retries,
             attempt=task.attempt,
             retry_of=task.retry_of,
+            secrets=None if task.secrets is None else json.dumps(task.secrets),
         )
 
     def to_task(self) -> ScheduledTask | None:
@@ -113,6 +116,7 @@ class ScheduledTaskModel(ScopedColumns, Base):
                 retries=self.retries or 0,
                 attempt=self.attempt or 0,
                 retry_of=self.retry_of or "",
+                secrets=None if self.secrets is None else json.loads(self.secrets),
             )
         except ValueError as exc:
             logger.warning("Skipping unreadable scheduler row %s: %s", self.id, exc)

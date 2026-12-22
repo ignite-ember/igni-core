@@ -1,5 +1,5 @@
 {
-  "version": "1.16.0",
+  "version": "1.18.0",
   "permissions": [
     {
       "name": "app",
@@ -1162,6 +1162,12 @@
           "type": "list[str]",
           "doc": "Which sub-agent is asking, outermost first.",
           "optional": false
+        },
+        {
+          "name": "editable",
+          "type": "bool",
+          "doc": "True when an answer may carry `edited_args`: the person's own arguments for the call.",
+          "optional": false
         }
       ]
     },
@@ -1190,6 +1196,42 @@
       ]
     },
     {
+      "name": "PermissionModeState",
+      "doc": "A session's permission mode and what the policy lets it be.",
+      "fields": [
+        {
+          "name": "mode",
+          "type": "str",
+          "doc": "The mode now, by its wire value.",
+          "optional": false
+        },
+        {
+          "name": "label",
+          "type": "str",
+          "doc": "The mode's name as igni's window shows it, e.g. `Auto`.",
+          "optional": false
+        },
+        {
+          "name": "started_in",
+          "type": "str",
+          "doc": "The mode the session started in.",
+          "optional": false
+        },
+        {
+          "name": "allowed",
+          "type": "list[str]",
+          "doc": "The modes the policy lets the session switch to now.",
+          "optional": false
+        },
+        {
+          "name": "locked_by",
+          "type": "str | None",
+          "doc": "`organisation` (managed settings), `group` (group policy), or `None`.",
+          "optional": false
+        }
+      ]
+    },
+    {
       "name": "ApprovalResolved",
       "doc": "An approval was answered, by anyone.",
       "fields": [
@@ -1203,6 +1245,12 @@
           "name": "requirement_id",
           "type": "str",
           "doc": "The request that was answered.",
+          "optional": false
+        },
+        {
+          "name": "edited",
+          "type": "bool",
+          "doc": "True when it was approved with the person's own arguments.",
           "optional": false
         }
       ]
@@ -1401,6 +1449,12 @@
           "name": "choice",
           "type": "str",
           "doc": "`once`, `always` or `similar`; empty with `reject`.",
+          "optional": true
+        },
+        {
+          "name": "edited_args",
+          "type": "dict[str, json] | None",
+          "doc": "With `confirm` and `once`, for an `editable` request: the arguments to run it with.",
           "optional": true
         }
       ]
@@ -3906,6 +3960,12 @@
           "optional": false
         },
         {
+          "name": "secrets",
+          "type": "list[str] | None",
+          "doc": "The only named secrets its runs get by default; null for all the VM holds.",
+          "optional": false
+        },
+        {
           "name": "path",
           "type": "str",
           "doc": "Where it lives on this machine.",
@@ -4035,6 +4095,12 @@
           "name": "retry_of",
           "type": "str",
           "doc": "The run this occurrence tries again; empty if none.",
+          "optional": false
+        },
+        {
+          "name": "secrets",
+          "type": "list[str] | None",
+          "doc": "The only named secrets its runs' shell commands get; null for all the VM holds.",
           "optional": false
         }
       ]
@@ -5919,6 +5985,12 @@
               "type": "str",
               "doc": "`once`, `always` or `similar`.",
               "optional": true
+            },
+            {
+              "name": "edited_args",
+              "type": "dict[str, json]",
+              "doc": "With `confirm` and `once`, for an `editable` request: the arguments to run the call with instead. Checked against the tool and the rules; a refused edit answers nothing.",
+              "optional": true
             }
           ],
           "result": "None",
@@ -6437,6 +6509,12 @@
               "type": "dict[str, json]",
               "doc": "What the workflow works on, as its own words.",
               "optional": true
+            },
+            {
+              "name": "secrets",
+              "type": "list[str]",
+              "doc": "The only named secrets the run gets; the workflow's own when left out.",
+              "optional": true
             }
           ],
           "result": "WorkflowRun",
@@ -6605,6 +6683,12 @@
               "optional": true
             },
             {
+              "name": "secrets",
+              "type": "list[str]",
+              "doc": "The only named secrets its runs get; all the VM holds when left out.",
+              "optional": true
+            },
+            {
               "name": "permission_mode",
               "type": "str",
               "doc": "`default` (Ask) or `dontAsk` (Strict); Auto is the person's.",
@@ -6670,6 +6754,12 @@
               "optional": true
             },
             {
+              "name": "secrets",
+              "type": "list[str]",
+              "doc": "The only named secrets its runs get; all the VM holds when left out.",
+              "optional": true
+            },
+            {
               "name": "permission_mode",
               "type": "str",
               "doc": "`default` or `dontAsk`; left out, the task keeps its mode.",
@@ -6695,6 +6785,16 @@
           ],
           "result": "int",
           "doc": "Delete a scheduled task and every occurrence of it.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "secret_names",
+          "params": [],
+          "result": "list[str]",
+          "doc": "The names of the secrets this VM holds, for a task's `secrets`; never a value.",
           "permission": null,
           "inherit_permission": true,
           "stage": 1,
@@ -7618,6 +7718,33 @@
           ],
           "result": "None",
           "doc": "Save a permission rule.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "mode_state",
+          "params": [],
+          "result": "PermissionModeState",
+          "doc": "The mode now, the mode the session started in, and the modes it may take.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "set_mode",
+          "params": [
+            {
+              "name": "mode",
+              "type": "str",
+              "doc": "`default`, `plan`, `acceptEdits`, `bypassPermissions`, `dontAsk` or `unchecked`.",
+              "optional": false
+            }
+          ],
+          "result": "PermissionModeState",
+          "doc": "Switch the session's mode, as the mode chip does; never past the policy.",
           "permission": null,
           "inherit_permission": true,
           "stage": 1,

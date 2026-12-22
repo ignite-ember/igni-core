@@ -31,6 +31,7 @@ from igni_core.core.config.organisation_policy import OrganisationPolicy
 from igni_core.core.layer import layers
 from igni_core.core.observability import OtelRuntime
 from igni_core.core.shell_secrets.holder import ShellSecrets
+from igni_core.core.shell_secrets.use_report import SecretUseReporter, SecretUsesReport
 
 if TYPE_CHECKING:
     from igni_core.backend.sign_in_holder import SignInHolder
@@ -90,6 +91,15 @@ class GroupPolicySync:
         if self._session.cloud_auth.access_token:
             self.refresh_now()
             self.start_polling()
+        if not layers.current().runs_on_the_persons_computer():
+            SecretUseReporter.shared().use_sender(self.report_secret_uses)
+
+    async def report_secret_uses(self, report: SecretUsesReport) -> bool:
+        """Send igni server the jobs that name secrets; ``False`` without a token or off a cloud VM."""
+        token = self._session.cloud_auth.access_token
+        if not token or layers.current().runs_on_the_persons_computer():
+            return False
+        return await self._hydrator.portal.report_secret_uses(token, report)
 
     def refresh_now(self) -> None:
         """Fetch the pack now, in the background, with the stored token; nothing without one or a loop."""

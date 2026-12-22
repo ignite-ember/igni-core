@@ -80,7 +80,9 @@ class _HttpBinding:
         self.client = client if client is not None else _Client(("x",))
         self.opened: list[tuple[str, MCPServerConfig, dict[str, str]]] = []
 
-    async def open(self, name: str, config: MCPServerConfig, headers: dict[str, str]) -> Any:
+    async def open(
+        self, name: str, config: MCPServerConfig, headers: dict[str, str], *, auth: Any = None
+    ) -> Any:
         self.opened.append((name, config, headers))
         if isinstance(self.client, Exception):
             raise self.client

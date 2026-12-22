@@ -47,7 +47,37 @@ Project-level MCP configuration lives in `.mcp.json` at the project root. This f
 - **Per-session headers.** An app embedding igni can send a server headers for one session only, for example the signed-in person's own token: the `set_mcp_session_headers` RPC (`host.mcp.set_session_headers` in the host object model). They go on top of the configured ones and win over them, are held in that session's memory only, and a connected server is reconnected with them at once. `{}` drops them.
 - Header values, configured or per session, are masked as `[header:<server>/<name>]` wherever a tool's output would show them, as the shell's secrets are.
 - An air-gapped install checks an HTTP server's URL against the network policy, as it does an SSE one's.
-- OAuth sign-in to an MCP server is not supported; send a token as a header.
+- For the person's own token, use per-session headers: the app's back end sets `Authorization` for the session, and it wins over everything configured.
+
+### OAuth: the client-credentials grant
+
+A server that wants a token from an authorization server, issued to igni itself (a service account, not a person), takes `oauth`:
+
+```json
+{
+  "mcpServers": {
+    "isora": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "oauth": {
+        "token_url": "https://login.example.com/oauth/token",
+        "client_id": "igni-app",
+        "client_secret": "${secret:ISORA_CLIENT_SECRET}",
+        "scopes": ["mcp.read", "mcp.write"],
+        "audience": "https://mcp.example.com"
+      }
+    }
+  }
+}
+```
+
+- igni asks `token_url` with the OAuth 2.0 client-credentials grant (`client_secret_post`: the id and secret in the form; `scope` and `audience` only when given) and sends `Authorization: Bearer <token>` on every request, SSE or streamable HTTP.
+- `client_id` and `client_secret` may name a secret or a variable as headers may; one igni does not hold refuses the connect and names the placeholder.
+- The token is kept until a minute before it expires (an hour when the server does not say), then fetched again. A `401` from the server fetches a new token and sends the request once more.
+- A token endpoint that gives no token refuses the connect, saying what it answered (its status, never its body).
+- A session that sends its own `Authorization` header (the person's token) is not given the grant's: no token is fetched for it.
+- The client secret and the token are masked as `[oauth:<server>/client_secret]` and `[oauth:<server>/token]` in every tool output, and never logged. An air-gapped install checks `token_url` against the network policy too.
+- The authorization-code grant (a person signing in through a browser) is not supported: a person's token comes from the app, as a per-session header.
 
 ### Config Scopes
 

@@ -63,6 +63,7 @@
     "hitl_decision": [
       "action",
       "choice",
+      "edited_args",
       "event_seq",
       "id",
       "requirement_id",
@@ -74,6 +75,7 @@
       "agent_path",
       "details",
       "details_pending",
+      "editable",
       "event_seq",
       "friendly_name",
       "id",
@@ -86,6 +88,7 @@
     "hitl_response": [
       "action",
       "choice",
+      "edited_args",
       "event_seq",
       "id",
       "requirement_id",
@@ -166,8 +169,11 @@
       "type"
     ],
     "requirement_resolved": [
+      "edited",
+      "edited_args",
       "event_seq",
       "id",
+      "original_args",
       "requirement_id",
       "session_id",
       "type"
@@ -497,6 +503,7 @@
       "output_tokens",
       "retry_of",
       "run_id",
+      "secrets",
       "session_deleted",
       "session_id",
       "task_id",
@@ -516,6 +523,7 @@
       "retries",
       "retry_of",
       "scheduled_at",
+      "secrets",
       "series_id",
       "status",
       "time_zone",

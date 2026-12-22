@@ -50,6 +50,7 @@ class RpcErrorCode(StrEnum):
     NOT_READY = "not_ready"
     CANCELLED = "cancelled"
     FAILED = "failed"
+    MODE_REFUSED = "mode_refused"
 
     @property
     def doc(self) -> str:
@@ -73,6 +74,9 @@ _ERROR_DOCS: dict[RpcErrorCode, str] = {
     "call made again shortly works.",
     RpcErrorCode.CANCELLED: "The work the call started was cancelled before it finished.",
     RpcErrorCode.FAILED: "It was allowed and it went wrong. The sentence says what happened.",
+    RpcErrorCode.MODE_REFUSED: "The permission mode asked for is not allowed here: the "
+    "organisation's managed settings or group policy keep the session stricter. The sentence "
+    "says which.",
 }
 
 

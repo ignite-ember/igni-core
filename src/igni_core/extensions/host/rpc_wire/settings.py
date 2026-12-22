@@ -66,6 +66,10 @@ class CheckPermissionArgs(RpcArgs):
     tool_args: dict[str, Any]
 
 
+class SetModeArgs(RpcArgs):
+    mode: str
+
+
 class SaveRuleArgs(RpcArgs):
     rule: str
     level: str
@@ -82,6 +86,7 @@ __all__ = [
     "ServerNameArgs",
     "SwitchModelArgs",
     "SessionHeadersArgs",
+    "SetModeArgs",
     "ToolEnabledArgs",
     "UpdatePluginArgs",
     "UrlArgs",

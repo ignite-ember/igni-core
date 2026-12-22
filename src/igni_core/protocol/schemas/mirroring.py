@@ -13,6 +13,7 @@ from typing import ClassVar, Literal
 
 from pydantic import Field
 
+from igni_core.protocol.json_value import WireJson
 from igni_core.protocol.schemas.envelope import Direction, Message
 
 
@@ -89,6 +90,16 @@ class RequirementResolved(Message):
     direction: ClassVar[Direction] = Direction.TO_CLIENT
     requirement_id: str = Field(
         default="", description="The id of the approval request that was answered or withdrawn."
+    )
+    edited: bool = Field(
+        default=False,
+        description="True when the person approved the call with arguments of their own.",
+    )
+    original_args: dict[str, WireJson] | None = Field(
+        default=None, description="For an edited call: the arguments the model asked for."
+    )
+    edited_args: dict[str, WireJson] | None = Field(
+        default=None, description="For an edited call: the arguments it runs with."
     )
 
 

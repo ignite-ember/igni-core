@@ -25,6 +25,7 @@ from igni_core.backend.backend_bootstrap import BackendBootstrap
 from igni_core.backend.command_handler import CommandHandler
 from igni_core.backend.controller_registry import ControllerRegistry, Controllers
 from igni_core.backend.plan_approval_by_mode import PlanApprovalByMode
+from igni_core.backend.schemas_hitl import HitlAnswerCheck
 from igni_core.backend.schemas_sessions import AutoNameResult
 from igni_core.backend.schemas_visualization import (
     VisualizationAction,
@@ -366,6 +367,10 @@ class BackendServer:
         resumed = self.controllers.hitl.resolve_batch(decisions)
         async for proto in self.controllers.runs.continue_run(resumed):
             yield proto
+
+    def check_hitl_answers(self, decisions: list[msg.HITLDecision]) -> HitlAnswerCheck:
+        """Refusals of the decisions' edits, or how each request is announced as answered."""
+        return self.controllers.hitl.check_answers(decisions)
 
     async def resolve_hitl(
         self, requirement_id: str, action: str, choice: str = "once"

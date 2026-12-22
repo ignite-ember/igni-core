@@ -41,6 +41,7 @@ def test_meta_emits_when_to_use_under_its_wire_name_and_defaults_the_rest():
         "description": "",
         "whenToUse": "",
         "phases": [],
+        "secrets": None,
     }
 
 
@@ -75,6 +76,7 @@ def test_the_listing_row_flattens_the_meta_and_the_path_and_goes_out_by_wire_nam
         "description": "d",
         "whenToUse": "before release",
         "phases": [{"title": "build", "detail": "make it"}],
+        "secrets": None,
         "path": ".igni/workflows/deploy.mjs",
     }
 
@@ -119,7 +121,7 @@ def test_run_args_that_are_not_json_are_refused():
 def test_a_run_request_takes_a_number_as_text_and_ignores_keys_it_does_not_name():
     request = WorkflowRunRequest.model_validate({"name": 42, "session_id": "s", "x": 1})
     assert request.name == "42"
-    assert request.model_dump() == {"name": "42", "args": {}, "approvals": None}
+    assert request.model_dump() == {"name": "42", "args": {}, "approvals": None, "secrets": None}
 
 
 def test_a_cancel_request_needs_a_run_id_and_takes_a_number_as_text():

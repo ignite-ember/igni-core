@@ -141,7 +141,7 @@ window, another extension, or this one.
   the model's — fails the build, so the model cannot fall behind the
   app.
 - **One schema, two SDKs.** The model is described once —
-  `igni_core.extensions.host.definition`, version **1.16.0** — and
+  `igni_core.extensions.host.definition`, version **1.18.0** — and
   versioned under the compatibility floor (EXTENSIBILITY §8): a new
   member is a minor version, a changed or removed one a major.
   `docs/host-schema.shape.json` records the members of the current

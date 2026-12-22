@@ -31,24 +31,35 @@ class ApprovalAnswer(BaseModel):
     requirement_id: str
     action: ApprovalAction
     choice: str
+    edited_args: dict[str, Any] | None = None
 
     @classmethod
     def of(cls, raw: dict[str, Any]) -> ApprovalAnswer:
         requirement_id = str(raw["requirement_id"])
+        edited = raw.get("edited_args")
+        if edited is not None and not isinstance(edited, dict):
+            raise HostModelError(ErrorCode.INVALID, "edited_args is an object of arguments")
         return cls(
             requirement_id=requirement_id,
             action=ApprovalAction.of(str(raw["action"])),
             choice=str(raw.get("choice") or ""),
+            edited_args=edited,
         )
 
     def decision(self) -> msg.HITLDecision:
         return msg.HITLDecision(
-            requirement_id=self.requirement_id, action=self.action.value, choice=self.choice
+            requirement_id=self.requirement_id,
+            action=self.action.value,
+            choice=self.choice,
+            edited_args=self.edited_args,
         )
 
     def response(self) -> msg.HITLResponse:
         return msg.HITLResponse(
-            requirement_id=self.requirement_id, action=self.action.value, choice=self.choice
+            requirement_id=self.requirement_id,
+            action=self.action.value,
+            choice=self.choice,
+            edited_args=self.edited_args,
         )
 
 

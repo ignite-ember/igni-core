@@ -32,7 +32,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from igni_core.core.agents.trained_layout import MARKDOWN_LINE
 from igni_core.core.config.permission_eval import PermissionEvaluator, PermissionMode
@@ -40,6 +40,7 @@ from igni_core.core.config.permission_eval.mode_policy import ModeFloor, ModePol
 from igni_core.core.config.schemas.permissions import PermissionsConfig
 from igni_core.core.output_styles import OutputStyle
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
+from igni_core.core.sandbox_approvals.user_mode_limit import UserModeLimit
 from igni_core.core.session.broadcast import BroadcastBus
 from igni_core.core.session.output_style_selection import OutputStyleSelection
 from igni_core.core.session.schemas import (
@@ -302,7 +303,7 @@ class RuntimeModeCoordinator:
         # edits" flip, ``enter_plan_mode`` and plan approval — arrives here,
         # so this is the one place the organisation's floor and
         # ``allow_bypass: false`` are enforced.
-        refusal = self.policy.refusal(new_mode)
+        refusal = self.policy.refusal(new_mode) or UserModeLimit.refusal(new_mode)
         if refusal is not None:
             return PermissionModeSwitch(refused=True, text=refusal)
         self._choose(new_mode)
@@ -315,6 +316,30 @@ class RuntimeModeCoordinator:
             floors=(ModeFloor(mode=held, source=ModePolicy.GROUP),), allow_unchecked=True
         )
         return PermissionModeSwitch(refused=True, text=floor.refusal(new_mode) or "")
+
+    def allowed(self) -> list[PermissionMode]:
+        """The modes this session may switch to now: the policy's and the VM's, in enum order."""
+        return [mode for mode in PermissionMode if self._permits(mode)]
+
+    def _permits(self, mode: PermissionMode) -> bool:
+        if self.policy.refusal(mode) is not None or UserModeLimit.refusal(mode) is not None:
+            return False
+        return self._live is None or self._live.held(mode) is mode
+
+    def locked_by(self) -> Literal["organisation", "group"] | None:
+        """Who limits the modes: ``organisation`` (managed settings), ``group``, or ``None``."""
+        policy = self.policy
+        sources = [floor.source for floor in policy.floors]
+        if not policy.allow_bypass and policy.bypass_source:
+            sources.append(policy.bypass_source)
+        if any(ModePolicy.MANAGED in source for source in sources):
+            return "organisation"
+        if sources or UserModeLimit.current() not in (None, PermissionMode.BYPASS_PERMISSIONS):
+            return "group"
+        looser = (PermissionMode.BYPASS_PERMISSIONS, PermissionMode.ACCEPT_EDITS)
+        if self._live is not None and any(self._live.held(m) is not m for m in looser):
+            return "group"
+        return None
 
     def enter_plan(self) -> PermissionModeSwitch:
         """The agent's ``enter_plan_mode``: plan mode, its approval left to the mode it returns to."""

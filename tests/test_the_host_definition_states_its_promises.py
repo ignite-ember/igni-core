@@ -38,9 +38,9 @@ def _words(expression: str) -> list[str]:
 
 
 def test_the_schema_is_version_1_15_0() -> None:
-    assert SCHEMA_VERSION == "1.16.0"
-    assert HOST_SCHEMA.version == "1.16.0"
-    assert HostSchema.model_validate_json(published.PUBLISHED.read_text()).version == "1.16.0"
+    assert SCHEMA_VERSION == "1.18.0"
+    assert HOST_SCHEMA.version == "1.18.0"
+    assert HostSchema.model_validate_json(published.PUBLISHED.read_text()).version == "1.18.0"
 
 
 def test_only_documents_open_outside_the_sandbox() -> None:
@@ -152,6 +152,8 @@ def test_the_members_still_written_json_are_exactly_the_known_ones() -> None:
         "Dialog.spec",
         "DialogChange.answer",
         "Approval.tool_args",
+        # A person's edit of a call's arguments: the tool's own words, as `tool_args` are.
+        "ApprovalAnswer.edited_args",
         "ContextUsage.breakdown",
         "AgentEvent.payload",
         "Retry.payload",
@@ -179,6 +181,7 @@ def test_the_members_still_written_json_are_exactly_the_known_ones() -> None:
         "chat.discard_interrupted()",
         "chat.discard_pending()",
         "chat.upload()",
+        "chat.approvals.answer(edited_args)",
         "chat.views.dispatch()",
         "chat.views.dispatch(params)",
         "workflows.run(input)",

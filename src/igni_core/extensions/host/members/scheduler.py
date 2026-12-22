@@ -11,6 +11,7 @@ from igni_core.extensions.host.errors import HostModelError
 from igni_core.extensions.host.members.base import Members
 from igni_core.extensions.host.members.call import Call
 from igni_core.extensions.host.members.reads import read_answer, read_answers
+from igni_core.extensions.host.members.secret_names import secret_names
 from igni_core.extensions.host.members.tag import call, get
 from igni_core.extensions.host.rpc_wire.work import (
     CreateTaskArgs,
@@ -73,6 +74,11 @@ class SchedulerMembers(Members):
         deleted = await self.rpc(RpcMethod.DELETE_SCHEDULED_TASK, args, c=c)
         return int(deleted["removed"])
 
+    @call("scheduler.secret_names")
+    async def secret_names(self, c: Call) -> list[str]:
+        found = await self.rpc(RpcMethod.LIST_SECRET_NAMES, c=c)
+        return [str(name) for name in found["names"]]
+
     async def _tasks(self, c: Call) -> list[ScheduledTask]:
         """The scheduled tasks, read through the model that carries them."""
         return read_answers(ScheduledTask, await self._listing(c), method="scheduler.tasks")
@@ -100,6 +106,7 @@ def _task_fields(params: dict) -> dict:
         "workflow": str(params.get("workflow") or ""),
         "workflow_args": dict(params.get("input") or {}),
         "retries": int(params.get("retries") or 0),
+        "secrets": secret_names(params.get("secrets")),
         "permission_mode": str(params.get("permission_mode") or "default"),
     }
 

@@ -58,6 +58,11 @@ class ScheduledRun(BaseModel):
         default="",
         description="For a task that starts a workflow: the run's `workflow_run_id` in its session.",
     )
+    secrets: list[str] | None = Field(
+        default=None,
+        description="The names of the only secrets the run's shell commands got; null for all "
+        "the VM held. Never a value.",
+    )
 
     @classmethod
     def fire(
@@ -71,6 +76,7 @@ class ScheduledRun(BaseModel):
         now: datetime | None = None,
         attempt: int = 0,
         retry_of: str = "",
+        secrets: list[str] | None = None,
     ) -> ScheduledRun:
         """A run starting now, in ``session_id``."""
         return cls(
@@ -83,6 +89,7 @@ class ScheduledRun(BaseModel):
             mode=mode,
             attempt=attempt,
             retry_of=retry_of,
+            secrets=secrets,
         )
 
     @computed_field(  # type: ignore[prop-decorator]

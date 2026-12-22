@@ -6,6 +6,7 @@ through the dispatcher, and the pool's own calls.
 
 from __future__ import annotations
 
+from igni_core.backend.mode_refused import ModeRefusedError
 from igni_core.backend.model_list_not_loaded import ModelListNotLoadedError
 from igni_core.backend.rpc_binding import RpcArgsError
 from igni_core.backend.run_controller import RunCancelledError
@@ -19,6 +20,8 @@ def code_of(exc: BaseException) -> RpcErrorCode:
     not fitting is :class:`RpcArgsError`, a ``ValueError`` too, so it is
     tested first.
     """
+    if isinstance(exc, ModeRefusedError):
+        return RpcErrorCode.MODE_REFUSED
     if isinstance(exc, RpcArgsError | KeyError):
         return RpcErrorCode.INVALID
     if isinstance(exc, ModelListNotLoadedError):

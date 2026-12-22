@@ -41,6 +41,8 @@ from igni_core.core.session.event_log_schema import (
 )
 from igni_core.core.session.persistence.run_history import RunHistory
 from igni_core.core.session.schemas import ScheduledRunTag
+from igni_core.core.shell_secrets.holder import ShellSecrets
+from igni_core.core.shell_secrets.scope import SecretScope
 from igni_core.protocol import messages as msg
 from igni_core.protocol.schemas.push_payloads import SessionNamedPayload
 
@@ -128,10 +130,21 @@ class ScheduledRunSession(ScheduledRunHandle):
         )
         if clamp.clamped:
             self._run = self._run.model_copy(update={"detail": clamp.note})
+        missing = ShellSecrets.missing(task.secrets or [])
+        if missing:
+            await self._finish(
+                self._run.ended(
+                    RunOutcome.FAILED,
+                    f"The task names secrets this VM does not hold: {', '.join(missing)}.",
+                )
+            )
+            return
         if task.workflow:
             await self._start_workflow(runtime, task)
             return
         await self._log.save(self._run)
+        # Every turn of the run's session, a resumed one too, gets only the task's secrets.
+        SecretScope.bind_session(self._run.session_id, task.secrets)
         self._turn = self._orchestrator.in_flight.spawn(
             self._orchestrator.dispatcher_for(runtime).post_scheduled(
                 task.description, wrap_scheduled_prompt(task.description)
@@ -144,7 +157,9 @@ class ScheduledRunSession(ScheduledRunHandle):
         workflows = runtime.workflows
         started = (
             await workflows.run(
-                request=WorkflowRunRequest(name=task.workflow, args=task.workflow_args),
+                request=WorkflowRunRequest(
+                    name=task.workflow, args=task.workflow_args, secrets=task.secrets
+                ),
                 session=runtime.backend.session,
             )
             if workflows is not None

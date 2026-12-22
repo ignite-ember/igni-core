@@ -34,6 +34,7 @@ from igni_core.backend.pool_wiring import PoolWiring
 from igni_core.backend.push_bridge import PushNotificationBridge
 from igni_core.backend.rpc_router import RpcRouter
 from igni_core.backend.schemas_history import UserTurn
+from igni_core.backend.schemas_hitl import HitlAnswerCheck
 from igni_core.backend.schemas_loop import LoopStatusSnapshot
 from igni_core.backend.schemas_mcp import (
     MCPServerSnapshot,
@@ -400,6 +401,12 @@ class FakeSession:
         for d in decisions:
             self.answers.append((d.requirement_id, d.action, d.choice))
         yield msg.Info(text="resolved")
+
+    def check_hitl_answers(self, decisions: list[Any]) -> HitlAnswerCheck:
+        """Every answer goes through, as the backend's with no edit in it."""
+        return HitlAnswerCheck(
+            resolved=[msg.RequirementResolved(requirement_id=d.requirement_id) for d in decisions]
+        )
 
     async def handle_command(self, text: str) -> msg.CommandResult:
         self.commands.append(text)

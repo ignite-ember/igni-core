@@ -175,9 +175,13 @@ class ErrorCode(StrEnum):
     * ``unknown_requirement``: an answer named an approval that is no longer
       waiting — its run was cancelled or ended, or another client answered
       it first. Nothing ran; the run that is going, if any, goes on.
+    * ``edit_refused``: an answer's ``edited_args`` were refused — the request
+      is not editable, the arguments do not fit the tool, or the rules refuse
+      the edited call. Nothing was answered: the request keeps waiting.
     """
 
     UNKNOWN_REQUIREMENT = "unknown_requirement"
+    EDIT_REFUSED = "edit_refused"
 
 
 class HITLChoice(StrEnum):

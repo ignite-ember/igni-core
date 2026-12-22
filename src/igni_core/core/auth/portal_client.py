@@ -56,6 +56,7 @@ from igni_core.core.config.group_policy.issuer import IgniServerUrl
 from igni_core.core.config.group_policy.jwks import Jwks
 from igni_core.core.config.group_policy.response import PackResponse
 from igni_core.core.shell_secrets.schemas import ShellSecret, ShellSecretsAnswer
+from igni_core.core.shell_secrets.use_report import SecretUsesReport
 
 logger = logging.getLogger(__name__)
 
@@ -281,6 +282,22 @@ class PortalClient:
         except ValueError:  # never the body in the log: it carries the values
             logger.debug("fetch_shell_secrets got an unreadable answer")
             return None
+
+    async def report_secret_uses(self, token: str, report: SecretUsesReport) -> bool:
+        """Tell igni server which jobs name which secrets (names only); ``True`` when it stored it."""
+        url = f"{self._base('Reporting secret uses')}/v1/me/secrets/uses"
+        async with (
+            busy_call("igni-server"),
+            httpx.AsyncClient(timeout=self._http_timeout) as client,
+        ):
+            resp = await client.put(url, headers=self._bearer(token), json=report.model_dump())
+        if resp.status_code == 404:
+            # A server from before the report: there is nowhere to send it.
+            return True
+        if resp.status_code != 200:
+            logger.debug("report_secret_uses got status %s", resp.status_code)
+            return False
+        return True
 
     async def fetch_group_pack(
         self,
