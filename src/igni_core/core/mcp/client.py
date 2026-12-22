@@ -43,6 +43,7 @@ except ImportError:  # pragma: no cover — exercised by test_connect_import_err
     _MCPTools = None  # type: ignore[assignment,misc]
 
 from igni_core.core.mcp.approval import MCPApprovalManager
+from igni_core.core.mcp.client_credentials_auth import ClientCredentialsAuth, TokenRefused
 from igni_core.core.mcp.config import (
     MCP_FILE_SOURCES,
     MCPConfigLoader,
@@ -119,6 +120,7 @@ class MCPClientManager:
         group_mcps_dir: Path | None = None,
         network_policy: NetworkPolicy | None = None,
         http_binding: HttpMCPBinding | None = None,
+        oauth_transport: Any = None,
     ):
         # ``group_mcps_dir`` is the org's, from the policy cache. It has
         # to arrive here: this is the loader whose result becomes
@@ -157,6 +159,10 @@ class MCPClientManager:
         #: Headers this session adds to a server's own, by server: held in
         #: memory only, and masked wherever a tool's output would show them.
         self._session_headers: dict[str, dict[str, str]] = {}
+        #: Each connected server's OAuth auth, by name, closed on its disconnect.
+        self._auths: dict[str, ClientCredentialsAuth] = {}
+        #: The transport token requests go over; ``None`` for the network (a test hands one).
+        self._oauth_transport = oauth_transport
         #: Notification methods outside the MCP specification, and who
         #: takes them — ``notifications/igni/notify`` from an extension
         #: is the first. Applied to every stdio connection opened here.
@@ -225,6 +231,12 @@ class MCPClientManager:
                 "MCP '%s' blocked: %s is outside the network (air-gapped)", name, config.url
             )
             return self._network_policy.refusal(config.url, what=f"MCP server '{name}'")
+        token_url = config.oauth.token_url if config.oauth is not None else ""
+        if transport != "stdio" and token_url and not self._network_policy.allows(token_url):
+            logger.warning("MCP '%s' blocked: its token endpoint is outside the network", name)
+            return self._network_policy.refusal(
+                token_url, what=f"MCP server '{name}'s token endpoint"
+            )
 
         # An extension's own service is approved by the install, not
         # by this prompt. The prompt exists for a threat this is not:
@@ -424,9 +436,10 @@ class MCPClientManager:
             if not config.url:
                 raise MCPConnectError(f"{transport.upper()} transport requires a 'url' field")
             headers = self._headers_for(name, config)
+            auth = await self._oauth_for(name, config, headers)
             # Prefixed as the stdio path is: unprefixed, a server's ``read_file``
             # would shadow — or be shadowed by — the built-in of that name.
-            return await self._http_binding.open(name, config, headers)
+            return await self._http_binding.open(name, config, headers, auth=auth)
         if transport == "stdio":
             request_meta = self.extension_request_meta if config.source == "extension" else None
             return await self._stdio_binding.open(
@@ -449,6 +462,7 @@ class MCPClientManager:
         for name in list(self._clients.keys()):
             self._tool_filter.forget(name)
             ShellSecrets.unmask(self._mask_owner(name))
+            self._drop_oauth(name)
         self._clients.clear()
 
     async def disconnect_one(self, name: str) -> bool:
@@ -463,6 +477,7 @@ class MCPClientManager:
         if client is None:
             return False
         self._tool_filter.forget(name)
+        self._drop_oauth(name)
         # Every connection lives in a task of its own (``owned_connection``),
         # so it is closed from any task. Dropped instead, its transport
         # would outlive it and hold the event loop open on exit.
@@ -488,6 +503,42 @@ class MCPClientManager:
 
     def _mask_owner(self, name: str) -> str:
         return f"mcp-headers:{id(self):x}:{name}"
+
+    async def _oauth_for(
+        self, name: str, config: MCPServerConfig, headers: dict[str, str]
+    ) -> ClientCredentialsAuth | None:
+        """The client-credentials auth ``name`` connects with, its first token fetched.
+
+        ``None`` without ``oauth``, or when this session sends its own
+        ``Authorization`` (the person's token wins).
+        """
+        self._drop_oauth(name)
+        if config.oauth is None or any(key.lower() == "authorization" for key in headers):
+            return None
+        filled = ResolvedHeaders.of(
+            {"client_id": config.oauth.client_id, "client_secret": config.oauth.client_secret}
+        )
+        if filled.refusal:
+            raise MCPConnectError(f"MCP server '{name}': its oauth settings name {filled.missing}")
+        auth = ClientCredentialsAuth(
+            name,
+            config.oauth,
+            filled.values["client_id"],
+            filled.values["client_secret"],
+            transport=self._oauth_transport,
+        )
+        try:
+            await auth.token()
+        except TokenRefused as exc:
+            auth.close()
+            raise MCPConnectError(f"MCP server '{name}': no OAuth token: {exc}") from None
+        self._auths[name] = auth
+        return auth
+
+    def _drop_oauth(self, name: str) -> None:
+        auth = self._auths.pop(name, None)
+        if auth is not None:
+            auth.close()
 
     async def set_session_headers(
         self, name: str, headers: dict[str, str]

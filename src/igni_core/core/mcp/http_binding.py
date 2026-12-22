@@ -37,8 +37,13 @@ if TYPE_CHECKING:
 class HttpMCPBinding:
     """Opens an ``sse`` or ``http`` server as an :class:`MCPTools` handle, with headers."""
 
-    async def open(self, name: str, config: MCPServerConfig, headers: dict[str, str]) -> Any:
-        """The connected handle; its connection is closed by ``close`` from any task."""
+    async def open(
+        self, name: str, config: MCPServerConfig, headers: dict[str, str], *, auth: Any = None
+    ) -> Any:
+        """The connected handle; its connection is closed by ``close`` from any task.
+
+        ``auth`` (an ``httpx2.Auth``) adds the server's OAuth token to every request.
+        """
         transport = str(getattr(config.type, "value", config.type))
         agno_transport = "sse" if transport == "sse" else "streamable-http"
         mcp_tools = MCPTools(
@@ -60,8 +65,8 @@ class HttpMCPBinding:
 
         def open_streams() -> contextlib.AbstractAsyncContextManager[Any]:
             if transport == "sse":
-                return sse_client(config.url, headers=headers or None)
-            return _streamable(config.url, headers)
+                return sse_client(config.url, headers=headers or None, auth=auth)
+            return _streamable(config.url, headers, auth)
 
         connection = OwnedConnection(open_streams, session_for=session_for, name=name)
         mcp_tools.session = await connection.open()
@@ -77,10 +82,10 @@ class HttpMCPBinding:
 
 
 @contextlib.asynccontextmanager
-async def _streamable(url: str, headers: dict[str, str]) -> AsyncIterator[Any]:
-    """The streamable HTTP streams, over an HTTP client that sends ``headers``."""
+async def _streamable(url: str, headers: dict[str, str], auth: Any) -> AsyncIterator[Any]:
+    """The streamable HTTP streams, over an HTTP client that sends ``headers`` and ``auth``."""
     async with (
-        create_mcp_http_client(headers=headers or None) as http_client,
+        create_mcp_http_client(headers=headers or None, auth=auth) as http_client,
         streamable_http_client(url, http_client=http_client) as streams,
     ):
         yield streams

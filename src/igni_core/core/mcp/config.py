@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, field_validator
 
+from igni_core.core.mcp.oauth_schemas import MCPClientCredentials
 from igni_core.core.paths import CONFIG_DIR, managed_policy_dir
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,10 @@ class MCPServerConfig(BaseModel):
     A value may name a held secret as ``${secret:NAME}`` or a variable of
     igni's environment as ``${env:NAME}``; either is filled in when the
     server connects and never written back."""
+    oauth: MCPClientCredentials | None = None
+    """An ``sse`` or ``http`` server's OAuth client-credentials grant: igni fetches
+    the token and sends it as ``Authorization``, refreshing it before it expires.
+    A session's own ``Authorization`` header (the person's token) wins over it."""
     cwd: str = ""
     """Working directory for a stdio server.
 
@@ -234,6 +239,7 @@ class MCPConfigLoader:
                     env=config.get("env", {}),
                     url=config.get("url", ""),
                     headers=config.get("headers", {}),
+                    oauth=config.get("oauth"),
                     source_path=str(path),
                     source=source,
                 )
@@ -298,6 +304,7 @@ class MCPConfigLoader:
                     env=config.get("env", {}),
                     url=config.get("url", ""),
                     headers=config.get("headers", {}),
+                    oauth=config.get("oauth"),
                     source_path=str(path),
                     source="plugin",
                 )
