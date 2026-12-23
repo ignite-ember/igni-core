@@ -84,6 +84,9 @@ token, its managed policy), `/opt/igni`, and the system. igni's own safety-decis
      lines and comes back with the same result, `ToolResult` media included, or the same error text. What a tool
      prints goes to stderr, not the protocol. The organisation's tools (the group policy's, a managed plugin's)
      and `~/.igni/tools` (root's own) still load in igni's process.
+   - **Eval suites:** a suite's fixtures are copied, and its `setup_module` hook run, by a short process of that
+     user (`agent_user/eval_setup.py`), into a work folder that is the user's: the hook is the project's code, and
+     a fixture that links to one of root's files is refused as the person's own shell would refuse it.
    - **Without the user:** on a person's own computer, or an older image, nothing changes and one warning is logged.
 
 ## What a person notices

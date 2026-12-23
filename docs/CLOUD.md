@@ -884,6 +884,7 @@ its uid, its groups, its home and its PATH:
 - a project's custom tools, its plugins' and those of a plugin the person installed: imported by a worker of
   that user, which igni calls for each tool call, so they keep working with the same names, schemas and results
   (`agent_user/tool_process.py`).
+- an eval suite's fixture copy and `setup_module` hook (`agent_user/eval_setup.py`).
 
 That covers asyncio's, agno's and the MCP SDK's children too. Only igni's own services stay root, marked
 `AgentSpawnPolicy.privileged()`: the decisions model server. So a command a person approves cannot change igni's
