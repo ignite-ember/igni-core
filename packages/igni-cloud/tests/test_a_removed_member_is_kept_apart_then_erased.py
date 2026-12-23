@@ -263,6 +263,8 @@ def test_an_admin_held_to_the_policies_is_told_so(admin: DatabaseUrl):
     engine = create_engine(admin.sync, isolation_level="AUTOCOMMIT")
     with engine.connect() as c:
         c.execute(text(f"CREATE ROLE {role} LOGIN PASSWORD 'pw' NOBYPASSRLS"))
+        # an org's database takes only the roles granted it (rls.py), as an operator grants another admin
+        c.execute(text(f'GRANT CONNECT ON DATABASE "{make_url(admin.sync).database}" TO {role}'))
     try:
         plain = make_url(admin.sync).set(username=role, password="pw")
         data = ProducerData(DatabaseUrl.parse(plain.render_as_string(hide_password=False)))
@@ -271,5 +273,8 @@ def test_an_admin_held_to_the_policies_is_told_so(admin: DatabaseUrl):
             data.erase("o", producer)
     finally:
         with engine.connect() as c:
+            c.execute(
+                text(f'REVOKE CONNECT ON DATABASE "{make_url(admin.sync).database}" FROM {role}')
+            )
             c.execute(text(f"DROP ROLE {role}"))
         engine.dispose()

@@ -146,6 +146,20 @@ class RowLevelSecurity:
             )
         )
         c.execute(text("REVOKE ALL ON public.producer_roles FROM PUBLIC"))
+        # Only this org's producers, and the admin that migrates it, connect to its database: the producer roles
+        # share a cluster-wide group role, so the default CONNECT for PUBLIC let another org's VM in (to fill it,
+        # or its connections). Another role that needs it is granted CONNECT by the operator.
+        c.execute(
+            text(
+                "DO $$ DECLARE r record; BEGIN "
+                "EXECUTE format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()); "
+                "EXECUTE format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO CURRENT_USER', current_database()); "
+                "FOR r IN SELECT role_name FROM public.producer_roles LOOP "
+                "IF EXISTS (SELECT FROM pg_roles WHERE rolname = r.role_name) THEN "
+                "EXECUTE format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO %I', current_database(), r.role_name); "
+                "END IF; END LOOP; END $$"
+            )
+        )
         for statement in TenantFunctions.statements():
             c.execute(text(statement))
         c.execute(text(f"GRANT USAGE ON SCHEMA public TO {RUNTIME_ROLE}"))
@@ -259,6 +273,9 @@ class ProducerRoles:
     """
 
     PREFIX = "igni_p_"
+    #: The connections one producer's incarnation may hold at once: igni's pools with room to spare, far below
+    #: what would take the server's ``max_connections`` from every other VM.
+    CONNECTION_LIMIT = 64
 
     def __init__(self, admin: DatabaseUrl) -> None:
         self._rls = RowLevelSecurity(admin)
@@ -283,7 +300,14 @@ class ProducerRoles:
                 c.execute(
                     text(
                         f"{verb} ROLE {role} LOGIN PASSWORD '{password}' NOSUPERUSER "
-                        "NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT"
+                        "NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT "
+                        f"CONNECTION LIMIT {self.CONNECTION_LIMIT}"
+                    )
+                )
+                c.execute(
+                    text(
+                        "DO $$ BEGIN EXECUTE format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO %I', "
+                        f"current_database(), '{role}'); END $$"
                     )
                 )
                 c.execute(text(f"GRANT {RUNTIME_ROLE} TO {role} WITH INHERIT TRUE, SET FALSE"))

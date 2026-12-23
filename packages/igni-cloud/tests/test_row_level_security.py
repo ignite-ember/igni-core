@@ -25,7 +25,7 @@ from igni_cloud.producer import ProducerIncarnation, ProducerRef
 from igni_cloud.storage.agno_table_cache import AgnoTableCache
 from igni_cloud.storage.attachments import LargeObjectAttachments
 from igni_cloud.storage.scoped_agno import ScopedAsyncPostgresDb
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, create_engine, text
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, create_engine, make_url, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 
@@ -272,3 +272,47 @@ def test_another_producers_large_object_cannot_be_read_by_its_oid(
     with engine.connect() as c, pytest.raises(DBAPIError, match="permission denied"):
         c.execute(text("SELECT lo_get(:oid)"), {"oid": oid})
     engine.dispose()
+
+
+def test_a_producer_holds_at_most_its_connection_limit(
+    admin: DatabaseUrl, producers: tuple[Producer, Producer]
+):
+    engine = create_engine(admin.sync)
+    with engine.connect() as c:
+        limit = c.scalar(
+            text("SELECT rolconnlimit FROM pg_roles WHERE rolname = :r"),
+            {"r": ProducerRoles.role_name(producers[0].tenant.org, producers[0].incarnation)},
+        )
+    engine.dispose()
+    assert limit == ProducerRoles.CONNECTION_LIMIT
+
+
+def test_another_orgs_database_refuses_a_producer_and_its_own_still_takes_it(
+    postgres_url: str, admin: DatabaseUrl, producers: tuple[Producer, Producer]
+):
+    other = ThrowawayPostgres(postgres_url)
+    other_url = DatabaseUrl.parse(other.create())
+    try:
+        locator = StorageLocator(database_url=other_url.url, data_dir="/nonexistent")
+        for target in SchemaMigration(locator, project=Path("/")).targets():
+            SchemaMigration.migrate(target)
+        there = make_url(producers[0].url.sync).set(database=make_url(other_url.sync).database)
+        elsewhere = create_engine(there, isolation_level="AUTOCOMMIT")
+        with pytest.raises(DBAPIError, match="permission denied for database"), elsewhere.connect():
+            pass
+        elsewhere.dispose()
+        with producers[0].engine().connect() as c:
+            assert c.scalar(text("SELECT 1")) == 1
+    finally:
+        other.drop()
+
+
+def test_migrating_again_keeps_every_producer_s_connect(
+    admin: DatabaseUrl, producers: tuple[Producer, Producer]
+):
+    locator = StorageLocator(database_url=admin.url, data_dir="/nonexistent")
+    for target in SchemaMigration(locator, project=Path("/")).targets():
+        SchemaMigration.migrate(target)
+    for p in producers:
+        with p.engine().connect() as c:
+            assert c.scalar(text("SELECT 1")) == 1

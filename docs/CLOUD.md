@@ -698,6 +698,17 @@ igni inside a VM is buggy or compromised:
   policies on every run, so a table a migration adds is covered. The
   admin role must bypass row-level security (superuser or `BYPASSRLS`)
   for a migration that moves data.
+- An org's database takes connections only from its own producers and
+  the admin role that migrates it: every migration revokes `CONNECT` and
+  `TEMPORARY` from `PUBLIC` and grants them to the admin and to each role
+  in `producer_roles`, and granting a producer grants them to its role.
+  The producer roles of every org share `igni_runtime`, so with the
+  default grant a VM of one org could connect to another org's database
+  on the same server (it saw no rows there, but could fill it with large
+  objects, or take its connections). Each producer role holds at most 64
+  connections at once. Any other role that must reach the database
+  (another admin, a backup reader) needs `GRANT CONNECT` from the
+  operator.
 - Cost: every policy column leads a primary key or an index; measured on
   a point query by primary key on local PostgreSQL 17, about 130 µs per
   round trip as the admin role and 165 µs as a producer role — the policy
