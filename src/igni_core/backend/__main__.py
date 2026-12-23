@@ -25,6 +25,7 @@ from igni_core.backend.account_backend import AccountBackend
 from igni_core.backend.app import BackendApp
 from igni_core.backend.logging_setup import configure_logging
 from igni_core.backend.schemas_lifecycle import BackendLaunch
+from igni_core.core.agent_user.spawn_policy import AgentSpawnPolicy
 from igni_core.core.data_paths import canonical_project_dir
 from igni_core.core.layer import layers
 from igni_core.transport.ws_auth import take_window_token
@@ -116,6 +117,9 @@ def main(
     # A backend started by hand has no launcher to give it one, so on a
     # desktop it mints its own and says so once (the cloud's gateway
     # authenticates every client; there the backend takes no token).
+    # Before anything is spawned: in a cloud VM whose image names an unprivileged user, every command
+    # igni starts runs as that user from here on (docs/design/non-root-agent-commands.md).
+    AgentSpawnPolicy.from_environment()
     ws_token, minted = take_window_token(
         mint=ws_port is not None and layers.current().name == "desktop"
     )

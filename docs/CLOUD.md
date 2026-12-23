@@ -861,6 +861,24 @@ database, the stores, sessions — and whatever needs igni server or a
 service says it needs sign-in until the credential arrives, which igni
 picks up without a restart.
 
+**Who commands run as.** In Fleet's image igni runs as root, and the launcher names the image's unprivileged
+user (`IGNI_AGENT_USER=igni-agent`). Before anything is spawned, igni puts `AgentSpawnPolicy`
+(`igni_core.core.agent_user`) in front of `subprocess.Popen`. Every child igni starts then runs as that user, with
+its uid, its groups, its home and its PATH:
+
+- the shell tool and the terminal (whose PTY is handed to the user);
+- background processes and workflow runtimes;
+- hooks, MCP stdio servers and language servers;
+- `git` in the workspace.
+
+That covers asyncio's, agno's and the MCP SDK's children too. Only igni's own services stay root, marked
+`AgentSpawnPolicy.privileged()`: the decisions model server. So a command a person approves cannot change igni's
+settings, credentials, token or policy, all of which stay root's.
+
+Without the variable (a person's own computer), or when the image has no such user or igni is not root, nothing
+changes, with one warning. The image's side (the user, the workspace hand-over, the package helper for `apt-get`)
+is in `igni__cloudvm`; the design is in `docs/design/non-root-agent-commands.md`.
+
 **Guest contract** (igni's side of the guest protocol in
 `igni__cloudvm`; `igni_cloud/guest/`, the cloud layer's backend hooks). Three
 files on the VM's tmpfs, each movable by a variable (`IGNI_RUN_DIR`

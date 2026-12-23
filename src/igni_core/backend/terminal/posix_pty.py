@@ -19,6 +19,7 @@ from igni_core.backend.terminal.terminal_process import (
     TerminalProcess,
 )
 from igni_core.core.activity.background import BackgroundTasks
+from igni_core.core.agent_user.spawn_policy import AgentSpawnPolicy
 
 _READ_SIZE = 64 * 1024
 
@@ -72,6 +73,10 @@ class PosixPty(TerminalProcess):
         master, slave = pty.openpty()
         try:
             self._set_size(slave, self._cols, self._rows)
+            # The shell runs as the cloud VM's unprivileged user: its terminal is its own, as a login's is.
+            agent = AgentSpawnPolicy.identity()
+            if agent is not None and AgentSpawnPolicy.applies():
+                os.fchown(slave, agent.uid, -1)
             self._proc = subprocess.Popen(  # noqa: S603 — the person's own shell, by its path
                 [self._shell, "-l"],
                 stdin=slave,
