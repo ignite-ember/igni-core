@@ -195,6 +195,7 @@ class RpcMethod(StrEnum):
     # ── Scheduler ────────────────────────────────────────────────
     START_SCHEDULER = "start_scheduler"
     EXECUTE_SCHEDULED_TASK = "execute_scheduled_task"
+    RUN_SCHEDULED_TASK = "run_scheduled_task"
     CANCEL_SCHEDULED_TASK = "cancel_scheduled_task"
     GET_SCHEDULED_TASKS = "get_scheduled_tasks"
     GET_SCHEDULED_TASK_RUNS = "get_scheduled_task_runs"

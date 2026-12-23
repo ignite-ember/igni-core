@@ -214,6 +214,7 @@ RPC: dict[RpcMethod, str] = {
     RpcMethod.RELOAD_HOOKS: "hooks.reload",
     RpcMethod.START_SCHEDULER: "scheduler.start",
     RpcMethod.EXECUTE_SCHEDULED_TASK: "scheduler.run_now",
+    RpcMethod.RUN_SCHEDULED_TASK: "scheduler.run",
     RpcMethod.CANCEL_SCHEDULED_TASK: "scheduler.cancel",
     RpcMethod.GET_SCHEDULED_TASKS: "scheduler.tasks",
     RpcMethod.CREATE_SCHEDULED_TASK: "scheduler.create",

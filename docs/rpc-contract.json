@@ -1900,7 +1900,7 @@
           "type": "array"
         },
         "host_schema_version": {
-          "default": "1.18.0",
+          "default": "1.19.0",
           "description": "The host object model's schema version this backend serves, which a client passes to the extension's pages so their SDK can check it.",
           "title": "Host Schema Version",
           "type": "string"
@@ -14277,7 +14277,7 @@
         "by": "run_id",
         "from": "result.run_id"
       },
-      "doc": "Run a scheduled task's work now, in this session, and wait for the answer.\n\n`description` is what the task asks the agent to do (a scheduled\ntask's `description`). The agent runs it as a stored task firing,\nnot as a live message: its run is not streamed to the windows, and\nthe task's own record is not touched. What its tools push while\nthey work still goes out. It is the session's run while it goes:\nit waits for a turn already running, `get_processing` reports\nit, and `cancel_run` stops it. Returns the agent's answer as\ntext with the run's `run_id` \u2014 the one given, or one made \u2014 which\nevery push the run's tools make carries too. Fails when the\norganisation's group policy refuses the run, the run is cancelled,\nor the run fails.",
+      "doc": "Run a scheduled task's work now, in this session, and wait for the answer.\n\n`description` is what the task asks the agent to do (a scheduled\ntask's `description`). The agent runs it as a stored task firing,\nnot as a live message: its run is not streamed to the windows, and\nthe task's own record is not touched. What its tools push while\nthey work still goes out. It is the session's run while it goes:\nit waits for a turn already running, `get_processing` reports\nit, and `cancel_run` stops it. Returns the agent's answer as\ntext with the run's `run_id` \u2014 the one given, or one made \u2014 which\nevery push the run's tools make carries too. Only the text runs: to\nrun a stored task with its workflow, secrets and mode, call\n`run_scheduled_task`. Fails when the organisation's group policy\nrefuses the run, the run is cancelled, or the run fails.",
       "duration": "long",
       "may_stream": [
         "push_notification:background_process_done",
@@ -15932,6 +15932,25 @@
       "streams": [],
       "summary": "Forget every approver token, so no program answers approval requests any more.",
       "timeout_seconds": 10
+    },
+    "run_scheduled_task": {
+      "access": "client",
+      "area": "scheduler",
+      "args": {
+        "$ref": "#/defs/ScheduledTaskArgs"
+      },
+      "correlate": null,
+      "doc": "Run a stored scheduled task now, once, as the scheduler would run it.\n\n`task_id` is any occurrence's `id`, a finished one's too. The run\ngets a session of its own and the task's workflow and its input,\nsecrets, mode and retries, and is listed with the task's other runs\n(`get_scheduled_task_runs`). The task's own times do not change.\nReturns the occurrence added for it at once, without waiting for the\nrun: `scheduler_started` and `scheduler_completed` carry its\n`id`. Fails for an id the project has no task for, and while an\noccurrence of the task is running or due.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/ScheduledTask"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Run a stored scheduled task now, once, as the scheduler would run it.",
+      "timeout_seconds": 30
     },
     "run_shell": {
       "access": "window",

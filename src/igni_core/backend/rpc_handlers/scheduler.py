@@ -148,13 +148,34 @@ class SchedulerRpcHandler(RpcHandler):
         it waits for a turn already running, ``get_processing`` reports
         it, and ``cancel_run`` stops it. Returns the agent's answer as
         text with the run's ``run_id`` — the one given, or one made — which
-        every push the run's tools make carries too. Fails when the
-        organisation's group policy refuses the run, the run is cancelled,
-        or the run fails.
+        every push the run's tools make carries too. Only the text runs: to
+        run a stored task with its workflow, secrets and mode, call
+        ``run_scheduled_task``. Fails when the organisation's group policy
+        refuses the run, the run is cancelled, or the run fails.
         """
         run_id = args.run_id or f"sched-{uuid.uuid4().hex[:12]}"
         result = await self._controllers.loop.scheduler.execute(args.description, run_id=run_id)
         return ScheduledTaskRunResult(run_id=run_id, result=result)
+
+    @rpc(
+        RpcMethod.RUN_SCHEDULED_TASK,
+        duration=RpcDuration.IO,
+        args=ScheduledTaskArgs,
+        scope=RpcScope.SESSION,
+    )
+    async def run_scheduled_task(self, args: ScheduledTaskArgs) -> ScheduledTask:
+        """Run a stored scheduled task now, once, as the scheduler would run it.
+
+        ``task_id`` is any occurrence's ``id``, a finished one's too. The run
+        gets a session of its own and the task's workflow and its input,
+        secrets, mode and retries, and is listed with the task's other runs
+        (``get_scheduled_task_runs``). The task's own times do not change.
+        Returns the occurrence added for it at once, without waiting for the
+        run: ``scheduler_started`` and ``scheduler_completed`` carry its
+        ``id``. Fails for an id the project has no task for, and while an
+        occurrence of the task is running or due.
+        """
+        return await self._controllers.loop.scheduler.run_now(args.task_id)
 
     @rpc(
         RpcMethod.CANCEL_SCHEDULED_TASK,

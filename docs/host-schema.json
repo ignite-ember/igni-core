@@ -1,5 +1,5 @@
 {
-  "version": "1.18.0",
+  "version": "1.19.0",
   "permissions": [
     {
       "name": "app",
@@ -6614,7 +6614,24 @@
             }
           ],
           "result": "str",
-          "doc": "Run a scheduled task now.",
+          "doc": "Run a scheduled task's prompt in this session and wait for the answer; refused for a task with a workflow or named secrets, which `run` starts.",
+          "permission": null,
+          "inherit_permission": true,
+          "stage": 1,
+          "elsewhere": null
+        },
+        {
+          "name": "run",
+          "params": [
+            {
+              "name": "task_id",
+              "type": "str",
+              "doc": "The scheduled task to run.",
+              "optional": false
+            }
+          ],
+          "result": "ScheduledTask",
+          "doc": "Run a scheduled task now, once, in a session of its own with its workflow, secrets and mode; the occurrence added for it.",
           "permission": null,
           "inherit_permission": true,
           "stage": 1,

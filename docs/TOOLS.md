@@ -479,6 +479,13 @@ deletes tasks with `create_scheduled_task`, `update_scheduled_task` and
   secret beside the jobs that use it.
 - `permission_mode` — Ask or Strict. Auto stays the person's to set.
 
+**Run now.** `run_scheduled_task` (`host.scheduler.run`) runs a stored task
+once, straight away, as the scheduler would: in a session of its own, with the
+task's workflow, secrets, mode and retries, and listed with its other runs. Its
+own times do not change. It is refused while the task is already running.
+`execute_scheduled_task` is a different call: it runs a given text in the
+current session and knows nothing of a stored task.
+
 **Configuration:**
 ```yaml
 scheduler:

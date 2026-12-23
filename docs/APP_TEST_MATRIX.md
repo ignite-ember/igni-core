@@ -285,6 +285,7 @@ Repeatable and deferred work.
 | `retry_workflow_run` | A failed run tried again from the top, its `retry_of` the old run; a running or completed one refused. | `todo` |
 | `get_scheduled_tasks` | None scheduled; one overdue. Sweep: **answers** (default run). | `answers` |
 | `execute_scheduled_task` | Executing one whose session is gone. Sweep: **answers** (`--mutating`). | `answers` |
+| `run_scheduled_task` | A task with a workflow and named secrets; a finished one; one already running refused. `tests/test_a_scheduled_task_is_run_now_as_the_scheduler_would.py`. | `answers` |
 | `cancel_scheduled_task` | Cancelling one already executing. Sweep: **answers** (`--mutating`). | `answers` |
 | `create_scheduled_task` | A cron task, a workflow task with `retries`; Auto refused. | `todo` |
 | `update_scheduled_task` | A pending task changed in full, its mode kept; a running one refused. | `todo` |

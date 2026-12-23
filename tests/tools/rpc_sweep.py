@@ -106,6 +106,7 @@ ARGS: dict[str, dict] = {
     "remove_marketplace": {"name": "no-such-marketplace"},
     "cancel_scheduled_task": {"task_id": "no-such-task"},
     "execute_scheduled_task": {"description": "sweep probe"},
+    "run_scheduled_task": {"task_id": "no-such-task"},
     "cancel_workflow": {"workflow_run_id": "no-such-run"},
     "run_workflow": {"name": "no-such-workflow"},
     "save_permission_rule": {"rule": "Bash(sweep-probe)", "level": "ask"},
