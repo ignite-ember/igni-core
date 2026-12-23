@@ -119,7 +119,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.29**, and it is this repository's build: the `igni_core` module,
+**v1.0.30**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service. The old name,
 `ignite-ember`, is retired: its releases are yanked from PyPI and there
 is no command by it.
@@ -328,6 +328,13 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.30
+
+- **In a cloud VM every command igni starts runs as an unprivileged user** (1.0.30): no `sudo`, packages through the image's helper; igni and its settings stay root's. See [v1.0.30.md](docs/releases/v1.0.30.md).
+- **MCP over streamable HTTP, with headers and OAuth** (1.0.30), and per-session headers for a person's own token.
+- **Scheduled tasks made over RPC, with cron, workflows and retries; workflow retry and `tool()` in scripts** (1.0.30).
+- **A run gets only the secrets it names; a paused tool call can be edited before it is allowed; a host reads and sets a session's mode** within the modes an app allows (host schema 1.18.0).
 
 ### v1.0.29
 
