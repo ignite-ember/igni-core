@@ -33,6 +33,8 @@ import logging
 import re
 from pathlib import Path
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
+
 logger = logging.getLogger(__name__)
 
 # ── Regex constants ─────────────────────────────────────────────────
@@ -169,7 +171,8 @@ def resolve_imports(
         if resolved is None or resolved in seen:
             return m.group(0)
         try:
-            inner = resolved.read_text()
+            with AgentFileRights.reading(resolved):
+                inner = resolved.read_text()
         except (OSError, UnicodeDecodeError) as exc:
             logger.debug("@ import read %s failed: %s", resolved, exc)
             return m.group(0)

@@ -56,6 +56,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.data_paths import canonical_project_dir
 from igni_core.core.paths import CONFIG_DIR
 from igni_core.core.utils.markdown_command_frontmatter import CommandFrontmatter
@@ -152,7 +153,8 @@ class MarkdownCommand(BaseModel):
         if path.name.startswith("."):
             return None
         try:
-            content = path.read_text(encoding="utf-8")
+            with AgentFileRights.reading(path):
+                content = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             logger.debug("Markdown command read %s failed: %s", path, exc)
             return None

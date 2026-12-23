@@ -23,6 +23,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.config.secret_scan import scan_project_config
 from igni_core.core.dir_migration import migrate_project
 from igni_core.core.init.checksum_store import ChecksumStore
@@ -84,7 +85,8 @@ class ProjectInitializer(BaseModel):
         migrate_project(self.project_dir)
 
         self.home_igni.mkdir(parents=True, exist_ok=True)
-        (self.project_dir / CONFIG_DIR).mkdir(parents=True, exist_ok=True)
+        with AgentFileRights.writing(self.project_dir / CONFIG_DIR):
+            (self.project_dir / CONFIG_DIR).mkdir(parents=True, exist_ok=True)
 
         home_marker = self.home_igni / self.config.marker_file
         project_marker = self.project_dir / CONFIG_DIR / self.config.marker_file
@@ -143,14 +145,16 @@ class ProjectInitializer(BaseModel):
         """Write a starter ``igni.md`` if one doesn't exist."""
         path = self.project_dir / PROJECT_CONTEXT_FILE
         if not path.exists():
-            path.write_text(IGNI_MD_TEMPLATE)
+            with AgentFileRights.writing(path):
+                path.write_text(IGNI_MD_TEMPLATE)
 
     def _write_project_config(self) -> None:
         """Write a starter ``.igni/config.yaml`` with commented-out options."""
         path = self.project_dir / CONFIG_DIR / "config.yaml"
         if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(PROJECT_CONFIG_TEMPLATE)
+            with AgentFileRights.writing(path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(PROJECT_CONFIG_TEMPLATE)
 
     def _write_project_settings(self) -> None:
         """Write a starter ``.igni/settings.local.json`` with default
@@ -214,7 +218,8 @@ class ProjectInitializer(BaseModel):
         agents_src = self.config.package_dir / "bundled_agents"
         agents_dst = self.project_dir / CONFIG_DIR / "agents"
         if agents_src.exists() and not self.config.skip_bundled_agents:
-            agents_dst.mkdir(parents=True, exist_ok=True)
+            with AgentFileRights.writing(agents_dst):
+                agents_dst.mkdir(parents=True, exist_ok=True)
             for src_file in agents_src.glob("*.md"):
                 key = f"agents/{src_file.name}"
                 dst_file = agents_dst / src_file.name
@@ -234,7 +239,8 @@ class ProjectInitializer(BaseModel):
                     continue
                 key = f"skills/{skill_dir.name}/SKILL.md"
                 dst_dir = skills_dst / skill_dir.name
-                dst_dir.mkdir(parents=True, exist_ok=True)
+                with AgentFileRights.writing(dst_dir):
+                    dst_dir.mkdir(parents=True, exist_ok=True)
                 dst_file = dst_dir / "SKILL.md"
                 outcome = store.sync_file(src_file, dst_file, key)
                 if msg := outcome.warning_message():

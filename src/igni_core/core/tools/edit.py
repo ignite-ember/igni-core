@@ -10,6 +10,8 @@ from typing import Any
 from agno.tools import Toolkit
 from pydantic import BaseModel
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
+
 logger = logging.getLogger(__name__)
 
 
@@ -155,7 +157,8 @@ class IgniEditTools(Toolkit):
     def _read(path: Path) -> str:
         """The file's text, or an ``Error:`` string when it cannot be read as text."""
         try:
-            return path.read_text(encoding="utf-8")
+            with AgentFileRights.for_path(path) as target:
+                return target.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             raise _Unreadable(f"Error: {path} is not a UTF-8 text file.") from None
         except OSError as exc:
@@ -164,7 +167,8 @@ class IgniEditTools(Toolkit):
     @staticmethod
     def _write(path: Path, content: str) -> None:
         try:
-            path.write_text(content, encoding="utf-8")
+            with AgentFileRights.for_path(path) as target:
+                target.write_text(content, encoding="utf-8")
         except OSError as exc:
             raise _Unreadable(f"Error: could not write {path}: {exc.strerror or exc}") from None
 
@@ -302,7 +306,8 @@ class IgniEditTools(Toolkit):
             )
 
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            with AgentFileRights.for_path(path.parent) as parent:
+                parent.mkdir(parents=True, exist_ok=True)
             self._write(path, content)
         except OSError as exc:
             return self._failure(path, f"Error: could not create {path}: {exc.strerror or exc}")

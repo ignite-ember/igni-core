@@ -16,6 +16,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.tools.notebook.schemas import (
     NotebookCell,
     NotebookLoadResult,
@@ -52,7 +53,9 @@ class NotebookDocument(BaseModel):
         if path.suffix != ".ipynb":
             return NotebookLoadResult.fail(f"Error: Not a notebook file: {path}")
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
+            with AgentFileRights.for_path(path) as target:
+                text = target.read_text(encoding="utf-8")
+            raw = json.loads(text)
         except json.JSONDecodeError as exc:
             return NotebookLoadResult.fail(f"Error: Invalid notebook JSON: {exc}")
         except (OSError, UnicodeDecodeError) as exc:
@@ -100,10 +103,9 @@ class NotebookDocument(BaseModel):
         # Round-trip any vendor top-level keys captured on load.
         for key, value in (self.__pydantic_extra__ or {}).items():
             wire.setdefault(key, value)
-        self.path.write_text(
-            json.dumps(wire, indent=1, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        text = json.dumps(wire, indent=1, ensure_ascii=False) + "\n"
+        with AgentFileRights.for_path(self.path) as target:
+            target.write_text(text, encoding="utf-8")
 
     # ---- accessors ----
 

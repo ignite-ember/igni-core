@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from igni_core.backend.command_result import CommandResult
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.paths import CONFIG_DIR
 
 if TYPE_CHECKING:
@@ -137,8 +138,10 @@ class EjectCommand:
             )
 
         try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+            text = source.read_text(encoding="utf-8")
+            with AgentFileRights.writing(target):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text, encoding="utf-8")
         except OSError as exc:
             logger.warning("Could not eject %s %s: %s", kind, name, exc)
             return CommandResult.error(f"Could not write {target}: {exc}")

@@ -22,6 +22,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.paths import CONFIG_DIR, RULES_FILES, RULES_FILES_CROSS_TOOL
 from igni_core.core.utils.context_frontmatter import parse_frontmatter
 from igni_core.core.utils.context_imports import resolve_imports
@@ -219,7 +220,8 @@ class RulesIndex:
                 if not path.is_file():
                     continue
                 try:
-                    content = path.read_text()
+                    with AgentFileRights.reading(path):
+                        content = path.read_text()
                 except (OSError, UnicodeDecodeError) as exc:
                     logger.debug("RulesIndex scoped read %s failed: %s", path, exc)
                     continue
@@ -280,7 +282,8 @@ class RulesIndex:
                 if rules_file in self._shown:
                     continue
                 try:
-                    content = rules_file.read_text()
+                    with AgentFileRights.reading(rules_file):
+                        content = rules_file.read_text()
                 except (OSError, UnicodeDecodeError) as exc:
                     logger.debug("RulesIndex read %s failed: %s", rules_file, exc)
                     continue

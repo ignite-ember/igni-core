@@ -73,10 +73,18 @@ token, its managed policy), `/opt/igni`, and the system. igni's own safety-decis
    - **Process spawning:** every subprocess igni starts is spawned as that user, with its home, PATH and groups.
      The few that must stay igni's are marked `privileged()`.
    - **The terminal's child** drops to that user after `fork`.
-   - **File writes:** igni's own file tools (edit, create, notebooks) write in place, so the workspace's default
-     ACL makes what they write the agent's to change. A file root writes to a temp file and renames into place
-     keeps the temp file's mode (`mkstemp`'s 0600 gives the agent nothing); igni writes nothing in the workspace
-     that way, and `image/test/agent_user_check.sh` shows the difference.
+   - **File rights:** igni's own file tools (edit, create, write, notebooks, documents) and the file preview open
+     files with that user's file-system ids and groups, switched for the calling thread alone
+     (`agent_user/file_rights.py`: `setfsuid`, `setfsgid` and the raw `setgroups` syscall), so the kernel answers
+     as it would for the person's shell, ACLs included, and a link in the project leads nowhere root's. The
+     agent's memory folder (`~/.igni/projects/<slug>/memory/`) stays igni's, written by its resolved path. The
+     files igni reads and writes on its own (instructions, rules, settings, hooks, MCP and LSP configs, the starter
+     files `/init` writes, a rule "always allow" saves) keep igni's rights in its own places (its home,
+     `/etc/igni`, `/run/igni`, its install) and take the user's anywhere else. A switch that fails refuses the
+     operation. What they write in place in the workspace is the agent's to change, as before (the workspace's
+     default ACL); a file root writes to a temp file and renames into place keeps the temp file's mode
+     (`mkstemp`'s 0600 gives the agent nothing); igni writes nothing in the workspace that way, and
+     `image/test/agent_user_check.sh` shows the difference.
    - **Custom tools:** a project's `.igni/tools/*.py`, its plugins' tools and the tools of a plugin the person
      installed are imported by a worker of that user (`agent_user/tool_process.py`, one per file, kept while the
      file is unchanged), not in igni's process. igni registers proxies with the same names, descriptions, schemas

@@ -886,6 +886,12 @@ its uid, its groups, its home and its PATH:
   (`agent_user/tool_process.py`).
 - an eval suite's fixture copy and `setup_module` hook (`agent_user/eval_setup.py`).
 
+igni's own file tools (edit, create, write, notebooks, documents) and the file preview are not children: they open
+files with the user's file rights for the calling thread (`agent_user/file_rights.py`), so a link in the project,
+or a path the model names, reaches only what the person's shell could. The agent's memory folder stays igni's. The
+files igni reads and writes on its own (instructions, rules, settings, starter files) keep igni's rights in its
+own places and take the user's anywhere else.
+
 That covers asyncio's, agno's and the MCP SDK's children too. Only igni's own services stay root, marked
 `AgentSpawnPolicy.privileged()`: the decisions model server. So a command a person approves cannot change igni's
 settings, credentials, token or policy, all of which stay root's.

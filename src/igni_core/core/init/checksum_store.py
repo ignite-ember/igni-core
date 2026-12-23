@@ -36,6 +36,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.init.json_file import JsonFile
 from igni_core.core.init.schemas import InitConfig, SyncOutcome
 from igni_core.core.paths import CONFIG_DIR
@@ -131,6 +132,11 @@ class ChecksumStore(BaseModel):
           sidecar → ``diverged`` (the only outcome that carries a
           warning message)
         """
+        with AgentFileRights.writing(dst):
+            return self._sync(src, dst, key)
+
+    def _sync(self, src: Path, dst: Path, key: str) -> SyncOutcome:
+        """:meth:`sync_file`, with the rights to write ``dst``."""
         pkg_hash = self.file_hash(src)
         stored_hash = self.entries.get(key)
 

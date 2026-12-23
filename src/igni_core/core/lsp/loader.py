@@ -41,6 +41,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.lsp.schemas import (
     LspConfigFile,
     LspConfigLoadError,
@@ -207,7 +208,8 @@ class LspConfigLoader:
         whole-file :class:`LspConfigLoadError`) on any decode or
         I/O failure."""
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            with AgentFileRights.reading(path):
+                data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             result.errors.append(
                 LspConfigLoadError(

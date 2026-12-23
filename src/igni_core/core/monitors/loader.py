@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.monitors.config import MonitorConfig
 from igni_core.core.paths import CONFIG_DIR
 from igni_core.core.workspace_trust import WorkspaceTrust
@@ -43,7 +44,8 @@ class MonitorsFile(BaseModel):
         """Permissive read — an unreadable, unparsable or wrongly shaped
         file is an empty one, so the merge keeps going."""
         try:
-            return cls.model_validate_json(path.read_bytes())
+            with AgentFileRights.reading(path):
+                return cls.model_validate_json(path.read_bytes())
         except (OSError, ValidationError) as exc:
             logger.debug("Monitor config read %s failed: %s", path, exc)
             return cls()

@@ -6,6 +6,8 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, Field
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
+
 # Ordered alternation: the indexed form must be tried before the bare
 # one, and ``\d+`` must be greedy. See :func:`_substitute_arguments`.
 _ARG_TOKEN_RE = re.compile(r"\$ARGUMENTS\[(\d+)\]|\$ARGUMENTS|\$(\d+)")
@@ -122,7 +124,8 @@ class SkillParser:
         The skill name defaults to the parent directory name
         (e.g. ``deploy/SKILL.md`` → ``deploy``).
         """
-        content = path.read_text(encoding="utf-8")
+        with AgentFileRights.reading(path):
+            content = path.read_text(encoding="utf-8")
         default_name = path.parent.name
 
         fm_match = re.match(r"^---\s*\n(.*?)\n---\s*\n?(.*)", content, re.DOTALL)

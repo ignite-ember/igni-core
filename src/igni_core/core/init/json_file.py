@@ -9,6 +9,8 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
@@ -59,8 +61,9 @@ class JsonFile(BaseModel):
         propagate so callers see them — losing state on save is worse
         than raising.
         """
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=2) + "\n")
+        with AgentFileRights.writing(self.path):
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(data, indent=2) + "\n")
 
     # ── Typed model I/O ───────────────────────────────────────────
 

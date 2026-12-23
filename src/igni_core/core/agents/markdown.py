@@ -15,6 +15,7 @@ from typing import ClassVar
 
 import yaml
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.agents.schemas import AgentDefinition
 from igni_core.core.prompts.document import PromptDocument
 from igni_core.core.prompts.loader import PromptLoader
@@ -79,7 +80,10 @@ class AgentMarkdownFile:
         self._parse_ok = True
 
     def _read(self) -> str:
-        return self._content if self._content is not None else self.path.read_text(encoding="utf-8")
+        if self._content is not None:
+            return self._content
+        with AgentFileRights.reading(self.path):
+            return self.path.read_text(encoding="utf-8")
 
     def raw_frontmatter_keys(self) -> set[str]:
         """Top-level YAML frontmatter keys, or empty on any failure.

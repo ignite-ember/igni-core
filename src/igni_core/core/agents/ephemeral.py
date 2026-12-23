@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal
 
 import yaml
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.agents.markdown import AgentMarkdownFile
 from igni_core.core.agents.schemas import (
     AgentDefinition,
@@ -189,7 +190,8 @@ class EphemeralAgentStore:
             model=model,
         )
         md_path = self._dir / f"{self._file_stem(name)}.md"
-        md_path.write_text(md_content, encoding="utf-8")
+        with AgentFileRights.writing(md_path):
+            md_path.write_text(md_content, encoding="utf-8")
 
         definition = AgentMarkdownFile(md_path, prompt_loader=self._pool.prompt_loader).parse()
         self._pool.upsert_entry(AgentEntry(definition=definition, priority=AgentPriority.EPHEMERAL))
@@ -235,7 +237,8 @@ class EphemeralAgentStore:
             )
         dest_dir.mkdir(parents=True, exist_ok=True)
 
-        shutil.move(str(defn.source_path), str(dest_path))
+        with AgentFileRights.writing(dest_path):
+            shutil.move(str(defn.source_path), str(dest_path))
 
         defn.source_path = dest_path
         self._pool.upsert_entry(AgentEntry(definition=defn, priority=priority))

@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
+
 BLOCK_BEGIN = "# >>> igni: personal and runtime files (igni rewrites this block) >>>"
 BLOCK_END = "# <<< igni <<<"
 
@@ -108,8 +110,9 @@ class IgniGitignore:
         if wanted == existing:
             return False
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(wanted, encoding="utf-8")
+            with AgentFileRights.writing(self.path):
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.path.write_text(wanted, encoding="utf-8")
         except OSError:
             return False
         return True
