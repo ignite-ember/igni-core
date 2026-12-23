@@ -880,7 +880,10 @@ its uid, its groups, its home and its PATH:
 - the shell tool and the terminal (whose PTY is handed to the user);
 - background processes and workflow runtimes;
 - hooks, MCP stdio servers and language servers;
-- `git` in the workspace.
+- `git` in the workspace;
+- a project's custom tools, its plugins' and those of a plugin the person installed: imported by a worker of
+  that user, which igni calls for each tool call, so they keep working with the same names, schemas and results
+  (`agent_user/tool_process.py`).
 
 That covers asyncio's, agno's and the MCP SDK's children too. Only igni's own services stay root, marked
 `AgentSpawnPolicy.privileged()`: the decisions model server. So a command a person approves cannot change igni's

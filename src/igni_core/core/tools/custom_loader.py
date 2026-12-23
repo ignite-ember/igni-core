@@ -5,11 +5,19 @@ Security model
 This module executes arbitrary Python code found in the user's
 ``~/.igni/tools/*.py`` and ``<project>/.igni/tools/*.py`` files
 via ``importlib.util.spec_from_file_location`` + ``exec_module``.
-There is intentionally NO sandboxing: the tool files come from
-directories the user themselves put code in, on the machine they
-run igni on. Treating them as untrusted would require full
-process isolation (subprocess + seccomp / gVisor / etc.), which is
-out of scope for a CLI developer tool.
+On a person's own computer there is intentionally NO sandboxing:
+the tool files come from directories the person themselves put code
+in, on the machine they run igni on.
+
+In a cloud VM igni is root and the person's commands run as the
+image's unprivileged user (``core/agent_user``). There a project's
+tools and its plugins' (and a plugin the person installed) are
+imported by a worker of that user instead
+(:class:`~igni_core.core.agent_user.tool_process.ToolProcess`), so
+they keep working, with the same names, descriptions and schemas,
+but cannot reach igni's own process. The organisation's tools (the
+group policy's and a managed plugin's) and ``~/.igni/tools`` (root's
+own) still load in igni's process.
 
 What we *do* guard against:
 
@@ -23,12 +31,6 @@ What we *do* guard against:
 A project's ``.igni/tools/`` is imported only when the folder is
 trusted (``core/workspace_trust``); an untrusted folder's tools are
 never imported.
-
-What we do NOT guard against: a malicious tool file can do anything
-the calling user can do. This matches Claude Code, JetBrains
-Marketplace plugins, and every other extensible IDE — the trust
-boundary is the file-system permissions on those directories, not
-this loader.
 """
 
 from __future__ import annotations
@@ -45,6 +47,8 @@ from agno.tools import Toolkit
 # the ``isinstance`` sniff below, not just in annotations.
 from agno.tools.function import Function
 
+from igni_core.core.agent_user.spawn_policy import AgentSpawnPolicy
+from igni_core.core.agent_user.tool_process import ToolProcess
 from igni_core.core.paths import CONFIG_DIR
 from igni_core.core.tools.custom_loader_schemas import (
     DiscoveryResult,
@@ -159,6 +163,8 @@ class CustomToolLoader:
         """
         if project_dir is None:
             project_dir = Path.cwd()
+        # In a cloud VM a source the person could have written runs as the person's own user.
+        isolate = AgentSpawnPolicy.identity() is not None
 
         # Preserve the exact iteration order documented in the
         # module docstring: home dir -> project dir -> plugin dirs.
@@ -173,7 +179,11 @@ class CustomToolLoader:
         # must not be enough to execute its ``.igni/tools/*.py``.
         if self._trust.is_trusted(project_dir, what="tools (.igni/tools)"):
             sources.append(
-                ToolSource(name_prefix="custom", tools_dir=project_dir / CONFIG_DIR / "tools")
+                ToolSource(
+                    name_prefix="custom",
+                    tools_dir=project_dir / CONFIG_DIR / "tools",
+                    isolated=isolate,
+                )
             )
         # The org's, from the group policy cache. Last of the non-plugin
         # sources, so a tool the group ships wins its name.
@@ -184,6 +194,7 @@ class CustomToolLoader:
                 ToolSource(
                     name_prefix=f"custom_{plugin.plugin_name}",
                     tools_dir=plugin.tools_dir,
+                    isolated=isolate and not plugin.from_organisation,
                 )
             )
 
@@ -225,7 +236,10 @@ class CustomToolLoader:
                 result.skipped.append(SkippedFile(path=py_file, reason="underscore_prefix"))
                 continue
 
-            functions = self._load_file(py_file, result)
+            if source.isolated:
+                functions = self._load_isolated(py_file, result)
+            else:
+                functions = self._load_file(py_file, result)
             if functions is None:
                 # Load failed — :meth:`_load_file` already recorded
                 # the :class:`FailedFile` on ``result``.
@@ -265,6 +279,28 @@ class CustomToolLoader:
                     plugin_name,
                     py_file,
                 )
+
+    def _load_isolated(self, file_path: Path, result: DiscoveryResult) -> list[Function] | None:
+        """Have the agent user's worker import the file; its tools come back as igni's proxies."""
+        try:
+            process = ToolProcess.for_file(file_path, f"igni_custom_tools.{file_path.stem}")
+        except OSError as e:
+            logger.warning("Failed to load custom tool file %s: %s", file_path, e)
+            result.failed.append(
+                FailedFile(path=file_path, error=str(e), error_type=type(e).__name__)
+            )
+            return None
+        if process.load.error is not None:
+            logger.warning("Failed to load custom tool file %s: %s", file_path, process.load.error)
+            result.failed.append(
+                FailedFile(
+                    path=file_path,
+                    error=process.load.error,
+                    error_type=process.load.error_type or "Exception",
+                )
+            )
+            return None
+        return process.functions()
 
     def _load_file(
         self,

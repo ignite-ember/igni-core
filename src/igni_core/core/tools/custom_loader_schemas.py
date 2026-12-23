@@ -64,6 +64,8 @@ class ToolSource(BaseModel):
 
     name_prefix: str
     tools_dir: Path
+    #: Imported by a worker of the cloud VM's unprivileged user instead of in igni's process.
+    isolated: bool = False
 
 
 class PluginToolDir(BaseModel):
@@ -83,6 +85,8 @@ class PluginToolDir(BaseModel):
 
     plugin_name: str
     tools_dir: Path
+    #: The group policy's or a managed root's plugin, which loads in igni's process in a cloud VM too.
+    from_organisation: bool = False
 
 
 class LoadedFile(BaseModel):

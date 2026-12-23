@@ -77,6 +77,13 @@ token, its managed policy), `/opt/igni`, and the system. igni's own safety-decis
      ACL makes what they write the agent's to change. A file root writes to a temp file and renames into place
      keeps the temp file's mode (`mkstemp`'s 0600 gives the agent nothing); igni writes nothing in the workspace
      that way, and `image/test/agent_user_check.sh` shows the difference.
+   - **Custom tools:** a project's `.igni/tools/*.py`, its plugins' tools and the tools of a plugin the person
+     installed are imported by a worker of that user (`agent_user/tool_process.py`, one per file, kept while the
+     file is unchanged), not in igni's process. igni registers proxies with the same names, descriptions, schemas
+     and flags (a test compares them with an in-process load field by field); a call goes to the worker over JSON
+     lines and comes back with the same result, `ToolResult` media included, or the same error text. What a tool
+     prints goes to stderr, not the protocol. The organisation's tools (the group policy's, a managed plugin's)
+     and `~/.igni/tools` (root's own) still load in igni's process.
    - **Without the user:** on a person's own computer, or an older image, nothing changes and one warning is logged.
 
 ## What a person notices
@@ -92,6 +99,11 @@ token, its managed policy), `/opt/igni`, and the system. igni's own safety-decis
   longer for millions of files).
 
 ## Not covered
+
+- **The VM is the wall.** Inside it a person should be free: the unprivileged user protects igni's own mode,
+  approvals and policy from the commands it runs, not the outside world. What stays enforced outside the VM
+  whatever happens inside (egress, volumes, other tenants, the server's audit, licences, the awake quota) does not
+  rest on it.
 
 - **Docker on:** with Docker on, the agent user can reach root through the daemon. Turn Docker off where that
   matters.
