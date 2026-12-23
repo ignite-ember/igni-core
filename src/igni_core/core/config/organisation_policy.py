@@ -11,7 +11,7 @@ from igni_core.core.config.group_policy.trust import PackTrust
 from igni_core.core.config.managed_policy import ManagedPolicySource
 from igni_core.core.config.organisation_tiers import OrganisationTiers
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
-from igni_core.core.sandbox_approvals.user_mode_limit import UserModeLimit
+from igni_core.core.sandbox_approvals.user_modes import UserModes
 
 if TYPE_CHECKING:
     from igni_core.core.config.group_policy.pack import GroupPolicyPack
@@ -42,7 +42,7 @@ class OrganisationPolicy:
             ApprovalsInEffect.publish(
                 organisation.approvals_policy(), organisation.mode_policy(expects_pack=expects_pack)
             )
-            UserModeLimit.set(organisation.user_mode_limit())
+            UserModes.set(organisation.user_modes())
         except Exception as exc:  # noqa: BLE001 — a read that failed keeps what was read last
             logger.warning(
                 "the organisation's policy could not be read (%s); keeping the policy read last",

@@ -85,8 +85,8 @@ class SignedPolicy(BaseModel):
     approvals: ApprovalsPolicy | None = None
     #: The group's admin allows ``unchecked`` mode; only a literal ``true`` does.
     allow_unchecked: bool = False
-    #: The loosest mode the people using the app may switch to; absent for a person.
-    user_mode_limit: PermissionMode | None = None
+    #: The modes besides Ask the people using the app may switch to; absent for a person.
+    user_modes: frozenset[PermissionMode] | None = None
 
     @field_validator("group_id", "group_name", mode="before")
     @classmethod
@@ -118,26 +118,32 @@ class SignedPolicy(BaseModel):
     def _only_true_allows(cls, value: object) -> bool:
         return value is True
 
-    @field_validator("user_mode_limit", mode="before")
+    @field_validator("user_modes", mode="before")
     @classmethod
-    def _known_limit(cls, value: object) -> PermissionMode | None:
-        return read_user_mode_limit(value)
+    def _known_modes(cls, value: object) -> frozenset[PermissionMode] | None:
+        return read_user_modes(value)
 
 
-def read_user_mode_limit(value: object) -> PermissionMode | None:
-    """An app's limit as signed: one of the three modes it may name; anything else reads as Ask (logged)."""
+def read_user_modes(value: object) -> frozenset[PermissionMode] | None:
+    """An app's set as signed: the modes it may open, each named; anything else opens nothing (logged)."""
     if value is None:
         return None
-    allowed = (
-        PermissionMode.DEFAULT,
-        PermissionMode.ACCEPT_EDITS,
-        PermissionMode.BYPASS_PERMISSIONS,
-    )
-    for mode in allowed:
-        if value == mode.value:
-            return mode
-    logger.warning("group policy: unknown user_mode_limit %r; read as Ask", value)
-    return PermissionMode.DEFAULT
+    switchable = {
+        m.value: m
+        for m in (
+            PermissionMode.DONT_ASK,
+            PermissionMode.PLAN,
+            PermissionMode.ACCEPT_EDITS,
+            PermissionMode.BYPASS_PERMISSIONS,
+        )
+    }
+    if not isinstance(value, list):
+        logger.warning("group policy: user_modes is not a list (%r); only Ask is open", value)
+        return frozenset()
+    unknown = [v for v in value if v not in switchable]
+    if unknown:
+        logger.warning("group policy: unknown user_modes %r ignored", unknown)
+    return frozenset(switchable[v] for v in value if v in switchable)
 
 
 class GroupPolicyPack(BaseModel):
@@ -173,9 +179,9 @@ class GroupPolicyPack(BaseModel):
     #: with the rest; a pack without it, or with anything but ``true``, does not.
     allow_unchecked: bool = False
 
-    #: The loosest mode the people using the app may switch to, signed with the
-    #: rest; ``None`` for a person's pack and for a pack from an older server.
-    user_mode_limit: PermissionMode | None = None
+    #: The modes besides Ask the people using the app may switch to, signed with
+    #: the rest; ``None`` for a person's pack and for a pack from an older server.
+    user_modes: frozenset[PermissionMode] | None = None
 
     #: The same pack as igni server signed it — a compact JWS, kept exactly
     #: as received. Only a pack that arrived with one, and whose signature
@@ -206,7 +212,7 @@ class GroupPolicyPack(BaseModel):
             mode=policy.mode,
             approvals=policy.approvals,
             allow_unchecked=policy.allow_unchecked,
-            user_mode_limit=policy.user_mode_limit,
+            user_modes=policy.user_modes,
             etag=etag,
             signed_pack=signed_pack,
         )
