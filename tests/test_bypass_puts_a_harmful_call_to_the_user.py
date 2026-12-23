@@ -10,6 +10,7 @@ judge, it asks.
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -348,6 +349,10 @@ def _model_cached() -> bool:
     return HubCache.has(BUNDLE_REPO)
 
 
+@pytest.mark.skipif(
+    importlib.util.find_spec("laya") is None,
+    reason="the decision model's runtime is not installed (install igni-core's `decisions` extra)",
+)
 @pytest.mark.skipif(not _model_cached(), reason="laya-typed-decisions is not in the local cache")
 def test_the_real_model_separates_a_harmful_call_from_an_ordinary_one():
     judge = HarmJudge()
