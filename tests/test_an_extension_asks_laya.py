@@ -12,6 +12,7 @@ model is on this machine, the real thing in its own process.
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import os
 import threading
 import time
@@ -365,6 +366,10 @@ class TestSharedWithTheBypassGuard:
         assert order == ["approval", "extension-1", "extension-2"]
 
 
+@pytest.mark.skipif(
+    importlib.util.find_spec("laya") is None,
+    reason="the decision model's runtime is not installed (install igni-core's `decisions` extra)",
+)
 @pytest.mark.skipif(
     not HubCache.has(BUNDLE_REPO) and os.environ.get("IGNI_TEST_LAYA") != "1",
     reason="Laya is not on this machine (set IGNI_TEST_LAYA=1 to download it)",
