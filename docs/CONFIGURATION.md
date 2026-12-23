@@ -908,6 +908,36 @@ permissions:
   settings (permissions.allow_terminal: false)*; terminals already open
   keep running until they close. Opening and closing a terminal
   are written to the audit log ([SECURITY.md](SECURITY.md#6-audit-logging)).
+  In a cloud VM it does more: it also closes the terminals already open and
+  refuses the composer's shell mode (`run_shell`), as the next section says.
+
+### Terminal and files in a cloud VM
+
+A cloud VM's **VM profile** says whether the people using it may open a
+terminal and the project's files. It is set in the portal, on the profile, and
+reaches igni signed, with the policy igni already reads every five minutes: a
+change applies at the next read, with no restart. There is nothing to set in a
+config file, and on a person's own computer there is no profile, so nothing
+here applies.
+
+| Off | Refused | Still works |
+|---|---|---|
+| **Terminal** | Opening, reattaching to, typing in and resizing a terminal, and `run_shell`. Terminals already open are closed. | The agent's own shell tool, with its usual approvals. |
+| **Files** | The contents of the project's files: `read_file`, `read_file_bytes` and `search_code`. | The agent's own tools, attaching a file and seeing it in the chat, and `@`-mentions — so file and folder **names** stay visible (`complete_files`, `list_dirs`). |
+
+- The rule holds for every client: igni's window, a program behind
+  igni-client, and an extension's page (`processes.run`, `workspace.read`,
+  `workspace.read_bytes`, `workspace.search`). The answer is a refusal with
+  the sentence *the terminal is not available here* or *files are not
+  available here*.
+- `permissions.allow_terminal: false` still wins over a profile that has the
+  terminal on.
+- Until the first policy has been read, both are off. A read that fails keeps
+  what was read last. A value igni cannot understand counts as off.
+- An igni server from before this setting sends neither value: a person keeps
+  the terminal and files, and an app's users have files only.
+- `get_workspace_access` answers what holds now, and the
+  `workspace_access_changed` push says when to ask again.
 
 ### Unchecked mode: `allow_unchecked`
 

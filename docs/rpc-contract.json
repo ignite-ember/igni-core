@@ -13209,6 +13209,39 @@
       "title": "Workspace",
       "type": "object"
     },
+    "WorkspaceAccessAnswer": {
+      "description": "Whether this connection's people may open a terminal and read the project's files.",
+      "properties": {
+        "files": {
+          "description": "True when this connection may read the project's files (`read_file`, `read_file_bytes`, `search_code`); false when igni refuses them. An uploaded attachment is readable either way.",
+          "title": "Files",
+          "type": "boolean"
+        },
+        "terminal": {
+          "description": "True when this connection may open a terminal and run a command of its own (`terminal_open`, `run_shell`); false when igni refuses both.",
+          "title": "Terminal",
+          "type": "boolean"
+        },
+        "vm": {
+          "description": "True when igni runs in a cloud VM, where the VM's profile on igni server decides both. False when it runs on the machine of whoever started it.",
+          "title": "Vm",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "terminal",
+        "files",
+        "vm"
+      ],
+      "title": "WorkspaceAccessAnswer",
+      "type": "object"
+    },
+    "WorkspaceAccessChangedPayload": {
+      "description": "Channel `workspace_access_changed`. Whether the terminal or the project's\nfiles may be opened moved while igni ran. Each window asks again\n(`get_workspace_access`), whose answer depends on its connection.",
+      "properties": {},
+      "title": "WorkspaceAccessChangedPayload",
+      "type": "object"
+    },
     "WorkspaceTrustStatus": {
       "description": "Whether the project folder is trusted, and why.\n\nUntil a folder is trusted, its own tools, hooks, plugins and\nconfiguration are not loaded.",
       "properties": {
@@ -15055,6 +15088,25 @@
       "summary": "Read one workflow run of this session, as far as it has gone.",
       "timeout_seconds": 10
     },
+    "get_workspace_access": {
+      "access": "client",
+      "area": "workspace_access",
+      "args": {
+        "$ref": "#/defs/NoArgs"
+      },
+      "correlate": null,
+      "doc": "Tell whether this connection may open a terminal and read the project's files.\n\nTakes no arguments. Returns `terminal` and `files`, which igni\nenforces on every call whether or not a client asks here first, and\n`vm`. `workspace_access_changed` is pushed when they move: ask\nagain then.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/WorkspaceAccessAnswer"
+      },
+      "scope": "igni",
+      "streams": [],
+      "summary": "Tell whether this connection may open a terminal and read the project's files.",
+      "timeout_seconds": 30
+    },
     "get_workspace_trust": {
       "access": "client",
       "area": "workspace_trust",
@@ -16444,7 +16496,7 @@
         "by": "payload.terminal_id",
         "from": "result.terminal_id"
       },
-      "doc": "Open an interactive terminal for the call's chat: the person's login shell, in the chat's folder.\n\n`cols` and `rows` are its size (1 to 1000 each). Returns the\n`terminal_id` every later call names, the `shell` it runs and the\n`cwd` it started in. What the shell prints comes as\n`terminal_output` pushes, and its end once as `terminal_exited`,\nto the windows watching it: this one, and each that reattaches with\n`terminal_attach`. It keeps running while the window shows another\nchat or its connection drops, and ends when it is closed, when its\nchat is deleted, or when igni stops. A chat may have eight open at\nonce.\n\nRefused when the organisation turned the terminal off\n(`permissions.allow_terminal: false`) or the chat already has\neight; unavailable when this machine has no terminal support.",
+      "doc": "Open an interactive terminal for the call's chat: the person's login shell, in the chat's folder.\n\n`cols` and `rows` are its size (1 to 1000 each). Returns the\n`terminal_id` every later call names, the `shell` it runs and the\n`cwd` it started in. What the shell prints comes as\n`terminal_output` pushes, and its end once as `terminal_exited`,\nto the windows watching it: this one, and each that reattaches with\n`terminal_attach`. It keeps running while the window shows another\nchat or its connection drops, and ends when it is closed, when its\nchat is deleted, when a cloud VM's profile turns the terminal off, or\nwhen igni stops. A chat may have eight open at once.\n\nRefused when the organisation turned the terminal off\n(`permissions.allow_terminal: false`), when a cloud VM's profile\ndoes not grant it, or when the chat already has eight; unavailable\nwhen this machine has no terminal support.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",
@@ -16830,6 +16882,12 @@
       "doc": "One step of a running workflow, keyed by its run id.",
       "schema": {
         "$ref": "#/defs/WorkflowEventRecord"
+      }
+    },
+    "workspace_access_changed": {
+      "doc": "Whether the terminal or the project's files may be opened moved; ask `get_workspace_access` again.",
+      "schema": {
+        "$ref": "#/defs/WorkspaceAccessChangedPayload"
       }
     },
     "workspace_trust_required": {

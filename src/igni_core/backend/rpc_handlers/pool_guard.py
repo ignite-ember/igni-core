@@ -39,6 +39,7 @@ POOL_LEVEL_RPCS: frozenset[RpcMethod] = frozenset(
         RpcMethod.TERMINAL_CLOSE,
         RpcMethod.TERMINAL_LIST,
         RpcMethod.TERMINAL_ATTACH,
+        RpcMethod.GET_WORKSPACE_ACCESS,
     }
 )
 

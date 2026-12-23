@@ -64,6 +64,7 @@ from igni_core.protocol.schemas.push_payloads import (
     TerminalExitedPayload,
     TerminalOutputPayload,
     UserSentimentPayload,
+    WorkspaceAccessChangedPayload,
 )
 
 #: One ``orchestrate_event``: a sub-agent's progress, or a view the agent
@@ -199,6 +200,10 @@ PUSH_PAYLOADS: Mapping[PushChannel, PushPayload] = {
     PushChannel.FILES_CHANGED: PushPayload(
         FilesChangedPayload,
         "The chat's project gained, lost or renamed a file or folder; fetch the list again.",
+    ),
+    PushChannel.WORKSPACE_ACCESS_CHANGED: PushPayload(
+        WorkspaceAccessChangedPayload,
+        "Whether the terminal or the project's files may be opened moved; ask `get_workspace_access` again.",
     ),
 }
 

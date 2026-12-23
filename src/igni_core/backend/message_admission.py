@@ -1,6 +1,6 @@
 """Whether a message is handled at all, from the connection it came on.
 
-Four checks, in order, before anything routes it:
+Five checks, in order, before anything routes it:
 
 * the connection's standing (``backend/standing_policy.py``): a program
   with the lockfile's token decides nothing for the person;
@@ -10,13 +10,15 @@ Four checks, in order, before anything routes it:
   extension, and only for what that extension's page may call;
 * the platform's calls (:data:`PLATFORM_RPCS`): a layer may take them from
   its control connection alone;
+* the terminal and the project's files (``backend/workspace_access_policy.py``):
+  refused to everyone where a cloud VM's profile switches them off;
 * the calls that open a native dialog (:data:`NATIVE_DIALOG_RPCS`): refused
   where the layer says igni has no screen anybody sees (the cloud's VM).
 """
 
 from __future__ import annotations
 
-from igni_core.backend import standing_policy
+from igni_core.backend import standing_policy, workspace_access_policy
 from igni_core.backend.rpc_handlers.pool_guard import PAGE_RPCS, PLATFORM_RPCS, POOL_LEVEL_RPCS
 from igni_core.backend.schemas_pool import Refusal
 from igni_core.core.layer import layers
@@ -68,6 +70,7 @@ class MessageAdmission:
             standing_policy.refusal(message)
             or self._caller_refusal(message)
             or self._platform_refusal(message)
+            or workspace_access_policy.refusal(message)
         )
         if reason:
             return Refusal(reason=reason)

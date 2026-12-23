@@ -119,6 +119,7 @@ from igni_core.protocol.schemas.push import (
     push_terminal_exited,
     push_terminal_output,
     push_user_sentiment,
+    push_workspace_access_changed,
 )
 from igni_core.protocol.schemas.push_payloads import (
     BackgroundProcessDonePayload,
@@ -135,6 +136,7 @@ from igni_core.protocol.schemas.push_payloads import (
     TerminalExitedPayload,
     TerminalOutputPayload,
     UserSentimentPayload,
+    WorkspaceAccessChangedPayload,
 )
 from igni_core.protocol.schemas.rpc import RpcErrorCode, RPCRequest, RPCResponse
 from igni_core.protocol.schemas.telemetry import (
@@ -236,6 +238,7 @@ __all__ = [
     "BackgroundProcessDonePayload",
     "FileEditedPayload",
     "FilesChangedPayload",
+    "WorkspaceAccessChangedPayload",
     "LoginResultPayload",
     "LoginStatusPayload",
     "ProcessExitedPayload",
@@ -250,6 +253,7 @@ __all__ = [
     "push_background_process_done",
     "push_file_edited",
     "push_files_changed",
+    "push_workspace_access_changed",
     "push_login_result",
     "push_login_status",
     "push_on",

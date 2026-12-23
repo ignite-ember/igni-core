@@ -49,6 +49,7 @@ from igni_core.backend.pool_rpcs import (
     TerminalRpc,
     UnavailableRpc,
     VmSignInRpc,
+    WorkspaceAccessRpc,
 )
 from igni_core.backend.rpc_binding import Correlation, NoArgs, RpcBinding, rpc
 from igni_core.backend.rpc_streams import RUN_EVENTS, TOOL_PUSHES
@@ -183,7 +184,7 @@ def test_the_router_exposes_the_replier_it_answers_on() -> None:
     assert isinstance(router.replier, PoolReplier)
 
 
-def test_the_pool_rpcs_are_the_eight_handlers_and_publish_every_method_they_answer() -> None:
+def test_the_pool_rpcs_are_the_nine_handlers_and_publish_every_method_they_answer() -> None:
     assert set(POOL_RPCS) == {
         AttachSessionRpc,
         HostModelRpcs,
@@ -193,6 +194,7 @@ def test_the_pool_rpcs_are_the_eight_handlers_and_publish_every_method_they_answ
         ApproverTokenRpc,
         SessionStatesRpc,
         TerminalRpc,
+        WorkspaceAccessRpc,
     }
     methods: set[RpcMethod] = set()
     for handler in POOL_RPCS:
@@ -215,6 +217,7 @@ def test_the_pool_rpcs_are_the_eight_handlers_and_publish_every_method_they_answ
         RpcMethod.TERMINAL_CLOSE,
         RpcMethod.TERMINAL_LIST,
         RpcMethod.TERMINAL_ATTACH,
+        RpcMethod.GET_WORKSPACE_ACCESS,
     }
 
 

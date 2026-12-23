@@ -351,6 +351,8 @@ class PushChannel(StrEnum):
     """A terminal's shell ended, told once to the windows watching it; the payload is ``TerminalExitedPayload``."""
     FILES_CHANGED = "files_changed"
     """The chat's project gained, lost or renamed a file or folder; the payload is ``FilesChangedPayload``."""
+    WORKSPACE_ACCESS_CHANGED = "workspace_access_changed"
+    """What a cloud VM's profile lets people open moved; the payload is ``WorkspaceAccessChangedPayload``."""
     UNKNOWN = "unknown"
 
     @classmethod

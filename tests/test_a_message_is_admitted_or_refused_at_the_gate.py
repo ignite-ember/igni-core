@@ -1,6 +1,6 @@
 """The gate every message passes: who may call what, from which connection.
 
-:class:`MessageAdmission` checks three things in a fixed order: the
+:class:`MessageAdmission` checks, in a fixed order and among others, the
 connection's standing, the extension a message claims to speak for, and
 the platform's own calls. :func:`access_of` says which kind of caller a
 method needs. Both are driven here with the real policy tables, a real

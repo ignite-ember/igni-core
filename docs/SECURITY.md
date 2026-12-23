@@ -471,7 +471,10 @@ are never written.
 
 An organisation turns the terminal off with `permissions.allow_terminal:
 false` in the managed-settings file or the group policy
-([CONFIGURATION.md](CONFIGURATION.md#organisation-switches)).
+([CONFIGURATION.md](CONFIGURATION.md#organisation-switches)). In a cloud VM
+the VM profile decides as well, for the terminal and for reading the
+project's files, and turning the terminal off closes the ones already open
+([CONFIGURATION.md](CONFIGURATION.md#terminal-and-files-in-a-cloud-vm)).
 
 **What is never written.** The log keeps what an exported OpenTelemetry span
 keeps when content is not captured ([CONFIGURATION.md](CONFIGURATION.md#opentelemetry)):

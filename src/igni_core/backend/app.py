@@ -20,7 +20,7 @@ from igni_core.backend.host_model_runtime import HostModelRuntime
 from igni_core.backend.igni_server_access import IgniServerAccess
 from igni_core.backend.login_coordinator import LoginCoordinator
 from igni_core.backend.observed_transport import ObservedTransport
-from igni_core.backend.pool_rpcs import ApproverTokenRpc, TerminalRpc
+from igni_core.backend.pool_rpcs import ApproverTokenRpc, TerminalRpc, WorkspaceAccessRpc
 from igni_core.backend.pool_scheduled_runs import PoolScheduledRuns
 from igni_core.backend.pool_wiring import PoolWiring
 from igni_core.backend.process_environment import ProcessEnvironment
@@ -38,6 +38,7 @@ from igni_core.backend.settings_loader import BackendSettingsLoader
 from igni_core.backend.supervisor import BackendSupervisor
 from igni_core.backend.terminal.terminal_registry import TerminalRegistry
 from igni_core.backend.transport_builder import TransportBuilder
+from igni_core.backend.workspace_access_watch import WorkspaceAccessWatch
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.config.settings import Settings
 from igni_core.core.db.locator import StorageLocator
@@ -283,7 +284,7 @@ class BackendApp:
         # was opened for, runs on while its windows look elsewhere or
         # reconnect, and ends when closed, when its chat is deleted, or
         # when igni stops; the organisation's policy may turn them off,
-        # read at every open.
+        # read at every open, and a VM's profile, which also ends the open ones.
         terminals = TerminalRegistry(
             send=transport.send, cwd=launch.project_dir, audit=AuditLogger(settings)
         )
@@ -292,6 +293,11 @@ class BackendApp:
                 terminals,
                 policy=lambda: backend.settings.permissions.mode_policy,
                 folder=orchestrator.dir_for,
+            )
+        )
+        orchestrator.mount(
+            WorkspaceAccessRpc(
+                WorkspaceAccessWatch(loop=loop, terminals=terminals, send=transport.send)
             )
         )
         transport.watch_connections(terminals.connection_watcher)

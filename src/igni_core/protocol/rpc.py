@@ -386,6 +386,10 @@ class RpcMethod(StrEnum):
     TERMINAL_RESIZE = "terminal_resize"
     TERMINAL_CLOSE = "terminal_close"
 
+    # Whether a client may offer the terminal and the project's files
+    # (``backend/pool_rpcs/workspace_access.py``).
+    GET_WORKSPACE_ACCESS = "get_workspace_access"
+
 
 class RpcScope(StrEnum):
     """What one call acts on.

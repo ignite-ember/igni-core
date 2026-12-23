@@ -59,6 +59,7 @@ from igni_core.core.config.group_policy.jws import (
 )
 from igni_core.core.config.group_policy.pack import SignedPolicy
 from igni_core.core.config.group_policy.signing_key import SigningKey
+from igni_core.core.workspace_access.schemas import WorkspaceAccess
 
 
 class VerifiedPack(BaseModel):
@@ -77,6 +78,8 @@ class VerifiedPack(BaseModel):
     pinned: bool
     #: igni server's signed "no pack for this person": clear what is cached.
     absent: bool = False
+    #: The VM profile's terminal and files, signed beside an absence.
+    workspace: WorkspaceAccess | None = None
 
 
 class PackSignatureVerifier(BaseModel):
@@ -121,6 +124,7 @@ class PackSignatureVerifier(BaseModel):
             kid=header.kid or "",
             pinned=bool(self.pins),
             absent=claims.absent,
+            workspace=WorkspaceAccess.read(claims.workspace),
         )
 
     def _trusted_keys(self, jwks: Jwks | None) -> list[SigningKey]:

@@ -30,6 +30,7 @@ from igni_core.backend.terminal.exceptions import TerminalLimitReached, Terminal
 from igni_core.backend.terminal.terminal import Terminal
 from igni_core.backend.terminal.terminal_registry import TerminalRegistry
 from igni_core.core.config.permission_eval.mode_policy import ModePolicy
+from igni_core.core.workspace_access.in_effect import WorkspaceAccessInEffect
 from igni_core.protocol import messages as msg
 from igni_core.protocol.rpc import RpcDuration, RpcMethod, RpcScope
 from igni_core.protocol.schemas.enums import PushChannel
@@ -90,15 +91,18 @@ class TerminalRpc(PoolRpc):
         to the windows watching it: this one, and each that reattaches with
         ``terminal_attach``. It keeps running while the window shows another
         chat or its connection drops, and ends when it is closed, when its
-        chat is deleted, or when igni stops. A chat may have eight open at
-        once.
+        chat is deleted, when a cloud VM's profile turns the terminal off, or
+        when igni stops. A chat may have eight open at once.
 
         Refused when the organisation turned the terminal off
-        (``permissions.allow_terminal: false``) or the chat already has
-        eight; unavailable when this machine has no terminal support.
+        (``permissions.allow_terminal: false``), when a cloud VM's profile
+        does not grant it, or when the chat already has eight; unavailable
+        when this machine has no terminal support.
         """
         policy = self._policy()
         refusal = policy.terminal_refusal() if policy is not None else None
+        # Asked again here: it may have gone off since the message was admitted.
+        refusal = refusal or WorkspaceAccessInEffect.terminal_refusal()
         if refusal is not None:
             raise PoolRefusal(f"{request.method}: {refusal}", RpcErrorCode.REFUSED)
         if not request.from_client:
