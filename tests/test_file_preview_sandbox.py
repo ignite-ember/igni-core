@@ -32,6 +32,7 @@ from unittest.mock import patch
 import pytest
 
 import igni_core.backend.server_files as server_files
+from igni_core.core.layer import Layer, layers
 
 FilesController = next(
     value
@@ -165,3 +166,62 @@ class TestTheRootsThemselves:
         world.controller._session = types.SimpleNamespace(project_dir=world.project)
 
         assert _read(world, "inside.txt").contents == "INSIDE"
+
+
+class _Vm(Layer):
+    def runs_on_the_persons_computer(self) -> bool:
+        return False
+
+
+class TestInACloudVm:
+    """igni there reads files its people's shell cannot, so it must not read its own secrets for them."""
+
+    @pytest.fixture(autouse=True)
+    def _in_a_vm(self, world):
+        (world.data_dir / "credentials.json").write_text("VM-TOKEN")
+        (world.data_dir / "notes.md").write_text("NOTES")
+        before = layers.current()
+        layers.install(_Vm())
+        yield
+        layers.install(before)
+
+    @pytest.mark.parametrize("target", ["credentials.json", "notes.md"])
+    def test_a_link_in_the_project_does_not_lead_to_the_data_dir(self, world, target):
+        """A person at the VM's terminal can make the link, though not read what it names."""
+        (world.project / "x.txt").symlink_to(world.data_dir / target)
+
+        result = _read(world, "x.txt")
+
+        assert not result.contents
+        assert "Refused" in result.error
+
+    def test_nor_does_a_path_that_climbs_out(self, world):
+        result = _read(world, "../mnt/igni/credentials.json")
+
+        assert not result.contents
+        assert "Refused" in result.error
+
+    def test_nor_its_raw_bytes(self, world):
+        (world.project / "x.png").symlink_to(world.data_dir / "credentials.json")
+
+        assert not world.controller.read_file_bytes("x.png").data
+
+    def test_the_credentials_are_refused_by_their_full_path(self, world):
+        result = _read(world, world.data_dir / "credentials.json")
+
+        assert not result.contents
+        assert "Refused" in result.error
+
+    def test_the_project_and_the_rest_of_the_data_dir_still_open(self, world):
+        (world.project / "link.txt").symlink_to(world.project / "inside.txt")
+
+        assert _read(world, "inside.txt").contents == "INSIDE"
+        assert _read(world, "link.txt").contents == "INSIDE"
+        assert _read(world, world.project / "inside.txt").contents == "INSIDE"
+        assert _read(world, world.data_dir / "notes.md").contents == "NOTES"
+
+
+def test_a_persons_own_computer_follows_a_link_into_the_data_dir(world):
+    (world.project / "notes.md").symlink_to(world.data_dir / "config.yaml")
+
+    assert _read(world, "notes.md").contents == "CUSTOM-CONFIG"

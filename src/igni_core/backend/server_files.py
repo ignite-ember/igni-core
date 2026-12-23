@@ -23,12 +23,14 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 from igni_core.core.db.locator import StorageLocator
+from igni_core.core.hooks.secret_files import SecretFiles
 from igni_core.core.paths import DEFAULT_DATA_DIR
 from igni_core.core.utils.attachment_store import (
     AttachmentReferences,
     Attachments,
     Base64Chunks,
 )
+from igni_core.core.workspace_access.in_effect import WorkspaceAccessInEffect
 
 if TYPE_CHECKING:
     from igni_core.core.session import Session
@@ -255,6 +257,8 @@ class FilesController:
             return None, display, f"bad path: {exc}"
 
         display = str(requested)
+        if self._kept_from_a_vms_people(path, requested):
+            return None, display, "Refused: this file cannot be opened here."
         if not any(self._within_root(requested, root) for root in self._allowed_roots()):
             return (
                 None,
@@ -269,6 +273,19 @@ class FilesController:
         if requested.is_dir():
             return None, display, "Path is a directory."
         return requested, display, ""
+
+    def _kept_from_a_vms_people(self, path: str, requested: Path) -> bool:
+        """In a cloud VM igni reads files its people's shell cannot: never its own secrets for them.
+
+        A path named in the project stays in it, wherever its links lead, and
+        igni's credentials and settings are not served by their full path either.
+        """
+        if not WorkspaceAccessInEffect.governed():
+            return False
+        if self._within_root(requested, Path(self._session.project_dir).resolve()):
+            return False
+        named_in_project = not Path(path).expanduser().is_absolute()
+        return named_in_project or SecretFiles.is_secret(str(requested))
 
     def read_file(self, path: str) -> ReadFileResult:
         """Read a small text file for FE preview.
