@@ -39,7 +39,8 @@ token, its managed policy), `/opt/igni`, and the system. igni's own safety-decis
 
 ## Pieces
 
-1. **Image** (`image/rootfs/build_base.sh`): the user is created in the base with fixed ids, and `acl` is added.
+1. **Image** (`image/rootfs/build_base.sh`): the user is created in the base with fixed ids. No package is added:
+   `guest.py` writes the ACLs itself as the kernel's xattrs, so the pinned apt snapshot does not move.
    - It is in `docker`'s group, so a workspace's compose stack keeps working. **Docker is root-equivalent inside
      the VM**, so a profile whose users must not reach igni (an app's end-user spaces) turns Docker off
      (`IGNI_DOCKER=0` in its `docker.env`).
@@ -47,7 +48,7 @@ token, its managed policy), `/opt/igni`, and the system. igni's own safety-decis
    - **On every attach:**
      - the agent's home exists and is its own (0750);
      - `/root` is 0711;
-     - `/workspace`'s top is the agent's, with a default ACL (`d:u:igni-agent:rwX`), so what root creates there
+     - `/workspace`'s top is the agent's, with a default ACL giving the agent `rwx`, so what root creates there
        (igni's in-place writes) is the agent's to change.
    - **Once per volume** (marker `/vol/agent-owner.json`, written last):
      - every workspace entry is `lchown`ed to the agent, never following links and staying on one filesystem;
