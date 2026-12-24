@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
@@ -35,7 +36,7 @@ from igni_core.core.guardrails.person_message import PersonMessage
 from igni_core.core.hooks.events import HookEvent
 from igni_core.core.run_context import CURRENT_RUN_ID
 from igni_core.core.scheduler.launcher import ScheduledRunLauncher
-from igni_core.core.scheduler.models import ScheduledTask
+from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
 from igni_core.core.scheduler.person_zone import PersonTimeZone
 from igni_core.core.scheduler.prompt import wrap_scheduled_prompt
 from igni_core.core.scheduler.run_event import ScheduledRunEvent
@@ -81,6 +82,10 @@ class SchedulerController:
 
     #: The poller running for each project directory in this process.
     _project_runners: ClassVar[dict[str, SchedulerRunner]] = {}
+
+    #: Series a :meth:`run_now` is adding an occurrence to, in any session
+    #: of this process: two presses at once must not start two runs.
+    _being_added: ClassVar[set[str]] = set()
 
     def __init__(
         self,
@@ -197,6 +202,33 @@ class SchedulerController:
         await TaskStore(project_dir=self._session.project_dir).add(task)
         await self.report_secret_uses()
         return task
+
+    async def run_now(self, task_id: str) -> ScheduledTask:
+        """Add an occurrence of the task due now; the runner runs it as it runs any other."""
+        refusal = self._gate.reason
+        if refusal:
+            raise ValueError(refusal)
+        store = TaskStore(project_dir=self._session.project_dir)
+        task = await store.get(task_id)
+        if task is None:
+            raise ValueError(f"no scheduled task {task_id!r}")
+        busy = f"a run of task {task_id} is already due or running"
+        if task.series_id in self._being_added:
+            raise ValueError(busy)
+        self._being_added.add(task.series_id)
+        try:
+            now = datetime.now(UTC)
+            if any(
+                t.series_id == task.series_id and (t.status is TaskStatus.running or t.due <= now)
+                for t in await store.get_all()
+            ):
+                raise ValueError(busy)
+            run = task.once_more(now)
+            await store.add(run)
+        finally:
+            self._being_added.discard(task.series_id)
+        await self.report_secret_uses()
+        return run
 
     async def update(
         self, task_id: str, spec: ScheduledTaskSpec, mode: TaskRunMode | None

@@ -13,6 +13,7 @@ from typing import Any, Protocol
 
 from pydantic import Field, ValidationError, field_validator
 
+from igni_core.backend import workspace_access_policy
 from igni_core.extensions.host.caller import Caller
 from igni_core.extensions.host.pushes import WindowPushes
 from igni_core.extensions.host.signals import SignalBus, Subscriber
@@ -78,7 +79,8 @@ class PageChannel:
 
     async def answer(self, extension_id: str, args: dict[str, Any]) -> Reply:
         """One request from an extension's page. A malformed one is a refusal,
-        and so is a hook answer: only an extension's process answers one."""
+        and so is a hook answer: only an extension's process answers one, and
+        a member the VM's profile switches off."""
         try:
             request = PageRequest.model_validate(args)
         except ValidationError as exc:
@@ -94,6 +96,9 @@ class PageChannel:
                     message="only an extension's process answers a hook event; a page cannot",
                 ),
             )
+        off = workspace_access_policy.page_refusal(request.path, request.params.get("path"))
+        if off is not None:
+            return Reply.refused(request.id, ErrorBody(code=ErrorCode.REFUSED, message=off))
         caller = Caller.page(extension_id, self.subscriber_for(extension_id), request.home_window)
         return await self._handle(request, caller)
 

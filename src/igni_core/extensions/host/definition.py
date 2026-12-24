@@ -41,7 +41,7 @@ OPENABLE_SUFFIXES = frozenset(
 )
 
 #: The model's version. Semver; see the module docstring.
-SCHEMA_VERSION = "1.18.0"
+SCHEMA_VERSION = "1.19.0"
 
 # ── Permissions ───────────────────────────────────────────────────
 
@@ -2480,9 +2480,17 @@ OBJECTS = (
             method("start", "Start the scheduler."),
             method(
                 "run_now",
-                "Run a scheduled task now.",
+                "Run a scheduled task's prompt in this session and wait for the answer; refused "
+                "for a task with a workflow or named secrets, which `run` starts.",
                 param("task_id", "str", "The scheduled task to run."),
                 result="str",
+            ),
+            method(
+                "run",
+                "Run a scheduled task now, once, in a session of its own with its workflow, "
+                "secrets and mode; the occurrence added for it.",
+                param("task_id", "str", "The scheduled task to run."),
+                result="ScheduledTask",
             ),
             method(
                 "cancel",

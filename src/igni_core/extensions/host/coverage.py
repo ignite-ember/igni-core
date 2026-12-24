@@ -101,6 +101,13 @@ NOT_REACHABLE: tuple[Unreachable, ...] = (
         "every approval.",
     ),
     Unreachable(
+        key="workspace_access",
+        what="Whether igni's window offers the terminal and the project's files "
+        "(`get_workspace_access` and the `workspace_access_changed` push)",
+        why="They say what the window's own screens may open, as a cloud VM's profile sets it. A page's "
+        "call that the profile switches off is refused with a sentence that says so.",
+    ),
+    Unreachable(
         key="file_list",
         what="The files panel's cue to fetch the list again (the `files_changed` push)",
         why="It names no path, only that igni's window should ask `complete_files` again; an "
@@ -207,6 +214,7 @@ RPC: dict[RpcMethod, str] = {
     RpcMethod.RELOAD_HOOKS: "hooks.reload",
     RpcMethod.START_SCHEDULER: "scheduler.start",
     RpcMethod.EXECUTE_SCHEDULED_TASK: "scheduler.run_now",
+    RpcMethod.RUN_SCHEDULED_TASK: "scheduler.run",
     RpcMethod.CANCEL_SCHEDULED_TASK: "scheduler.cancel",
     RpcMethod.GET_SCHEDULED_TASKS: "scheduler.tasks",
     RpcMethod.CREATE_SCHEDULED_TASK: "scheduler.create",
@@ -289,6 +297,7 @@ RPC_UNREACHABLE: dict[RpcMethod, str] = {
     RpcMethod.TERMINAL_CLOSE: "terminal",
     RpcMethod.TERMINAL_LIST: "terminal",
     RpcMethod.TERMINAL_ATTACH: "terminal",
+    RpcMethod.GET_WORKSPACE_ACCESS: "workspace_access",
     RpcMethod.REPORT_VISUALIZATION_VERDICT: "verdict",
     RpcMethod.SET_SCHEDULED_TASK_MODE: "run_mode",
     RpcMethod.SET_TIME_ZONE: "time_zone",
@@ -418,6 +427,7 @@ PUSH_UNREACHABLE: dict[PushChannel, str] = {
     PushChannel.TERMINAL_OUTPUT: "terminal",
     PushChannel.TERMINAL_EXITED: "terminal",
     PushChannel.FILES_CHANGED: "file_list",
+    PushChannel.WORKSPACE_ACCESS_CHANGED: "workspace_access",
 }
 
 #: ``UNKNOWN`` is the enum's catch-all for a channel nobody listed,

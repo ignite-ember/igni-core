@@ -219,6 +219,23 @@ class TestScheduler:
             (RpcMethod.EXECUTE_SCHEDULED_TASK, {"description": "nightly build"}, "s1"),
         ]
 
+    @pytest.mark.parametrize("own", [{"workflow": "tally"}, {"secrets": ["QA_A"]}, {"secrets": []}])
+    async def test_run_now_refuses_a_task_whose_settings_it_would_drop(
+        self, own: dict[str, Any]
+    ) -> None:
+        gateway = Gateway({RpcMethod.GET_SCHEDULED_TASKS: [{**TASK, **own}]})
+        with pytest.raises(HostModelError) as caught:
+            await SchedulerMembers(host_of(gateway)).run_now(a_call(task_id="t1"))
+        code, message = refusal(caught)
+        assert code == ErrorCode.INVALID and "start it with scheduler.run" in message
+        assert [m for m, _, _ in gateway.calls] == [RpcMethod.GET_SCHEDULED_TASKS]
+
+    async def test_run_names_the_task_and_answers_the_occurrence_added(self) -> None:
+        gateway = Gateway({RpcMethod.RUN_SCHEDULED_TASK: {**TASK, "id": "t2"}})
+        ran = await SchedulerMembers(host_of(gateway)).run(a_call(task_id="t1"))
+        assert (ran.id, ran.description) == ("t2", "nightly build")
+        assert gateway.calls == [(RpcMethod.RUN_SCHEDULED_TASK, {"task_id": "t1"}, "s1")]
+
     async def test_run_now_takes_a_task_id_that_is_not_a_string_as_its_text(self) -> None:
         numeric = {**TASK, "id": "42"}
         gateway = Gateway(

@@ -13,6 +13,7 @@ from igni_core.core.config.group_policy.layout import GroupPolicyLayout
 from igni_core.core.config.group_policy.pack import GroupPolicyPack
 from igni_core.core.config.group_policy.trust import PackTrust
 from igni_core.core.config.group_policy.verifier import AcceptedPack
+from igni_core.core.workspace_access.schemas import WorkspaceAccess
 
 
 class PackState(BaseModel):
@@ -47,6 +48,9 @@ class StoredPackRead(BaseModel):
     status: Literal["missing", "absent", "applied", "rejected"]
     pack: GroupPolicyPack | None = None
     reason: str = ""
+    #: The VM profile's terminal and files, from the pack or beside the signed
+    #: absence; ``None`` when neither gave them.
+    workspace: WorkspaceAccess | None = None
 
 
 class SignedPackStore:
@@ -114,9 +118,9 @@ class SignedPackStore:
         if verdict.verified is None:
             return StoredPackRead(status="rejected", reason=verdict.reason)
         if verdict.verified.absent or verdict.verified.policy is None:
-            return StoredPackRead(status="absent")
+            return StoredPackRead(status="absent", workspace=verdict.verified.workspace)
         pack = GroupPolicyPack.from_signed(verdict.verified.policy, etag=etag, signed_pack=compact)
-        return StoredPackRead(status="applied", pack=pack)
+        return StoredPackRead(status="applied", pack=pack, workspace=pack.workspace)
 
     def unverified_plugin_sources(self) -> list[PluginSourceClaim]:
         """The plugin entries the stored pack names, read without verifying.

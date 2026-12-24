@@ -11,6 +11,7 @@ from igni_core.backend.pool_rpcs.platform_calls import ServiceEventRpc, VmSignIn
 from igni_core.backend.pool_rpcs.router import PoolRpcRouter
 from igni_core.backend.pool_rpcs.session_states import SessionStatesRpc
 from igni_core.backend.pool_rpcs.terminal import TerminalRpc
+from igni_core.backend.pool_rpcs.workspace_access import WorkspaceAccessRpc
 
 #: Every class that answers a pool-level call, whether or not this backend
 #: mounts it: the methods their tagged methods implement are the pool's.
@@ -23,6 +24,7 @@ POOL_RPCS: tuple[type[PoolRpc], ...] = (
     ApproverTokenRpc,
     SessionStatesRpc,
     TerminalRpc,
+    WorkspaceAccessRpc,
 )
 
 __all__ = [
@@ -41,4 +43,5 @@ __all__ = [
     "UnavailableRpc",
     "VmSignIn",
     "VmSignInRpc",
+    "WorkspaceAccessRpc",
 ]

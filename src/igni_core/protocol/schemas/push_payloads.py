@@ -194,6 +194,12 @@ class FilesChangedPayload(BaseModel):
     window showing the project's files fetches the list again (``complete_files``)."""
 
 
+class WorkspaceAccessChangedPayload(BaseModel):
+    """Channel ``workspace_access_changed``. Whether the terminal or the project's
+    files may be opened moved while igni ran. Each window asks again
+    (``get_workspace_access``), whose answer depends on its connection."""
+
+
 __all__ = [
     "BackgroundProcessDonePayload",
     "FileEditedPayload",
@@ -209,4 +215,5 @@ __all__ = [
     "TerminalExitedPayload",
     "TerminalOutputPayload",
     "UserSentimentPayload",
+    "WorkspaceAccessChangedPayload",
 ]

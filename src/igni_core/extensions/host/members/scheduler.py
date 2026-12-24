@@ -1,7 +1,7 @@
 """``host.scheduler``: the scheduled tasks.
 
-A task is run by its description — what the scheduler hands the agent —
-so ``run_now`` finds the task first and passes on what it carries.
+``run`` starts a stored task as the scheduler would. ``run_now`` runs its
+prompt alone, in the calling session, so it finds the task first.
 """
 
 from __future__ import annotations
@@ -39,9 +39,24 @@ class SchedulerMembers(Members):
         task = next((t for t in await self._tasks(c) if t.id == task_id), None)
         if task is None:
             raise HostModelError(ErrorCode.NOT_FOUND, f"no scheduled task {task_id!r}")
+        if task.workflow or task.secrets is not None:
+            raise HostModelError(
+                ErrorCode.INVALID,
+                f"task {task_id} has a workflow or named secrets, which only its own run "
+                "honours: start it with scheduler.run",
+            )
         args = ExecuteTaskArgs(description=task.description)
         ran = await self.rpc(RpcMethod.EXECUTE_SCHEDULED_TASK, args, c=c)
         return str(ran["result"])
+
+    @call("scheduler.run")
+    async def run(self, c: Call) -> ScheduledTask:
+        args = ScheduledTaskArgs(task_id=str(c.params["task_id"]))
+        return read_answer(
+            ScheduledTask,
+            await self.rpc(RpcMethod.RUN_SCHEDULED_TASK, args, c=c),
+            method="scheduler.run",
+        )
 
     @call("scheduler.cancel")
     async def cancel(self, c: Call) -> None:

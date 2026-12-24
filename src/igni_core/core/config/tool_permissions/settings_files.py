@@ -29,6 +29,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.config.tool_permissions.schemas import (
     IgniSettingsPermissionsFile,
     LoadResult,
@@ -117,7 +118,8 @@ class SettingsFileLoader:
         """Load a single file. Returns a :class:`LoadResult` — never
         raises so a corrupt settings file can't break session start."""
         try:
-            raw_text = path.read_text()
+            with AgentFileRights.reading(path):
+                raw_text = path.read_text()
         except (OSError, UnicodeDecodeError) as exc:
             reason = f"read failed: {exc}"
             logger.warning("Failed to read %s: %s", path, exc)
@@ -215,8 +217,9 @@ class SettingsFileWriter:
 
         perms.setdefault(level, []).append(rule)
 
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, indent=2) + "\n")
+        with AgentFileRights.writing(path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data, indent=2) + "\n")
         return path
 
     def _read_raw(self, path: Path) -> dict[str, Any]:
@@ -231,7 +234,8 @@ class SettingsFileWriter:
         if not path.exists():
             return {}
         try:
-            parsed = json.loads(path.read_text())
+            with AgentFileRights.reading(path):
+                parsed = json.loads(path.read_text())
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             logger.warning(
                 "SettingsFileWriter: failed to read %s (%s); starting from empty",

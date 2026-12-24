@@ -9,6 +9,7 @@ from pathlib import Path
 from rich.console import Console
 from rich.prompt import Confirm
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.layer import layers
 from igni_core.core.paths import CONFIG_DIR
 
@@ -228,9 +229,10 @@ class MCPApprovalManager:
 
     def _save(self) -> None:
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self._path, "w") as f:
-                json.dump(self._approved, f, indent=2)
+            with AgentFileRights.writing(self._path):
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                with open(self._path, "w") as f:
+                    json.dump(self._approved, f, indent=2)
             self._stamp = self._file_stamp()
         except OSError as exc:
             logger.warning("Failed to save MCP approvals: %s", exc)

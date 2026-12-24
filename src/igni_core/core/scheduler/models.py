@@ -212,6 +212,22 @@ class ScheduledTask(BaseModel):
             retry_of=failed_run_id,
         )
 
+    def once_more(self, now: datetime) -> "ScheduledTask":
+        """This task due at ``now``, once, in the same series: its own schedule stays as it is."""
+        due = now.astimezone(UTC)
+        return ScheduledTask.new(
+            description=self.description,
+            scheduled_at=self.zone.to_wall(due),
+            time_zone=self.time_zone,
+            permission_mode=self.permission_mode,
+            series_id=self.series_id,
+            due_at=due,
+            workflow=self.workflow,
+            workflow_args=self.workflow_args,
+            retries=self.retries,
+            secrets=self.secrets,
+        )
+
     @classmethod
     def new(
         cls,

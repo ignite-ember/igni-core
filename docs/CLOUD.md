@@ -698,6 +698,17 @@ igni inside a VM is buggy or compromised:
   policies on every run, so a table a migration adds is covered. The
   admin role must bypass row-level security (superuser or `BYPASSRLS`)
   for a migration that moves data.
+- An org's database takes connections only from its own producers and
+  the admin role that migrates it: every migration revokes `CONNECT` and
+  `TEMPORARY` from `PUBLIC` and grants them to the admin and to each role
+  in `producer_roles`, and granting a producer grants them to its role.
+  The producer roles of every org share `igni_runtime`, so with the
+  default grant a VM of one org could connect to another org's database
+  on the same server (it saw no rows there, but could fill it with large
+  objects, or take its connections). Each producer role holds at most 64
+  connections at once. Any other role that must reach the database
+  (another admin, a backup reader) needs `GRANT CONNECT` from the
+  operator.
 - Cost: every policy column leads a primary key or an index; measured on
   a point query by primary key on local PostgreSQL 17, about 130 µs per
   round trip as the admin role and 165 µs as a producer role — the policy
@@ -869,7 +880,17 @@ its uid, its groups, its home and its PATH:
 - the shell tool and the terminal (whose PTY is handed to the user);
 - background processes and workflow runtimes;
 - hooks, MCP stdio servers and language servers;
-- `git` in the workspace.
+- `git` in the workspace;
+- a project's custom tools, its plugins' and those of a plugin the person installed: imported by a worker of
+  that user, which igni calls for each tool call, so they keep working with the same names, schemas and results
+  (`agent_user/tool_process.py`).
+- an eval suite's fixture copy and `setup_module` hook (`agent_user/eval_setup.py`).
+
+igni's own file tools (edit, create, write, notebooks, documents) and the file preview are not children: they open
+files with the user's file rights for the calling thread (`agent_user/file_rights.py`), so a link in the project,
+or a path the model names, reaches only what the person's shell could. The agent's memory folder stays igni's. The
+files igni reads and writes on its own (instructions, rules, settings, starter files) keep igni's rights in its
+own places and take the user's anywhere else.
 
 That covers asyncio's, agno's and the MCP SDK's children too. Only igni's own services stay root, marked
 `AgentSpawnPolicy.privileged()`: the decisions model server. So a command a person approves cannot change igni's

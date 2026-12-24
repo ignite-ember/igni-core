@@ -34,6 +34,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.paths import (
     PROJECT_CONTEXT_FILES_CROSS_TOOL,
     RULES_FILES,
@@ -58,7 +59,8 @@ def read_if_exists(path: Path) -> str:
     """
     try:
         if path.is_file():
-            return path.read_text(encoding="utf-8")
+            with AgentFileRights.reading(path):
+                return path.read_text(encoding="utf-8")
     except Exception as e:
         logger.debug("Failed to read rules from %s: %s", path, e)
     return ""

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, field_validator
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.mcp.oauth_schemas import MCPClientCredentials
 from igni_core.core.paths import CONFIG_DIR, managed_policy_dir
 
@@ -136,7 +137,7 @@ class MCPPolicy(BaseModel):
             return cls()
 
         try:
-            with open(path) as f:
+            with AgentFileRights.reading(path), open(path) as f:
                 data = json.load(f)
             mcp_data = data.get("mcp", {})
             return cls(**mcp_data)
@@ -217,7 +218,7 @@ class MCPConfigLoader:
             return
 
         try:
-            with open(path) as f:
+            with AgentFileRights.reading(path), open(path) as f:
                 data = json.load(f)
         except (ValueError, OSError) as exc:
             logger.debug("Failed to parse MCP config %s: %s", path, exc)
@@ -273,7 +274,7 @@ class MCPConfigLoader:
                 return
 
         try:
-            with open(path) as f:
+            with AgentFileRights.reading(path), open(path) as f:
                 data = json.load(f)
         except (ValueError, OSError) as exc:
             logger.warning("Failed to parse plugin MCP config %s: %s", path, exc)

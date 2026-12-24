@@ -19,6 +19,7 @@ from typing import Any
 
 import yaml
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.paths import CONFIG_DIR
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,8 @@ def _load_style_file(path: Path) -> OutputStyle | None:
     if path.name.startswith("."):
         return None
     try:
-        content = path.read_text(encoding="utf-8")
+        with AgentFileRights.reading(path):
+            content = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         logger.debug("Output-style read %s failed: %s", path, exc)
         return None

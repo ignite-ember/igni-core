@@ -73,10 +73,28 @@ token, its managed policy), `/opt/igni`, and the system. igni's own safety-decis
    - **Process spawning:** every subprocess igni starts is spawned as that user, with its home, PATH and groups.
      The few that must stay igni's are marked `privileged()`.
    - **The terminal's child** drops to that user after `fork`.
-   - **File writes:** igni's own file tools (edit, create, notebooks) write in place, so the workspace's default
-     ACL makes what they write the agent's to change. A file root writes to a temp file and renames into place
-     keeps the temp file's mode (`mkstemp`'s 0600 gives the agent nothing); igni writes nothing in the workspace
-     that way, and `image/test/agent_user_check.sh` shows the difference.
+   - **File rights:** igni's own file tools (edit, create, write, notebooks, documents) and the file preview open
+     files with that user's file-system ids and groups, switched for the calling thread alone
+     (`agent_user/file_rights.py`: `setfsuid`, `setfsgid` and the raw `setgroups` syscall), so the kernel answers
+     as it would for the person's shell, ACLs included, and a link in the project leads nowhere root's. The
+     agent's memory folder (`~/.igni/projects/<slug>/memory/`) stays igni's, written by its resolved path. The
+     files igni reads and writes on its own (instructions, rules, settings, hooks, MCP and LSP configs, the starter
+     files `/init` writes, a rule "always allow" saves) keep igni's rights in its own places (its home,
+     `/etc/igni`, `/run/igni`, its install) and take the user's anywhere else. A switch that fails refuses the
+     operation. What they write in place in the workspace is the agent's to change, as before (the workspace's
+     default ACL); a file root writes to a temp file and renames into place keeps the temp file's mode
+     (`mkstemp`'s 0600 gives the agent nothing); igni writes nothing in the workspace that way, and
+     `image/test/agent_user_check.sh` shows the difference.
+   - **Custom tools:** a project's `.igni/tools/*.py`, its plugins' tools and the tools of a plugin the person
+     installed are imported by a worker of that user (`agent_user/tool_process.py`, one per file, kept while the
+     file is unchanged), not in igni's process. igni registers proxies with the same names, descriptions, schemas
+     and flags (a test compares them with an in-process load field by field); a call goes to the worker over JSON
+     lines and comes back with the same result, `ToolResult` media included, or the same error text. What a tool
+     prints goes to stderr, not the protocol. The organisation's tools (the group policy's, a managed plugin's)
+     and `~/.igni/tools` (root's own) still load in igni's process.
+   - **Eval suites:** a suite's fixtures are copied, and its `setup_module` hook run, by a short process of that
+     user (`agent_user/eval_setup.py`), into a work folder that is the user's: the hook is the project's code, and
+     a fixture that links to one of root's files is refused as the person's own shell would refuse it.
    - **Without the user:** on a person's own computer, or an older image, nothing changes and one warning is logged.
 
 ## What a person notices
@@ -92,6 +110,11 @@ token, its managed policy), `/opt/igni`, and the system. igni's own safety-decis
   longer for millions of files).
 
 ## Not covered
+
+- **The VM is the wall.** Inside it a person should be free: the unprivileged user protects igni's own mode,
+  approvals and policy from the commands it runs, not the outside world. What stays enforced outside the VM
+  whatever happens inside (egress, volumes, other tenants, the server's audit, licences, the awake quota) does not
+  rest on it.
 
 - **Docker on:** with Docker on, the agent user can reach root through the daemon. Turn Docker off where that
   matters.

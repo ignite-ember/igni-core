@@ -141,7 +141,7 @@ window, another extension, or this one.
   the model's — fails the build, so the model cannot fall behind the
   app.
 - **One schema, two SDKs.** The model is described once —
-  `igni_core.extensions.host.definition`, version **1.18.0** — and
+  `igni_core.extensions.host.definition`, version **1.19.0** — and
   versioned under the compatibility floor (EXTENSIBILITY §8): a new
   member is a minor version, a changed or removed one a major.
   `docs/host-schema.shape.json` records the members of the current
@@ -211,7 +211,7 @@ Errors carry a code both SDKs raise (`HostError.code`): `not_granted`,
 | `host.commands` | `list` (slash commands), `skills`, `skill_definitions`, `skill_details` | — (they change with `plugins.changed`) | `run(command)` — as the extension; the answer comes back to it | `commands` |
 | `host.agents` | `details` | `changed` | `promote_ephemeral(name, target)`, `discard_ephemeral(name)` | `agents` |
 | `host.workflows` | `list` | `changed` | `run(name, input)`, `cancel(workflow_run_id)`, `retry(workflow_run_id)` | `workflows` |
-| `host.scheduler` | `tasks` | `event` | `start()`, `run_now(task_id)`, `cancel(task_id)`, `create(description, when?, cron?, ...)`, `update(task_id, ...)`, `delete(task_id)` | `scheduler` |
+| `host.scheduler` | `tasks` | `event` | `start()`, `run(task_id)`, `run_now(task_id)`, `cancel(task_id)`, `create(description, when?, cron?, ...)`, `update(task_id, ...)`, `delete(task_id)` | `scheduler` |
 | `host.processes` — background shells | `list` | `changed` | `tail(pid, lines)`, `stop(pid)`, `run(command)` | `processes` |
 | `host.workspace` | `root`, `head {commit_sha, branch}` | `head_changed`, `files_changed` | `read(path)`, `list(dir)`, `complete(prefix)`, `search(query)`, `pick_dir()`, `open(path)` | `workspace` (`permissions.workspace`, with its paths); `open`: `files.open` as well |
 | `host.models` | `registry`, `current` (writable — switches) | `changed` | — | `models` |
@@ -464,6 +464,7 @@ rules are EXTENSIBILITY §6, *A page and its own service*.
 | A page's token for its own service (`extension_service_token`) | Not igni's to model: it is how a page reaches its own service (`bridge.service`), the page's half of what `ext.service` is for the process. No `permissions.host` grant — having a service is the grant — and the audience is that extension's own service, never one it names. |
 | Letting a program answer approval requests (`mint_approver_token`, `revoke_approver_tokens`) | The person's decision, made in igni's own window: an extension that could mint the token could approve its own agent's calls (SECURITY §10). |
 | The interactive terminal (`terminal_open`, `terminal_list`, `terminal_attach`, `terminal_input`, `terminal_resize`, `terminal_close`, and the `terminal_output` and `terminal_exited` pushes) | The person's own shell on igni's machine, for igni's windows showing the chat it was opened for alone: an extension that could type into it would run any command as the person, past every approval. |
+| Whether igni's window offers the terminal and the project's files (`get_workspace_access` and the `workspace_access_changed` push) | They say what the window's own screens may open, as a cloud VM's profile sets it. A page's call that the profile switches off is refused with a sentence that says so. |
 | The files panel's cue to fetch the list again (the `files_changed` push) | It names no path, only that igni's window should ask `complete_files` again; an extension hears the project's changes as `workspace.files_changed`, cut down to what its `workspacePaths` reach. |
 | The verdict on the card the agent drew (`report_visualization_verdict`) | Only the client that draws the agent's card has a verdict to give: it is what the agent is told about the card it drew. An extension's own view (`host.chat.append`) is shown to the person and never sent to the model, so there is no agent's card for it to be a verdict about. |
 | The push channels nothing produces (`orchestrate_progress`, `scheduler_event`) | No producer sends them: a run's progress goes on `orchestrate_event`, and a scheduled task's outcome on `scheduler_completed` (the scheduler's own `scheduler.event` is a broadcast, and it is in the model). |

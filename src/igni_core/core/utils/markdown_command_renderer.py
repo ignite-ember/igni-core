@@ -32,6 +32,8 @@ import re
 import shlex
 from pathlib import Path
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
+
 logger = logging.getLogger(__name__)
 
 # Shell-injection token: ``!`...```. Greedy on the inner content but
@@ -187,7 +189,8 @@ class MarkdownCommandRenderer:
                     return m.group(0)
                 if not self._at_path_allowed(resolved):
                     return m.group(0)
-                return resolved.read_text() + trailing
+                with AgentFileRights.reading(resolved):
+                    return resolved.read_text() + trailing
             except (OSError, UnicodeDecodeError):
                 return m.group(0)
 

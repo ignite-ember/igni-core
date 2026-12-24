@@ -24,6 +24,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.hooks.load_result import HookLoadResult
 from igni_core.core.hooks.registry import HookRegistry
 from igni_core.core.hooks.schemas import (
@@ -142,7 +143,7 @@ class _SettingsFileReader:
         if not path.exists():
             return None, []
         try:
-            with open(path, encoding="utf-8") as f:
+            with AgentFileRights.reading(path), open(path, encoding="utf-8") as f:
                 data = json.load(f)
         except ValueError as e:
             # ``JSONDecodeError`` and ``UnicodeDecodeError`` (a file that is
@@ -270,7 +271,7 @@ class HookLoader:
         # parse directly. Keeps the reader's contract (extract the
         # ``hooks`` sub-key) uncontaminated.
         try:
-            with open(path, encoding="utf-8") as f:
+            with AgentFileRights.reading(path), open(path, encoding="utf-8") as f:
                 hooks_block = json.load(f)
         except ValueError as e:
             return HookLoadResult(

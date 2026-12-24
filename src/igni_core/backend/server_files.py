@@ -16,19 +16,23 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import contextlib
 from os.path import expanduser
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.db.locator import StorageLocator
+from igni_core.core.hooks.secret_files import SecretFiles
 from igni_core.core.paths import DEFAULT_DATA_DIR
 from igni_core.core.utils.attachment_store import (
     AttachmentReferences,
     Attachments,
     Base64Chunks,
 )
+from igni_core.core.workspace_access.in_effect import WorkspaceAccessInEffect
 
 if TYPE_CHECKING:
     from igni_core.core.session import Session
@@ -255,6 +259,8 @@ class FilesController:
             return None, display, f"bad path: {exc}"
 
         display = str(requested)
+        if self._kept_from_a_vms_people(path, requested):
+            return None, display, "Refused: this file cannot be opened here."
         if not any(self._within_root(requested, root) for root in self._allowed_roots()):
             return (
                 None,
@@ -270,6 +276,27 @@ class FilesController:
             return None, display, "Path is a directory."
         return requested, display, ""
 
+    @staticmethod
+    def _read_rights(path: str, requested: Path) -> contextlib.AbstractContextManager[Path]:
+        """The rights a preview reads with: an upload kept by the store is igni's to read; anything else, in a
+        cloud VM, the unprivileged user's, so a preview opens what the person's own shell could."""
+        if AttachmentReferences.present(path):
+            return contextlib.nullcontext(requested)
+        return AgentFileRights.for_path(requested)
+
+    def _kept_from_a_vms_people(self, path: str, requested: Path) -> bool:
+        """In a cloud VM igni reads files its people's shell cannot: never its own secrets for them.
+
+        A path named in the project stays in it, wherever its links lead, and
+        igni's credentials and settings are not served by their full path either.
+        """
+        if not WorkspaceAccessInEffect.governed():
+            return False
+        if self._within_root(requested, Path(self._session.project_dir).resolve()):
+            return False
+        named_in_project = not Path(path).expanduser().is_absolute()
+        return named_in_project or SecretFiles.is_secret(str(requested))
+
     def read_file(self, path: str) -> ReadFileResult:
         """Read a small text file for FE preview.
 
@@ -280,22 +307,29 @@ class FilesController:
         if requested is None:
             return ReadFileResult(path=display, contents="", size=0, error=error)
 
-        try:
-            size = requested.stat().st_size
-        except OSError as exc:
-            # The file went between the checks above and here.
-            return ReadFileResult(path=display, contents="", size=0, error=f"read failed: {exc}")
-        if size > _READ_FILE_MAX_BYTES:
-            return ReadFileResult(
-                path=display,
-                contents="",
-                size=size,
-                error=(f"File too large to preview ({size} bytes; cap {_READ_FILE_MAX_BYTES})."),
-            )
-        try:
-            contents = requested.read_text(encoding="utf-8", errors="replace")
-        except (OSError, UnicodeDecodeError) as exc:
-            return ReadFileResult(path=display, contents="", size=size, error=f"read failed: {exc}")
+        with self._read_rights(path, requested) as target:
+            try:
+                size = target.stat().st_size
+            except OSError as exc:
+                # The file went between the checks above and here.
+                return ReadFileResult(
+                    path=display, contents="", size=0, error=f"read failed: {exc}"
+                )
+            if size > _READ_FILE_MAX_BYTES:
+                return ReadFileResult(
+                    path=display,
+                    contents="",
+                    size=size,
+                    error=(
+                        f"File too large to preview ({size} bytes; cap {_READ_FILE_MAX_BYTES})."
+                    ),
+                )
+            try:
+                contents = target.read_text(encoding="utf-8", errors="replace")
+            except (OSError, UnicodeDecodeError) as exc:
+                return ReadFileResult(
+                    path=display, contents="", size=size, error=f"read failed: {exc}"
+                )
         return ReadFileResult(
             path=display,
             contents=contents,
@@ -312,23 +346,28 @@ class FilesController:
         if requested is None:
             return ReadFileBytesResult(path=display, data="", size=0, error=error)
 
-        try:
-            size = requested.stat().st_size
-        except OSError as exc:
-            return ReadFileBytesResult(path=display, data="", size=0, error=f"read failed: {exc}")
-        if size > _READ_FILE_BYTES_MAX:
-            return ReadFileBytesResult(
-                path=display,
-                data="",
-                size=size,
-                error=(f"File too large to preview ({size} bytes; cap {_READ_FILE_BYTES_MAX})."),
-            )
-        try:
-            raw = requested.read_bytes()
-        except OSError as exc:
-            return ReadFileBytesResult(
-                path=display, data="", size=size, error=f"read failed: {exc}"
-            )
+        with self._read_rights(path, requested) as target:
+            try:
+                size = target.stat().st_size
+            except OSError as exc:
+                return ReadFileBytesResult(
+                    path=display, data="", size=0, error=f"read failed: {exc}"
+                )
+            if size > _READ_FILE_BYTES_MAX:
+                return ReadFileBytesResult(
+                    path=display,
+                    data="",
+                    size=size,
+                    error=(
+                        f"File too large to preview ({size} bytes; cap {_READ_FILE_BYTES_MAX})."
+                    ),
+                )
+            try:
+                raw = target.read_bytes()
+            except OSError as exc:
+                return ReadFileBytesResult(
+                    path=display, data="", size=size, error=f"read failed: {exc}"
+                )
         return ReadFileBytesResult(
             path=display,
             data=base64.b64encode(raw).decode("ascii"),

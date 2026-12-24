@@ -18,6 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.paths import CONFIG_DIR
 from igni_core.core.prompts.contributions import PromptContributions
 from igni_core.core.prompts.loader import PromptLoader
@@ -67,7 +68,8 @@ class InstructionsBuilder:
         todo_path = self._project_dir / CONFIG_DIR / "TODO.md"
         if not todo_path.is_file():
             return
-        content = todo_path.read_text(encoding="utf-8", errors="replace").strip()
+        with AgentFileRights.reading(todo_path):
+            content = todo_path.read_text(encoding="utf-8", errors="replace").strip()
         if content:
             out.append(f"Active TODO ({CONFIG_DIR}/TODO.md):\n{content}")
 

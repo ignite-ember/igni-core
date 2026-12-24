@@ -21,7 +21,7 @@ from igni_core.backend.rpc_handlers.pool_guard import (
 from igni_core.protocol.rpc import RpcMethod
 
 
-def test_the_pool_level_calls_are_exactly_these_sixteen():
+def test_the_pool_level_calls_are_exactly_these_seventeen():
     assert {
         RpcMethod.ATTACH_SESSION,
         RpcMethod.HOST_MODEL,
@@ -39,6 +39,7 @@ def test_the_pool_level_calls_are_exactly_these_sixteen():
         RpcMethod.TERMINAL_CLOSE,
         RpcMethod.TERMINAL_LIST,
         RpcMethod.TERMINAL_ATTACH,
+        RpcMethod.GET_WORKSPACE_ACCESS,
     } == POOL_LEVEL_RPCS
 
 

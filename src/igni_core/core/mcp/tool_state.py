@@ -13,6 +13,7 @@ import json
 import logging
 from pathlib import Path
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.paths import CONFIG_DIR
 
 logger = logging.getLogger(__name__)
@@ -65,8 +66,9 @@ class MCPToolStateStore:
         path = self.path()
         if not path:
             return
-        path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "disabled": {server: sorted(tools) for server, tools in disabled.items() if tools}
         }
-        path.write_text(json.dumps(payload, indent=2) + "\n")
+        with AgentFileRights.writing(path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(payload, indent=2) + "\n")

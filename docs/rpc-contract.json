@@ -1562,7 +1562,7 @@
       "properties": {
         "code": {
           "default": "",
-          "description": "A word a client can branch on, beside the sentence: `unknown_requirement` when an answer named an approval that is no longer waiting (its run was cancelled or ended, or another client answered it first; nothing ran). Empty for every other error; other values may appear, treat them as unknown.",
+          "description": "A word a client can branch on, beside the sentence: `unknown_requirement` when an answer named an approval that is no longer waiting (its run was cancelled or ended, or another client answered it first; nothing ran); `edit_refused` when an answer's `edited_args` were refused (the request is not editable, the arguments do not fit the tool, or the rules refuse the edited call; nothing was answered and the request keeps waiting). Empty for every other error; other values may appear, treat them as unknown.",
           "title": "Code",
           "type": "string"
         },
@@ -1900,7 +1900,7 @@
           "type": "array"
         },
         "host_schema_version": {
-          "default": "1.18.0",
+          "default": "1.19.0",
           "description": "The host object model's schema version this backend serves, which a client passes to the extension's pages so their SDK can check it.",
           "title": "Host Schema Version",
           "type": "string"
@@ -13209,6 +13209,39 @@
       "title": "Workspace",
       "type": "object"
     },
+    "WorkspaceAccessAnswer": {
+      "description": "Whether this connection's people may open a terminal and read the project's files.",
+      "properties": {
+        "files": {
+          "description": "True when this connection may read the project's files (`read_file`, `read_file_bytes`, `search_code`); false when igni refuses them. An uploaded attachment is readable either way.",
+          "title": "Files",
+          "type": "boolean"
+        },
+        "terminal": {
+          "description": "True when this connection may open a terminal and run a command of its own (`terminal_open`, `run_shell`); false when igni refuses both.",
+          "title": "Terminal",
+          "type": "boolean"
+        },
+        "vm": {
+          "description": "True when igni runs in a cloud VM, where the VM's profile on igni server decides both. False when it runs on the machine of whoever started it.",
+          "title": "Vm",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "terminal",
+        "files",
+        "vm"
+      ],
+      "title": "WorkspaceAccessAnswer",
+      "type": "object"
+    },
+    "WorkspaceAccessChangedPayload": {
+      "description": "Channel `workspace_access_changed`. Whether the terminal or the project's\nfiles may be opened moved while igni ran. Each window asks again\n(`get_workspace_access`), whose answer depends on its connection.",
+      "properties": {},
+      "title": "WorkspaceAccessChangedPayload",
+      "type": "object"
+    },
     "WorkspaceTrustStatus": {
       "description": "Whether the project folder is trusted, and why.\n\nUntil a folder is trusted, its own tools, hooks, plugins and\nconfiguration are not loaded.",
       "properties": {
@@ -14244,7 +14277,7 @@
         "by": "run_id",
         "from": "result.run_id"
       },
-      "doc": "Run a scheduled task's work now, in this session, and wait for the answer.\n\n`description` is what the task asks the agent to do (a scheduled\ntask's `description`). The agent runs it as a stored task firing,\nnot as a live message: its run is not streamed to the windows, and\nthe task's own record is not touched. What its tools push while\nthey work still goes out. It is the session's run while it goes:\nit waits for a turn already running, `get_processing` reports\nit, and `cancel_run` stops it. Returns the agent's answer as\ntext with the run's `run_id` \u2014 the one given, or one made \u2014 which\nevery push the run's tools make carries too. Fails when the\norganisation's group policy refuses the run, the run is cancelled,\nor the run fails.",
+      "doc": "Run a scheduled task's work now, in this session, and wait for the answer.\n\n`description` is what the task asks the agent to do (a scheduled\ntask's `description`). The agent runs it as a stored task firing,\nnot as a live message: its run is not streamed to the windows, and\nthe task's own record is not touched. What its tools push while\nthey work still goes out. It is the session's run while it goes:\nit waits for a turn already running, `get_processing` reports\nit, and `cancel_run` stops it. Returns the agent's answer as\ntext with the run's `run_id` \u2014 the one given, or one made \u2014 which\nevery push the run's tools make carries too. Only the text runs: to\nrun a stored task with its workflow, secrets and mode, call\n`run_scheduled_task`. Fails when the organisation's group policy\nrefuses the run, the run is cancelled, or the run fails.",
       "duration": "long",
       "may_stream": [
         "push_notification:background_process_done",
@@ -15054,6 +15087,25 @@
       "streams": [],
       "summary": "Read one workflow run of this session, as far as it has gone.",
       "timeout_seconds": 10
+    },
+    "get_workspace_access": {
+      "access": "client",
+      "area": "workspace_access",
+      "args": {
+        "$ref": "#/defs/NoArgs"
+      },
+      "correlate": null,
+      "doc": "Tell whether this connection may open a terminal and read the project's files.\n\nTakes no arguments. Returns `terminal` and `files`, which igni\nenforces on every call whether or not a client asks here first, and\n`vm`. `workspace_access_changed` is pushed when they move: ask\nagain then.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/WorkspaceAccessAnswer"
+      },
+      "scope": "igni",
+      "streams": [],
+      "summary": "Tell whether this connection may open a terminal and read the project's files.",
+      "timeout_seconds": 30
     },
     "get_workspace_trust": {
       "access": "client",
@@ -15881,6 +15933,25 @@
       "summary": "Forget every approver token, so no program answers approval requests any more.",
       "timeout_seconds": 10
     },
+    "run_scheduled_task": {
+      "access": "client",
+      "area": "scheduler",
+      "args": {
+        "$ref": "#/defs/ScheduledTaskArgs"
+      },
+      "correlate": null,
+      "doc": "Run a stored scheduled task now, once, as the scheduler would run it.\n\n`task_id` is any occurrence's `id`, a finished one's too. The run\ngets a session of its own and the task's workflow and its input,\nsecrets, mode and retries, and is listed with the task's other runs\n(`get_scheduled_task_runs`). The task's own times do not change.\nReturns the occurrence added for it at once, without waiting for the\nrun: `scheduler_started` and `scheduler_completed` carry its\n`id`. Fails for an id the project has no task for, and while an\noccurrence of the task is running or due.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/ScheduledTask"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "Run a stored scheduled task now, once, as the scheduler would run it.",
+      "timeout_seconds": 30
+    },
     "run_shell": {
       "access": "window",
       "area": "panels",
@@ -16444,7 +16515,7 @@
         "by": "payload.terminal_id",
         "from": "result.terminal_id"
       },
-      "doc": "Open an interactive terminal for the call's chat: the person's login shell, in the chat's folder.\n\n`cols` and `rows` are its size (1 to 1000 each). Returns the\n`terminal_id` every later call names, the `shell` it runs and the\n`cwd` it started in. What the shell prints comes as\n`terminal_output` pushes, and its end once as `terminal_exited`,\nto the windows watching it: this one, and each that reattaches with\n`terminal_attach`. It keeps running while the window shows another\nchat or its connection drops, and ends when it is closed, when its\nchat is deleted, or when igni stops. A chat may have eight open at\nonce.\n\nRefused when the organisation turned the terminal off\n(`permissions.allow_terminal: false`) or the chat already has\neight; unavailable when this machine has no terminal support.",
+      "doc": "Open an interactive terminal for the call's chat: the person's login shell, in the chat's folder.\n\n`cols` and `rows` are its size (1 to 1000 each). Returns the\n`terminal_id` every later call names, the `shell` it runs and the\n`cwd` it started in. What the shell prints comes as\n`terminal_output` pushes, and its end once as `terminal_exited`,\nto the windows watching it: this one, and each that reattaches with\n`terminal_attach`. It keeps running while the window shows another\nchat or its connection drops, and ends when it is closed, when its\nchat is deleted, when a cloud VM's profile turns the terminal off, or\nwhen igni stops. A chat may have eight open at once.\n\nRefused when the organisation turned the terminal off\n(`permissions.allow_terminal: false`), when a cloud VM's profile\ndoes not grant it, or when the chat already has eight; unavailable\nwhen this machine has no terminal support.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",
@@ -16830,6 +16901,12 @@
       "doc": "One step of a running workflow, keyed by its run id.",
       "schema": {
         "$ref": "#/defs/WorkflowEventRecord"
+      }
+    },
+    "workspace_access_changed": {
+      "doc": "Whether the terminal or the project's files may be opened moved; ask `get_workspace_access` again.",
+      "schema": {
+        "$ref": "#/defs/WorkspaceAccessChangedPayload"
       }
     },
     "workspace_trust_required": {

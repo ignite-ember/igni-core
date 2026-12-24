@@ -38,6 +38,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.config.tool_permissions.schemas import (
     IgniSettingsPermissionsFile,
 )
@@ -155,8 +156,11 @@ class BuiltInHookSpec(BaseModel):
         editing the scripts.
         """
         script_path = hooks_dir / self.filename
-        script_path.write_text(self.content)
-        script_path.chmod(script_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        with AgentFileRights.writing(script_path):
+            script_path.write_text(self.content)
+            script_path.chmod(
+                script_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+            )
 
     def register_in(self, settings_file: SettingsFile) -> None:
         """Register :attr:`definition` in ``settings_file`` under
@@ -265,7 +269,8 @@ class HomeConfig(BaseModel):
             if not models:
                 payload.pop("models", None)
         body = yaml.dump(payload, default_flow_style=False, sort_keys=False)
-        path.write_text(CONFIG_YAML_HEADER + body)
+        with AgentFileRights.writing(path):
+            path.write_text(CONFIG_YAML_HEADER + body)
 
 
 # ── Result envelopes ──────────────────────────────────────────────

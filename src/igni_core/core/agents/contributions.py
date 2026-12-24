@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.agents.markdown import AgentMarkdownFile
 from igni_core.core.agents.plugin_policy import PluginRestrictionPolicy
 from igni_core.core.agents.schemas import AgentDefinition, AgentEntry, AgentPriority
@@ -80,7 +81,8 @@ class AgentContributionApplier:
         if source is None:
             return None
         try:
-            return source.read_text(encoding="utf-8")
+            with AgentFileRights.reading(source):
+                return source.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             logger.warning("agent %s: %s could not be read: %s", name, source, exc)
             return None

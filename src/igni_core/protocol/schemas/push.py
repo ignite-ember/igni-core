@@ -58,6 +58,7 @@ from igni_core.protocol.schemas.push_payloads import (
     TerminalExitedPayload,
     TerminalOutputPayload,
     UserSentimentPayload,
+    WorkspaceAccessChangedPayload,
 )
 
 #: The payload of a push: a JSON object whose shape the channel
@@ -195,6 +196,11 @@ def push_files_changed(payload: FilesChangedPayload) -> PushNotification:
     return _push(PushChannel.FILES_CHANGED, payload)
 
 
+def push_workspace_access_changed(payload: WorkspaceAccessChangedPayload) -> PushNotification:
+    """The ``workspace_access_changed`` push — what people may open moved."""
+    return _push(PushChannel.WORKSPACE_ACCESS_CHANGED, payload)
+
+
 def push_terminal_output(payload: TerminalOutputPayload) -> PushNotification:
     """The ``terminal_output`` push — what a terminal's shell printed."""
     return _push(PushChannel.TERMINAL_OUTPUT, payload)
@@ -211,6 +217,7 @@ __all__ = [
     "push_background_process_done",
     "push_file_edited",
     "push_files_changed",
+    "push_workspace_access_changed",
     "push_login_result",
     "push_login_status",
     "push_on",

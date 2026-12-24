@@ -320,7 +320,11 @@ class PluginLoader:
         """
         disabled = disabled or set()
         return [
-            PluginToolDir(plugin_name=p.name, tools_dir=p.root_path / "tools")
+            PluginToolDir(
+                plugin_name=p.name,
+                tools_dir=p.root_path / "tools",
+                from_organisation=p.is_managed or p.source.root == GROUP_POLICY_ROOT,
+            )
             for p in self._plugins.values()
             if p.name not in disabled and p.has_tools
         ]

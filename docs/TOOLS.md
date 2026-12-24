@@ -479,6 +479,13 @@ deletes tasks with `create_scheduled_task`, `update_scheduled_task` and
   secret beside the jobs that use it.
 - `permission_mode` — Ask or Strict. Auto stays the person's to set.
 
+**Run now.** `run_scheduled_task` (`host.scheduler.run`) runs a stored task
+once, straight away, as the scheduler would: in a session of its own, with the
+task's workflow, secrets, mode and retries, and listed with its other runs. Its
+own times do not change. It is refused while the task is already running.
+`execute_scheduled_task` is a different call: it runs a given text in the
+current session and knows nothing of a stored task.
+
 **Configuration:**
 ```yaml
 scheduler:
@@ -587,7 +594,7 @@ def run_tests(test_path: str = "") -> str:
 
 Place custom tools in `~/.igni/tools/` or `.igni/tools/` for project-level tools. They're automatically discovered and available to agents.
 
-Discovering a tool imports its file, which runs it, so a project's `.igni/tools/` is loaded only once the folder is trusted. The same goes for a project's `.lsp.json`, `.monitors.json` and plugins (`.igni/plugins/`, `.claude/plugins/`). See [Workspace trust](CONFIGURATION.md#workspace-trust).
+Discovering a tool imports its file, which runs it, so a project's `.igni/tools/` is loaded only once the folder is trusted. In a cloud VM a project's tools (and its plugins', and a plugin the person installed) run in a process of the VM's unprivileged user rather than in igni's, with the same names, schemas and results; the organisation's tools still load in igni's process. The same goes for a project's `.lsp.json`, `.monitors.json` and plugins (`.igni/plugins/`, `.claude/plugins/`). See [Workspace trust](CONFIGURATION.md#workspace-trust).
 
 ---
 

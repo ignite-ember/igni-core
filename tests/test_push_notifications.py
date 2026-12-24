@@ -42,6 +42,7 @@ from igni_core.protocol.schemas.push import (
     push_scheduler_started,
     push_session_named,
     push_user_sentiment,
+    push_workspace_access_changed,
 )
 from igni_core.protocol.schemas.push_payloads import (
     BackgroundProcessDonePayload,
@@ -56,6 +57,7 @@ from igni_core.protocol.schemas.push_payloads import (
     SchedulerStartedPayload,
     SessionNamedPayload,
     UserSentimentPayload,
+    WorkspaceAccessChangedPayload,
 )
 from igni_core.protocol.schemas.wire import WireMessage
 
@@ -163,6 +165,12 @@ CASES = [
     ),
     _Case(push_files_changed, FilesChangedPayload, PushChannel.FILES_CHANGED, {}),
     _Case(
+        push_workspace_access_changed,
+        WorkspaceAccessChangedPayload,
+        PushChannel.WORKSPACE_ACCESS_CHANGED,
+        {},
+    ),
+    _Case(
         push_user_sentiment,
         UserSentimentPayload,
         PushChannel.USER_SENTIMENT,
@@ -233,6 +241,7 @@ def test_every_channel_with_a_payload_model_has_a_factory():
         "TerminalExitedPayload",
         "TerminalOutputPayload",
         "UserSentimentPayload",
+        "WorkspaceAccessChangedPayload",
     }
     assert factories == {
         "push_background_process_done",
@@ -249,6 +258,7 @@ def test_every_channel_with_a_payload_model_has_a_factory():
         "push_terminal_exited",
         "push_terminal_output",
         "push_user_sentiment",
+        "push_workspace_access_changed",
     }
 
 

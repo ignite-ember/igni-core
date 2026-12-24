@@ -16,6 +16,7 @@ from igni_core.core.auth.server_reachability import reset_reachability
 from igni_core.core.config.model_entry import ModelRegistryEntry
 from igni_core.core.config.schemas.storage_and_paths import StorageConfig
 from igni_core.core.config.settings_loader import SettingsLoader
+from igni_core.core.contributed_commands import contributed_commands
 from igni_core.core.db.scope import tenancy
 from igni_core.core.db.urls import DatabaseUrl, Dialect
 from igni_core.core.hooks.extension_gate import extension_hook_gate
@@ -353,6 +354,19 @@ def _no_extension_hooks_left_behind():
     """
     yield
     extension_hook_gate.install(None)
+
+
+@pytest.fixture(autouse=True)
+def _no_extension_commands_left_behind():
+    """Each test starts with no extension answering a slash command.
+
+    The table of their commands is one per process, as in the app; a test
+    whose extension is still running when it ends would otherwise leave
+    its commands in every later test's completion list.
+    """
+    yield
+    for command in contributed_commands.all():
+        contributed_commands.remove_owner(command.owner)
 
 
 @pytest.fixture

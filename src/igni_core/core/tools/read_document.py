@@ -13,6 +13,7 @@ from agno.team import Team
 from agno.tools import Toolkit
 from agno.tools.function import ToolResult
 
+from igni_core.core.agent_user.file_rights import AgentFileRights
 from igni_core.core.documents.block import DocumentBlock
 from igni_core.core.documents.exceptions import DocumentRefused
 from igni_core.core.documents.image_file import ImageFile
@@ -71,17 +72,19 @@ class ReadDocumentTools(Toolkit):
     def _read(self, raw: str, part: str, vision: bool = False) -> str | ToolResult:
         """The document's text block, the image a vision model sees, or the note that stands in for either."""
         try:
-            target = DocumentAccess(
-                self.base_dir, self._readers.bundle_extensions, anywhere=self._anywhere()
-            ).check(raw)
-            if vision and ImageFile.claims(target):
-                image = ImageFile.read(target)
-                if image is not None:
-                    return image
-            window = ReadWindow.parse(part, str(target))
-            document = self._readers.read(target, window)
-            if document is None:
-                raise DocumentRefused(self._unclaimed(target))
+            # in a cloud VM, with the unprivileged user's file rights: what its shell could read, and no more
+            with AgentFileRights.as_agent():
+                target = DocumentAccess(
+                    self.base_dir, self._readers.bundle_extensions, anywhere=self._anywhere()
+                ).check(raw)
+                if vision and ImageFile.claims(target):
+                    image = ImageFile.read(target)
+                    if image is not None:
+                        return image
+                window = ReadWindow.parse(part, str(target))
+                document = self._readers.read(target, window)
+                if document is None:
+                    raise DocumentRefused(self._unclaimed(target))
         except DocumentRefused as refused:
             return refused.note
         except (OSError, RuntimeError, ValueError):

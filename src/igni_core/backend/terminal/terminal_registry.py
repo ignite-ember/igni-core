@@ -31,8 +31,8 @@ class TerminalRegistry:
     output goes to the windows watching it; when a window's connection
     goes away it stops watching, and the shell runs on for the next
     window to reattach. A terminal ends when it is closed, when its shell
-    exits, when its session is deleted, and when igni stops. Each open
-    and each end is written to the audit log; what was typed or printed
+    exits, when its session is deleted, when a VM's profile turns the
+    terminal off, and when igni stops. Each open and each end is written to the audit log; what was typed or printed
     never is.
     """
 
@@ -123,12 +123,13 @@ class TerminalRegistry:
 
     def session_deleted(self, session_id: str) -> None:
         """``session_id`` was deleted: end its terminals, in the background."""
-        for terminal in list(self._by_session.get(session_id, {}).values()):
-            task = BackgroundTasks.shared().daemon(
-                self._close_quietly(terminal), name=f"terminal-close-{terminal.terminal_id}"
-            )
-            self._closing.add(task)
-            task.add_done_callback(self._closing.discard)
+        self._close_in_background(list(self._by_session.get(session_id, {}).values()))
+
+    def close_every_one(self) -> None:
+        """The terminal was turned off: end them all, in the background."""
+        self._close_in_background(
+            [t for by_id in self._by_session.values() for t in by_id.values()]
+        )
 
     async def close_all(self) -> None:
         """End every terminal: igni is stopping."""
@@ -141,6 +142,14 @@ class TerminalRegistry:
         """What the transport tells of a connection: on ``detached``, it stops watching."""
         if event == "detached":
             self.detached(client_id)
+
+    def _close_in_background(self, terminals: list[Terminal]) -> None:
+        for terminal in terminals:
+            task = BackgroundTasks.shared().daemon(
+                self._close_quietly(terminal), name=f"terminal-close-{terminal.terminal_id}"
+            )
+            self._closing.add(task)
+            task.add_done_callback(self._closing.discard)
 
     async def _close_quietly(self, terminal: Terminal) -> None:
         try:

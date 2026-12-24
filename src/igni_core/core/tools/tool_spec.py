@@ -30,10 +30,10 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from agno.tools import Toolkit
-from agno.tools.file import FileTools
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from igni_core.core.broadcast_schema import BroadcastSink
+from igni_core.core.tools.agent_file_tools import AgentFileTools
 from igni_core.core.tools.edit import FileEditNotifier, IgniEditTools
 from igni_core.core.tools.notebook import NotebookTools
 from igni_core.core.tools.process_supervisor import ProcessSupervisor
@@ -227,7 +227,7 @@ class WriteFileSpec(ToolSpec):
     changes_files: bool = True
     agno_function_names: tuple[str, ...] = ("save_file",)
     confirm_function_names: tuple[str, ...] = ("save_file",)
-    toolkit_cls: type[Toolkit] = FileTools
+    toolkit_cls: type[Toolkit] = AgentFileTools
     static_kwargs: dict[str, Any] = Field(
         default_factory=lambda: dict(
             enable_read_file=False,

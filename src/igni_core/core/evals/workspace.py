@@ -15,14 +15,17 @@ permanently the way the free-function ``_run_setup_module`` used to.
 from __future__ import annotations
 
 import contextlib
-import importlib
-import inspect
 import logging
+import os
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from igni_core.core.agent_user.eval_setup import EvalSetup
+from igni_core.core.agent_user.eval_setup_schemas import EvalFixture, EvalSetupSpec
+from igni_core.core.agent_user.spawn_policy import AgentSpawnPolicy
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -68,6 +71,29 @@ class EvalWorkspace:
         specifically without poking dunders. The context-manager
         surface (:meth:`__aenter__`) delegates here.
         """
+        identity = AgentSpawnPolicy.identity()
+        if identity is not None:
+            # a cloud VM: the copy and the hook are the project's, run as its unprivileged user
+            self._work_dir = Path(tempfile.mkdtemp(prefix="igni-eval-"))
+            if os.geteuid() == 0:
+                os.chown(self._work_dir, identity.uid, identity.gid)
+            try:
+                await EvalSetup.run(
+                    EvalSetupSpec(
+                        work_dir=self._work_dir,
+                        project_dir=self._project_dir,
+                        fixtures_root=self._fixtures_root,
+                        fixtures=[
+                            EvalFixture(source=f.source, target=f.target)
+                            for f in self._fixtures or []
+                        ],
+                        setup_module=self._setup_module,
+                    )
+                )
+            except BaseException:
+                await self.teardown()
+                raise
+            return self._work_dir
         self._work_dir = self._allocate_and_copy_fixtures()
         if self._setup_module:
             try:
@@ -121,26 +147,8 @@ class EvalWorkspace:
         ``.igni/evals/`` for user-authored ones).
         """
         work_dir = Path(tempfile.mkdtemp(prefix="igni-eval-"))
-        if not self._fixtures:
-            return work_dir
-
-        for fix in self._fixtures:
-            src = self._fixtures_root / fix.source
-            target_str = fix.target
-            if not src.exists() or not target_str:
-                logger.debug(
-                    "fixture skip: src=%s exists=%s target=%r",
-                    src,
-                    src.exists(),
-                    target_str,
-                )
-                continue
-            target = work_dir / target_str
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if src.is_dir():
-                shutil.copytree(src, target, dirs_exist_ok=True)
-            else:
-                shutil.copy2(src, target)
+        fixtures = [EvalFixture(source=f.source, target=f.target) for f in self._fixtures or []]
+        EvalSetup.copy_fixtures(fixtures, self._fixtures_root, work_dir)
         return work_dir
 
     async def _import_and_run_setup_module(self, work_dir: Path) -> None:
@@ -161,10 +169,4 @@ class EvalWorkspace:
             sys.path.insert(0, project_str)
             self._added_sys_path_entry = project_str
 
-        module = importlib.import_module(self._setup_module)  # type: ignore[arg-type]
-        setup_fn = getattr(module, "setup", None)
-        if setup_fn is None:
-            raise RuntimeError(f"setup_module {self._setup_module!r} has no ``setup`` callable")
-        result = setup_fn(work_dir, self._project_dir)
-        if inspect.isawaitable(result):
-            await result
+        await EvalSetup.call_setup(self._setup_module, work_dir, self._project_dir)  # type: ignore[arg-type]

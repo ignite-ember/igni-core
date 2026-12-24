@@ -119,7 +119,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.30**, and it is this repository's build: the `igni_core` module,
+**v1.0.31**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service. The old name,
 `ignite-ember`, is retired: its releases are yanked from PyPI and there
 is no command by it.
@@ -328,6 +328,12 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.31
+
+- **In a cloud VM a project's custom tools, eval setup and igni's own file tools run with the person's rights** (1.0.31): a link in the project no longer reaches igni's secrets. See [v1.0.31.md](docs/releases/v1.0.31.md).
+- **An org's database takes only its own producers' connections** (1.0.31), at most 64 per producer.
+- **The VM's profile opens the terminal and the files; a stored scheduled task runs now** with everything it carries (host schema 1.19.0).
 
 ### v1.0.30
 

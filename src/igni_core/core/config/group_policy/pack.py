@@ -13,6 +13,7 @@ from igni_core.core.config.config_io import DictMerger
 from igni_core.core.config.group_policy.entry import GroupPolicyEntry
 from igni_core.core.config.permission_eval.schemas import PermissionMode
 from igni_core.core.sandbox_approvals.schemas import ApprovalsPolicy
+from igni_core.core.workspace_access.schemas import WorkspaceAccess
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +88,8 @@ class SignedPolicy(BaseModel):
     allow_unchecked: bool = False
     #: The modes besides Ask the people using the app may switch to; absent for a person.
     user_modes: frozenset[PermissionMode] | None = None
+    #: The VM profile's terminal and files; absent from an older server's pack.
+    workspace: WorkspaceAccess | None = None
 
     @field_validator("group_id", "group_name", mode="before")
     @classmethod
@@ -122,6 +125,11 @@ class SignedPolicy(BaseModel):
     @classmethod
     def _known_modes(cls, value: object) -> frozenset[PermissionMode] | None:
         return read_user_modes(value)
+
+    @field_validator("workspace", mode="before")
+    @classmethod
+    def _known_workspace(cls, value: object) -> WorkspaceAccess | None:
+        return WorkspaceAccess.read(value)
 
 
 def read_user_modes(value: object) -> frozenset[PermissionMode] | None:
@@ -183,6 +191,10 @@ class GroupPolicyPack(BaseModel):
     #: the rest; ``None`` for a person's pack and for a pack from an older server.
     user_modes: frozenset[PermissionMode] | None = None
 
+    #: The VM profile's terminal and files, signed with the rest; ``None`` for
+    #: a pack from an older server.
+    workspace: WorkspaceAccess | None = None
+
     #: The same pack as igni server signed it — a compact JWS, kept exactly
     #: as received. Only a pack that arrived with one, and whose signature
     #: verified, is ever applied (``group_policy/signature.py``).
@@ -213,6 +225,7 @@ class GroupPolicyPack(BaseModel):
             approvals=policy.approvals,
             allow_unchecked=policy.allow_unchecked,
             user_modes=policy.user_modes,
+            workspace=policy.workspace,
             etag=etag,
             signed_pack=signed_pack,
         )

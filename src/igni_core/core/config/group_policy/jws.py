@@ -66,6 +66,8 @@ class PackClaims(BaseModel):
     org: str | None = None
     version: StrictInt | None = None
     no_pack: JsonValue = None
+    #: The VM profile's terminal and files, beside a signed absence (a pack carries them in ``policy``).
+    workspace: JsonValue = None
     #: Parsed into ``SignedPolicy`` only once everything else has checked out.
     policy: dict[str, JsonValue] | None = None
 
