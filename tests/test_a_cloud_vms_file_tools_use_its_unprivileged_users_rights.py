@@ -37,7 +37,7 @@ root_only = pytest.mark.skipif(
     reason="dropping to another user needs root on Linux",
 )
 
-SECRET = "the node's own token"
+ROOT_TEXT = "the node's own token"
 
 
 class Vm:
@@ -47,13 +47,13 @@ class Vm:
         self.top = top
         self.project = top / "workspace"
         self.home = top / "root"
-        self.secret = self.home / ".igni" / "credentials.json"
+        self.roots_file = self.home / ".igni" / "credentials.json"
         self.memory = self.home / ".igni" / "projects" / "slug" / "memory"
         agent_home = top / "agent-home"
         for d in (self.project, self.memory, agent_home):
             d.mkdir(parents=True)
-        self.secret.write_text(SECRET)
-        self.secret.chmod(0o600)
+        self.roots_file.write_text(ROOT_TEXT)
+        self.roots_file.chmod(0o600)
         for d in (self.home / ".igni", self.home, self.memory.parent, self.memory):
             d.chmod(0o700)
         top.chmod(0o755)
@@ -96,11 +96,11 @@ def vm() -> Iterator[Vm]:
 
 @root_only
 def test_the_edit_tool_cannot_follow_a_project_link_to_root_s_file_and_still_edits_the_project(vm):
-    vm.link("notes.txt", vm.secret)
+    vm.link("notes.txt", vm.roots_file)
     edit = IgniEditTools(base_dir=str(vm.project))
     out = edit.edit_file(str(vm.project / "notes.txt"), "token", "stolen")
-    assert "Error" in out and SECRET not in out
-    assert vm.secret.read_text() == SECRET
+    assert "Error" in out and ROOT_TEXT not in out
+    assert vm.roots_file.read_text() == ROOT_TEXT
     vm.own("src/app.py", "x = 1\n")
     assert "Error" not in edit.edit_file(str(vm.project / "src/app.py"), "x = 1", "x = 2")
     assert (vm.project / "src/app.py").read_text() == "x = 2\n"
@@ -118,9 +118,9 @@ def test_the_write_tool_cannot_write_root_s_places_and_still_writes_the_project(
     tools = vm.home / ".igni" / "tools" / "evil.py"
     out = write.save_file("import os", str(tools))
     assert out.startswith("Error") and not tools.exists()
-    vm.link("cfg.json", vm.secret)
+    vm.link("cfg.json", vm.roots_file)
     assert write.save_file("{}", "cfg.json").startswith("Error")
-    assert vm.secret.read_text() == SECRET
+    assert vm.roots_file.read_text() == ROOT_TEXT
     assert write.save_file("print(1)\n", "made.py") == "made.py"
     assert (vm.project / "made.py").stat().st_uid == 65534
 
@@ -131,7 +131,7 @@ def test_a_notebook_and_a_document_behind_a_link_to_root_s_file_are_not_read(vm)
     root_nb.write_text(
         json.dumps(
             {
-                "cells": [{"cell_type": "markdown", "metadata": {}, "source": [SECRET]}],
+                "cells": [{"cell_type": "markdown", "metadata": {}, "source": [ROOT_TEXT]}],
                 "metadata": {},
                 "nbformat": 4,
                 "nbformat_minor": 5,
@@ -141,21 +141,21 @@ def test_a_notebook_and_a_document_behind_a_link_to_root_s_file_are_not_read(vm)
     root_nb.chmod(0o600)
     vm.link("nb.ipynb", root_nb)
     loaded = NotebookDocument.load(vm.project / "nb.ipynb")
-    assert not loaded.ok and SECRET not in str(loaded)
-    vm.link("report.csv", vm.secret)
+    assert not loaded.ok and ROOT_TEXT not in str(loaded)
+    vm.link("report.csv", vm.roots_file)
     reader = ReadDocumentTools(base_dir=str(vm.project))
     out = reader._read(str(vm.project / "report.csv"), "")
-    assert SECRET not in str(out)
+    assert ROOT_TEXT not in str(out)
 
 
 @root_only
 def test_igni_s_own_instructions_read_through_a_project_link_come_back_empty(vm):
-    vm.link("igni.md", vm.secret)
+    vm.link("igni.md", vm.roots_file)
     assert read_if_exists(vm.project / "igni.md") == ""
     vm.own("CLAUDE.md", "be brief")
     assert read_if_exists(vm.project / "CLAUDE.md") == "be brief"
     # igni's own places keep its rights
-    assert read_if_exists(vm.secret) == SECRET
+    assert read_if_exists(vm.roots_file) == ROOT_TEXT
 
 
 @root_only
@@ -174,15 +174,15 @@ def test_a_rule_saved_through_a_project_link_does_not_reach_root_s_settings(vm):
 @root_only
 def test_the_thread_is_root_again_after_and_a_failed_switch_refuses(vm):
     with AgentFileRights.as_agent(), pytest.raises(PermissionError):
-        vm.secret.read_text()
-    assert vm.secret.read_text() == SECRET
+        vm.roots_file.read_text()
+    assert vm.roots_file.read_text() == ROOT_TEXT
     with (
         mock.patch("platform.machine", return_value="sparc"),
         pytest.raises(PermissionError, match="no per-thread setgroups"),
         AgentFileRights.as_agent(),
     ):
         pytest.fail("ran without the switch")
-    assert vm.secret.read_text() == SECRET
+    assert vm.roots_file.read_text() == ROOT_TEXT
 
 
 def test_on_a_person_s_own_computer_nothing_changes(tmp_path):
