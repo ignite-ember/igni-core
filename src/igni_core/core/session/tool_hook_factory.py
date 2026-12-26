@@ -16,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from igni_core.core.approvals.approved_actions import ApprovedActions
 from igni_core.core.config.permission_eval import PermissionEvaluator, ToolCategoryCatalog
 from igni_core.core.config.permission_eval.schemas import PermissionMode
 from igni_core.core.config.settings import Settings
@@ -71,6 +72,9 @@ class ToolEventHookFactory:
         self.ask_person: AskPerson | None = None
         #: The session's guard on a text-only model reading a turn's media files.
         self.media_guard: TextOnlyMediaGuard | None = None
+        #: The session's accepted approvals whose calls have not run yet:
+        #: each runs only with the arguments the person approved.
+        self.approved_actions: ApprovedActions | None = None
 
     @property
     def permission_evaluator(self) -> PermissionEvaluator:
@@ -142,4 +146,5 @@ class ToolEventHookFactory:
             ask_person=self.ask_person,
             audit=self._tool_audit,
             media_guard=self.media_guard,
+            approved_actions=self.approved_actions,
         )

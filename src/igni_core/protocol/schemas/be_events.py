@@ -280,6 +280,42 @@ class HITLRequest(Message):
             "argument schema and the permission rules when it is sent."
         ),
     )
+    tier: int = Field(
+        default=1,
+        ge=1,
+        le=3,
+        description=(
+            "How much the call matters, 1 (least) to 3, from the organisation's group pack "
+            "(`approvals.tiers`, the first rule that matches). A label only: it never changes "
+            "whether a call is asked. Fixed when the request is raised; a later pack does not "
+            "move it."
+        ),
+    )
+    policy_etag: str | None = Field(
+        default=None,
+        description=(
+            "Which group pack the request was raised under: the pack's ETag, or when it came "
+            "without one the SHA-256 hex of its `approvals` section as RFC 8785 canonical JSON. "
+            "Null without a pack."
+        ),
+    )
+    action_digest: str = Field(
+        default="",
+        description=(
+            "The exact call this request approves: lowercase hex SHA-256 of the RFC 8785 "
+            'canonical JSON of `{"tool": tool_name, "input": tool_args}`. The call is refused '
+            "if it would run with other arguments than the ones approved (an answer's "
+            "`edited_args` are the ones approved). Empty on a request raised by an igni from "
+            "before it."
+        ),
+    )
+    nonce: str = Field(
+        default="",
+        description=(
+            "16 random bytes, base64url without padding, new for every request. Empty on a "
+            "request raised by an igni from before it."
+        ),
+    )
 
     @classmethod
     def from_agno_requirement(

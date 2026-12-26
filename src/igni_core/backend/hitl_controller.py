@@ -22,6 +22,7 @@ from collections.abc import AsyncIterator, Callable
 from typing import TYPE_CHECKING, Any
 
 from igni_core.backend.agno_decision_applier import AgnoDecisionApplier
+from igni_core.backend.approval_binder import ApprovalBinder
 from igni_core.backend.cold_spawn_resume import ColdSpawnResume
 from igni_core.backend.hitl_permissions import HitlPermissions
 from igni_core.backend.hitl_stream_mux import HITLStreamMultiplexer
@@ -38,6 +39,7 @@ from igni_core.backend.schemas_hitl import (
 )
 from igni_core.backend.schemas_pause import PauseHandleResult
 from igni_core.core.activity.background import BackgroundTasks
+from igni_core.core.approvals.approved_actions import ActionBinding
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.config.permission_eval import PermissionDecision
 from igni_core.core.hitl.editable_call import EditableCall
@@ -104,6 +106,8 @@ class HitlController:
         self._tracer = tracer or HITLTracer(enabled=False)
         #: The runs an answer is continuing: a mode change leaves their approvals alone.
         self._continuing: set[str] = set()
+        #: Holds each confirmed call to the call the person approved.
+        self._binder = ApprovalBinder(session)
 
     def _nobody_to_ask(self) -> bool:
         """An unattended session nobody is connected to: a pause is refused, not put to a person."""
@@ -364,10 +368,18 @@ class HitlController:
                 continue
             if d.edited_args is not None:
                 self._apply_edit(d, entry.req, MAIN_AGENT_NAME)
+            bound = self._binder.bind(d, entry)
+            if bound.refusal:
+                # Approved, but not this call: it is refused, not run.
+                entry.req.reject(note=bound.refusal)
+                batch.requirements.append(entry.req)
+                batch.unbound.append(RequirementTool.of(entry.req))
+                continue
             applied = _DECISION_APPLIER.apply(d, entry.req)
             if not applied.ok:
                 batch.errors.append(msg.Error(text=applied.reason))
                 continue
+            self._binder.keep(bound)
             if not msg.HITLAction(d.action).is_confirm():
                 self._record_refusal(entry.req)
             batch.requirements.append(entry.req)
@@ -423,7 +435,9 @@ class HitlController:
         """
         cards: list[msg.Message] = []
         run_id = batch.run_id or ""
-        for tool in batch.declined:
+        refused = [(tool, declined_note(tool.name)) for tool in batch.declined]
+        refused += [(tool, ActionBinding.blocked_note(tool.name)) for tool in batch.unbound]
+        for tool, note in refused:
             name = tool.name or "tool"
             cards.append(
                 msg.ToolStarted(
@@ -433,7 +447,6 @@ class HitlController:
                     run_id=run_id,
                 )
             )
-            note = declined_note(tool.name)
             cards.append(
                 msg.ToolCompleted(summary=note, full_result=note, run_id=run_id, is_rejected=True)
             )
@@ -466,6 +479,7 @@ class HitlController:
         finally:
             if run_id:
                 await self._store.end_continuing(run_id)
+                self._binder.forget_run(run_id)
 
     # ── Pause / stream lifecycle ────────────────────────────────
 

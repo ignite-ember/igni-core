@@ -34,12 +34,17 @@ class LiveSessionPolicy:
 
     def start(self) -> None:
         """Put the session in the mode the policy and limits in effect now give it."""
-        self._applied = (ApprovalsInEffect.vm(), ApprovalsInEffect.limits())
+        self._applied = (self._deciding(ApprovalsInEffect.vm()), ApprovalsInEffect.limits())
         self.settle()
 
     def apply(self, vm: ApprovalsPolicy | None, limits: ModePolicy | None) -> None:
-        """Take the policy published now; the mode moves only when the policy or the limits changed."""
+        """Take the policy published now; the mode moves only when the policy or the limits changed.
+
+        A change to the policy's tiers alone is not a change here: a tier
+        labels an ask and never moves the mode a call is decided in.
+        """
         previous = self._applied
+        vm = self._deciding(vm)
         if (vm, limits) == previous:
             return
         self._applied = (vm, limits)
@@ -60,6 +65,11 @@ class LiveSessionPolicy:
         mode = PermissionMode(perms.mode)
         self._on_move(mode)
         return mode
+
+    @staticmethod
+    def _deciding(vm: ApprovalsPolicy | None) -> ApprovalsPolicy | None:
+        """``vm`` without what only labels asks."""
+        return vm.unlabelled() if vm is not None else None
 
     def held(self, chosen: PermissionMode | None) -> PermissionMode:
         """The mode ``chosen`` would give the session under the policy applied, without moving it."""

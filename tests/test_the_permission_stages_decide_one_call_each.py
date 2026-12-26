@@ -22,6 +22,7 @@ from igni_core.core.config.schemas.safety import BypassGuardConfig
 from igni_core.core.hooks.bypass_guard import BypassGuard
 from igni_core.core.hooks.executor import HookExecutor
 from igni_core.core.hooks.hook_firer import HookFirer
+from igni_core.core.hooks.permission.approved_action_stage import ApprovedActionStage
 from igni_core.core.hooks.permission.blocked_command_stage import BlockedCommandStage
 from igni_core.core.hooks.permission.bypass_guard_stage import BypassGuardStage
 from igni_core.core.hooks.permission.context import ToolCallContext
@@ -552,7 +553,7 @@ def _stages(pipeline: PermissionPipeline) -> list[type]:
     return [type(s) for s in pipeline._stages]
 
 
-def test_build_orders_hook_safety_lists_evaluator_and_adds_the_guard_last() -> None:
+def test_build_orders_hook_safety_lists_evaluator_guard_and_the_approved_call_last() -> None:
     firer, _ = _firer()
     base = [
         PreToolUseHookStage,
@@ -560,9 +561,9 @@ def test_build_orders_hook_safety_lists_evaluator_and_adds_the_guard_last() -> N
         BlockedCommandStage,
         PermissionEvaluatorStage,
     ]
-    assert _stages(PermissionPipeline.build(firer, [], [], None)) == base
+    assert _stages(PermissionPipeline.build(firer, [], [], None)) == [*base, ApprovedActionStage]
     with_guard = PermissionPipeline.build(firer, [], [], None, bypass_guard=_guard())
-    assert _stages(with_guard) == [*base, BypassGuardStage]
+    assert _stages(with_guard) == [*base, BypassGuardStage, ApprovedActionStage]
 
 
 async def test_a_built_pipeline_threads_ask_person_into_the_evaluator() -> None:

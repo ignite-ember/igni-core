@@ -78,6 +78,27 @@ not set a wait. In Ask nothing changes: a person's approvals never expire.
 An approvals claim igni cannot read (an unknown mode, a newer shape), or a
 pack without one, means `ask`: today's behaviour.
 
+## The tier of an ask
+
+The `approvals` claim may also carry `tiers`, an ordered list of
+`{match, tier}`, and `require_signed_from_tier` (1 to 3). `match` is a
+permission category (`shell_execute`, `git_destructive`, … — the keys of
+`PermissionsConfig.CATEGORY_FUNCTIONS`) or a rule written as the permission
+rules are (`Bash(rm *)`, `edit_file`), matched as they are; the first rule
+that matches an ask gives its `tier`, 0 to 3. An ask no rule matches is tier
+1, and so is an ask whose rule says 0 (logged at debug). A tier is a label:
+it never changes whether a call is asked, allowed or refused, and a change to
+the tiers alone does not move a session's mode. A rule igni cannot read is
+logged and left out, and a `require_signed_from_tier` it cannot read is read
+as absent; neither takes the policy down. Nothing enforces
+`require_signed_from_tier` yet: igni reads it and keeps it.
+
+Every approval request carries its `tier` and `policy_etag`: the pack's ETag,
+or, for a pack that came without one, the SHA-256 hex of its `approvals`
+section as RFC 8785 canonical JSON. Both are fixed when the ask is raised and
+kept in its journal row, so a waiting ask keeps them when the pack changes:
+on every window it is shown to, and after a restart.
+
 ## Which pack is in effect
 
 The latest one that verifies for whoever is signed in, read when a session

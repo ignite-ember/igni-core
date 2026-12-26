@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, ClassVar
+
+import rfc8785
 
 from igni_core.core.config.permission_eval.mode_policy import MODE_RANK
 from igni_core.core.config.permission_eval.schemas import PermissionMode
@@ -40,13 +43,22 @@ class ApprovalsInEffect:
     """
 
     _vm: ClassVar[ApprovalsPolicy | None] = None
+    #: The ETag the group pack the VM's policy was read from came with.
+    _etag: ClassVar[str | None] = None
     #: The live sessions' permission blocks; a session nobody holds any more is dropped.
     _live: ClassVar[weakref.WeakSet[LiveSessionPolicy]] = weakref.WeakSet()
 
     @classmethod
-    def publish(cls, vm: ApprovalsPolicy | None, limits: ModePolicy | None) -> None:
-        """Put in effect what the organisation's tiers say now: the VM's policy and the mode limits."""
+    def publish(
+        cls, vm: ApprovalsPolicy | None, limits: ModePolicy | None, etag: str | None = None
+    ) -> None:
+        """Put in effect what the organisation's tiers say now: the VM's policy and the mode limits.
+
+        ``etag`` is the ETag of the group pack they were read from, when it
+        came with one.
+        """
         cls._vm = vm
+        cls._etag = etag or None
         ModeLimits.set(limits)
         for live in list(cls._live):
             try:
@@ -68,6 +80,30 @@ class ApprovalsInEffect:
     def vm(cls) -> ApprovalsPolicy | None:
         """The VM's policy; ``None`` without one."""
         return cls._vm
+
+    @classmethod
+    def pack_etag(cls) -> str | None:
+        """The ETag of the group pack the policy in effect was read from; ``None`` without one."""
+        return cls._etag
+
+    @classmethod
+    def policy_etag(cls) -> str | None:
+        """What names the policy in effect, for an ask raised now to say which it was raised under.
+
+        The group pack's ETag, when the pack came with one. igni server sends
+        one with every pack, but a pack can be without it (a server that sent
+        none, an older cache); then it is the SHA-256 hex of the pack's
+        ``approvals`` section as RFC 8785 canonical JSON — the section as igni
+        read it, defaults included — so two asks raised under the same policy
+        still name it alike. ``None`` with neither: no pack, or a pack without
+        an ``approvals`` section and without an ETag.
+        """
+        if cls._etag:
+            return cls._etag
+        if cls._vm is None:
+            return None
+        section = rfc8785.dumps(cls._vm.model_dump(mode="json"))
+        return hashlib.sha256(section).hexdigest()
 
     @classmethod
     def limits(cls) -> ModePolicy | None:

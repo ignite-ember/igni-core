@@ -508,3 +508,43 @@ def test_the_session_reads_revision_keys_a_chat_once_per_person_and_holds_millis
 
     chain.down("b5d8e1c3a7f9")
     assert "ember_session_reads" not in chain.tables()
+
+
+def _wait_on_an_approval(chain: Chain) -> None:
+    """A row in ``waiting_approvals`` as an igni from before asks kept their stamp wrote it."""
+    _insert(
+        chain,
+        "waiting_approvals",
+        "requirement_id, session_id, run_id, origin, requirement, request, created_at",
+        "'q1', 's', 'r', 'main', '{}', '{}', 1",
+    )
+
+
+def test_an_approval_already_waiting_keeps_waiting_when_the_stamp_columns_arrive(chain: Chain):
+    chain.up("b7d1f4a9c2e8")
+    _wait_on_an_approval(chain)
+    chain.up("e8b3f1c6a2d9")
+
+    stamp = "tier, policy_etag, action_digest, nonce"
+    assert chain.rows(f"SELECT requirement_id, {stamp} FROM waiting_approvals") == [  # noqa: S608
+        ("q1", None, None, None, None)
+    ]
+    columns = chain.columns("waiting_approvals")
+    assert all(columns[name.strip()]["nullable"] for name in stamp.split(","))
+    chain.run(
+        "UPDATE waiting_approvals SET tier = 3, policy_etag = 'W/\"e\"', action_digest = 'ab',"
+        " nonce = 'n'"
+    )
+    assert chain.rows(f"SELECT {stamp} FROM waiting_approvals") == [  # noqa: S608
+        (3, 'W/"e"', "ab", "n")
+    ]
+
+
+def test_the_stamp_columns_downgrade_away_and_keep_the_waiting_approval(chain: Chain):
+    chain.up("e8b3f1c6a2d9")
+    _wait_on_an_approval(chain)
+    chain.down("b7d1f4a9c2e8")
+
+    columns = chain.columns("waiting_approvals")
+    assert not {"tier", "policy_etag", "action_digest", "nonce"} & set(columns)
+    assert chain.rows("SELECT requirement_id, request FROM waiting_approvals") == [("q1", "{}")]

@@ -64,6 +64,9 @@ class DecidedBy(StrEnum):
     VISION_DISABLED = "vision_disabled"
     #: The turn's budget: the call would cross one of the turn's limits.
     LIMIT = "limit"
+    #: The person's approval, which named other arguments than the call
+    #: was about to run with (``core/approvals/approved_actions.py``).
+    APPROVAL_BINDING = "approval_binding"
 
     @classmethod
     def of_policy(cls, source: str) -> DecidedBy:
