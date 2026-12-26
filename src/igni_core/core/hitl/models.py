@@ -20,6 +20,7 @@ from typing import Any, Protocol
 from agno.run.requirement import RunRequirement
 from pydantic import BaseModel, ConfigDict, Field, SkipValidation
 
+from igni_core.core.approvals.ask_stamp import AskStamp
 from igni_core.core.approvals.records import SpawnLink
 from igni_core.core.hitl.editable_call import EditableCall
 from igni_core.protocol import messages as msg
@@ -82,6 +83,14 @@ class PendingEntry(BaseModel):
     agent_path: list[str] = Field(default_factory=list)
     surfaced: bool = False  # True once forwarded to FE via list_new_pending
     event: asyncio.Event = Field(default_factory=asyncio.Event)
+    #: The tier, policy and call the question was raised with — read once,
+    #: when the entry is made, unless given (a question read back after a
+    #: restart keeps the stamp it was raised with).
+    stamp: AskStamp | None = None
+
+    def model_post_init(self, context: Any, /) -> None:
+        if self.stamp is None:
+            self.stamp = AskStamp.raise_for(self.tool_name, self.tool_args)
 
     @property
     def tool_name(self) -> str:
@@ -121,18 +130,27 @@ class PendingEntry(BaseModel):
         if hasattr(self.requirement, "details_pending"):
             self.requirement.details_pending = False
 
+    @property
+    def raised_with(self) -> AskStamp:
+        """The stamp the question was raised with."""
+        if self.stamp is None:
+            self.stamp = AskStamp.raise_for(self.tool_name, self.tool_args)
+        return self.stamp
+
     def request(self, req_id: str) -> msg.HITLRequest:
         """The request a window is shown for this entry, as ``req_id``."""
         raw_name = self.tool_name
-        return msg.HITLRequest(
-            requirement_id=req_id,
-            tool_name=raw_name,
-            friendly_name=ToolFriendlyNames.friendly_name(raw_name),
-            tool_args=self.tool_args,
-            agent_path=list(self.agent_path),
-            details=self.details,
-            details_pending=self.details_pending,
-            editable=EditableCall.editable(self.requirement),
+        return self.raised_with.on(
+            msg.HITLRequest(
+                requirement_id=req_id,
+                tool_name=raw_name,
+                friendly_name=ToolFriendlyNames.friendly_name(raw_name),
+                tool_args=self.tool_args,
+                agent_path=list(self.agent_path),
+                details=self.details,
+                details_pending=self.details_pending,
+                editable=EditableCall.editable(self.requirement),
+            )
         )
 
 

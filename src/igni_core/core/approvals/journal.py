@@ -39,6 +39,7 @@ from pydantic import ValidationError
 from sqlalchemy import ColumnElement, delete, select, update
 from sqlalchemy.orm import Session
 
+from igni_core.core.approvals.ask_stamp import AskStamp
 from igni_core.core.approvals.events import ApprovalChange, ApprovalState, approval_events
 from igni_core.core.approvals.journal_table import JournalTable, JournalWrite
 from igni_core.core.approvals.records import ApprovalOrigin, StoredApproval
@@ -77,6 +78,7 @@ class ApprovalJournal(JournalTable):
         request: msg.HITLRequest | None = None,
     ) -> JournalWrite:
         serialised = json.dumps(requirement.to_dict(), default=str)
+        stamp = AskStamp.of_request(request) if request is not None else None
 
         def change(session: Session) -> None:
             session.execute(
@@ -95,6 +97,10 @@ class ApprovalJournal(JournalTable):
                     requirement=serialised,
                     request=request.model_dump_json() if request is not None else "",
                     created_at=int(time.time()),
+                    tier=stamp.tier if stamp is not None else None,
+                    policy_etag=stamp.policy_etag if stamp is not None else None,
+                    action_digest=(stamp.action_digest or None) if stamp is not None else None,
+                    nonce=(stamp.nonce or None) if stamp is not None else None,
                 )
             )
 
@@ -138,7 +144,11 @@ class ApprovalJournal(JournalTable):
         )
 
     async def update_request(self, requirement_id: str, request: msg.HITLRequest) -> JournalWrite:
-        """What the window is shown changed (a better explanation)."""
+        """What the window is shown changed (a better explanation).
+
+        The row's stamp stays as the ask was raised: read back, it is laid
+        over whatever the new request says (:meth:`_stamped`).
+        """
         return await self._write_async(
             f"update {requirement_id}",
             lambda session: session.execute(
@@ -250,10 +260,28 @@ class ApprovalJournal(JournalTable):
         return written
 
     @staticmethod
+    def _stamped(row: WaitingApprovalModel, request: msg.HITLRequest) -> msg.HITLRequest:
+        """``request`` carrying the stamp ``row`` kept, where it kept one.
+
+        The columns are what the ask was raised with; a row from before them
+        leaves the request as its JSON says.
+        """
+        return AskStamp(
+            tier=row.tier if row.tier is not None else request.tier,
+            policy_etag=row.policy_etag if row.policy_etag is not None else request.policy_etag,
+            action_digest=row.action_digest or request.action_digest,
+            nonce=row.nonce or request.nonce,
+        ).on(request)
+
+    @staticmethod
     def _stored(row: WaitingApprovalModel) -> StoredApproval | None:
         try:
             requirement = RunRequirement.from_dict(json.loads(row.requirement))
-            request = msg.HITLRequest.model_validate_json(row.request) if row.request else None
+            request = (
+                ApprovalJournal._stamped(row, msg.HITLRequest.model_validate_json(row.request))
+                if row.request
+                else None
+            )
             origin = ApprovalOrigin(row.origin)
         except (ValueError, KeyError, TypeError, AttributeError, ValidationError) as exc:
             logger.warning("approval journal: unreadable row %s: %s", row.requirement_id, exc)

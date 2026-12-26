@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
     from igni_core.core.agents import AgentPool
     from igni_core.core.agents.tool_check import UnresolvedAgentTools
+    from igni_core.core.approvals.approved_actions import ApprovedActions
     from igni_core.core.config.group_policy.layout import GroupPolicyLayout
     from igni_core.core.config.permission_eval import PermissionEvaluator
     from igni_core.core.config.settings import Settings
@@ -159,6 +160,7 @@ class SessionSurface:
     display: DisplayManager
     sub_agent_hitl: SubAgentHITLCoordinator
     approval: ToolCallApprovalChannel
+    approved_actions: ApprovedActions
     guardrail_runner: GuardrailRunner
     context_budget: ContextBudget
     cloud_auth: SessionCloudAuth

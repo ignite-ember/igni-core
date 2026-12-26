@@ -34,6 +34,13 @@ class WaitingApprovalModel(ScopedColumns, Base):
     #: for an auto-resolved requirement, which nobody is shown.
     request: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: What the ask was raised with (``core/approvals/ask_stamp.py``): its
+    #: tier, the group pack's ETag, the digest of the call it approves and
+    #: its nonce. Null on a row nobody is shown, and on a row from before them.
+    tier: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    policy_etag: Mapped[str | None] = mapped_column(String, nullable=True)
+    action_digest: Mapped[str | None] = mapped_column(String, nullable=True)
+    nonce: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class WaitingSpawnModel(ScopedColumns, Base):

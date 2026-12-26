@@ -123,6 +123,11 @@ class OrganisationTiers:
         """
         return getattr(self.group_pack(), "approvals", None)
 
+    def pack_etag(self) -> str | None:
+        """The ETag the group pack came with; ``None`` without a pack or an ETag."""
+        etag = getattr(self.group_pack(), "etag", None)
+        return etag if isinstance(etag, str) and etag else None
+
     def user_modes(self) -> frozenset[PermissionMode] | None:
         """The modes besides Ask the app's users may switch to, from the signed pack alone; ``None`` without one."""
         return getattr(self.group_pack(), "user_modes", None)

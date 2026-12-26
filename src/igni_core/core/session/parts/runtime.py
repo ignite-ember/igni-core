@@ -13,6 +13,7 @@ import getpass
 import uuid
 from typing import TYPE_CHECKING
 
+from igni_core.core.approvals.approved_actions import ApprovedActions
 from igni_core.core.auth.credentials import CloudCredentials
 from igni_core.core.guardrails.runner import GuardrailRunner
 from igni_core.core.session.cloud_auth import SessionCloudAuth
@@ -50,6 +51,9 @@ class RuntimeBuilder:
         # Read late: the evaluator is rebuilt with the team.
         session.sub_agent_hitl.use_policy(lambda: getattr(session, "permission_evaluator", None))
         session.approval = ToolCallApprovalChannel(session.sub_agent_hitl)
+        # The person's accepted approvals, each held to the call it approved
+        # until that call runs (``core/approvals/approved_actions.py``).
+        session.approved_actions = ApprovedActions()
         session.guardrail_runner = GuardrailRunner(session.settings)
 
     def build_cloud_auth(self) -> None:

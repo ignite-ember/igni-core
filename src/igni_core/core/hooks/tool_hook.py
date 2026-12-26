@@ -36,6 +36,7 @@ from typing import Any
 
 from agno.tools.function import ToolResult
 
+from igni_core.core.approvals.approved_actions import ApprovedActions
 from igni_core.core.config.permission_eval import PermissionEvaluator
 from igni_core.core.hooks.agno_coroutine_marker import AgnoCoroutineMarker
 from igni_core.core.hooks.bypass_guard import BypassGuard
@@ -93,6 +94,7 @@ class ToolEventHook:
         ask_person: AskPerson | None = None,
         audit: ToolAudit | None = None,
         media_guard: TextOnlyMediaGuard | None = None,
+        approved_actions: ApprovedActions | None = None,
     ):
         # Agno's ``aexecute`` checks ``inspect.iscoroutinefunction``
         # — mark this callable-instance so the async path is used.
@@ -101,6 +103,8 @@ class ToolEventHook:
         self._session_id = session_id
         self._evaluator = permission_evaluator
         self.audit = audit
+        #: The person's accepted yeses whose calls have not run yet.
+        self._approved = approved_actions
         firer = HookFirer(executor, session_id)
         self._pipeline = PermissionPipeline.build(
             firer=firer,
@@ -144,6 +148,12 @@ class ToolEventHook:
             args=args or {},
             agent=agent,
             team=team,
+            # Claimed with the arguments Agno hands over — the approved ones —
+            # before anything below may change them; the pipeline's last
+            # stage holds the call to them.
+            approved=(
+                self._approved.claim(name, args or {}) if self._approved is not None else None
+            ),
         )
         # Extensions' PreToolUse hooks are asked first, with the real
         # arguments, so igni's own checks — the configured PreToolUse

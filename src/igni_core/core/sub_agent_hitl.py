@@ -50,6 +50,8 @@ from typing import Any, ClassVar
 from agno.run.requirement import RunRequirement
 
 from igni_core.core.activity.background import BackgroundTasks
+from igni_core.core.approvals.approved_actions import ActionBinding
+from igni_core.core.approvals.ask_stamp import AskStamp
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.approvals.journal import ApprovalJournal
 from igni_core.core.approvals.records import SpawnLink
@@ -263,6 +265,8 @@ class SubAgentHITLCoordinator:
                     run_id=stored.run_id,
                     agent_path=stored.agent_path,
                     surfaced=True,
+                    # As it was raised: a pack that changed since does not move it.
+                    stamp=AskStamp.of_request(stored.request) if stored.request else None,
                 ),
             )
             self.pending.mark_restored(stored.requirement_id)
@@ -480,7 +484,13 @@ class SubAgentHITLCoordinator:
         if msg.HITLAction(action).is_confirm():
             if edit is not None:
                 edit(entry.requirement)
-            entry.requirement.confirm()
+            unbound = self._unbound(entry, edited=edit is not None)
+            if unbound:
+                # Approved, but not this call: it is refused, not run.
+                entry.requirement.reject(note=unbound)
+                self._record_refusal(entry, DecidedBy.APPROVAL_BINDING, ActionBinding.REASON)
+            else:
+                entry.requirement.confirm()
         else:
             tool_execution = getattr(entry.requirement, "tool_execution", None)
             entry.requirement.reject(
@@ -495,8 +505,28 @@ class SubAgentHITLCoordinator:
         await self.ledger.forget(req_id)
         return True
 
-    def _record_refusal(self, entry: PendingEntry) -> None:
-        """Audit a sub-agent's paused call the person refused.
+    @staticmethod
+    def _unbound(entry: PendingEntry, *, edited: bool) -> str:
+        """The refusal when the call ``entry`` would run is not the one the person approved; ``""`` when it is.
+
+        Approved as asked, the call must still be the one the question named
+        — it may have waited in a journal row a restart read it back from.
+        Edited, the approved call is the person's own, which the requirement
+        holds now and runs as it is: a sub-agent's calls do not pass the main
+        agent's tool hook, so nothing rewrites them after this.
+        """
+        if edited:
+            return ""
+        binding = ActionBinding.approved(entry.tool_name, entry.raised_with.action_digest)
+        return binding.refusal(entry.tool_name, entry.tool_args) if binding is not None else ""
+
+    def _record_refusal(
+        self,
+        entry: PendingEntry,
+        decided_by: DecidedBy = DecidedBy.PERSON,
+        reason: str | None = None,
+    ) -> None:
+        """Audit a sub-agent's paused call that was refused (by the person, by default).
 
         Only an Agno requirement — a sub-agent's own call. A single-call
         question (:class:`HitlRequirement`) is asked from inside the main
@@ -509,7 +539,8 @@ class SubAgentHITLCoordinator:
             agent=entry.agent_path[-1] if entry.agent_path else "sub-agent",
             tool=str(execution.tool_name or "") if execution is not None else "",
             args=(execution.tool_args or {}) if execution is not None else {},
-            decided_by=DecidedBy.PERSON,
+            decided_by=decided_by,
+            reason=reason,
         )
 
     def attend_by(self, attended: Callable[[], bool]) -> None:

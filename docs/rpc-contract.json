@@ -2526,6 +2526,12 @@
     "HITLRequest": {
       "description": "A tool call that needs the person's approval before it runs.\n\nThe run waits until a client answers with `hitl_response` (or\n`hitl_response_batch`), quoting `requirement_id`.",
       "properties": {
+        "action_digest": {
+          "default": "",
+          "description": "The exact call this request approves: lowercase hex SHA-256 of the RFC 8785 canonical JSON of `{\"tool\": tool_name, \"input\": tool_args}`. The call is refused if it would run with other arguments than the ones approved (an answer's `edited_args` are the ones approved). Empty on a request raised by an igni from before it.",
+          "title": "Action Digest",
+          "type": "string"
+        },
         "agent_path": {
           "default": [],
           "description": "The chain of agents that made the call, outermost first. Empty (or one entry) for the main agent; for example `[\"architect\", \"reviewer\"]` when a reviewer started by an architect asked.",
@@ -2571,6 +2577,25 @@
           "title": "Id",
           "type": "string"
         },
+        "nonce": {
+          "default": "",
+          "description": "16 random bytes, base64url without padding, new for every request. Empty on a request raised by an igni from before it.",
+          "title": "Nonce",
+          "type": "string"
+        },
+        "policy_etag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which group pack the request was raised under: the pack's ETag, or when it came without one the SHA-256 hex of its `approvals` section as RFC 8785 canonical JSON. Null without a pack.",
+          "title": "Policy Etag"
+        },
         "requirement_id": {
           "default": "",
           "description": "The request's id; quote it in the answer.",
@@ -2582,6 +2607,14 @@
           "description": "The session the message is for (sent to igni) or from (sent by igni). Empty: the default session, or none in particular.",
           "title": "Session Id",
           "type": "string"
+        },
+        "tier": {
+          "default": 1,
+          "description": "How much the call matters, 1 (least) to 3, from the organisation's group pack (`approvals.tiers`, the first rule that matches). A label only: it never changes whether a call is asked. Fixed when the request is raised; a later pack does not move it.",
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Tier",
+          "type": "integer"
         },
         "tool_args": {
           "additionalProperties": {

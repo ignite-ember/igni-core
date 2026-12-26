@@ -104,6 +104,7 @@ class PluginBuilder:
         )
         factory.ask_person = session.approval.ask
         factory.media_guard = session.media_guard
+        factory.approved_actions = session.approved_actions
         session.tool_hook_factory = factory
         session.permission_evaluator = factory.permission_evaluator
 

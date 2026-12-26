@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from igni_core.core.config.permission_eval import PermissionEvaluator, PermissionMode
 from igni_core.core.hooks.bypass_guard import BypassGuard
 from igni_core.core.hooks.hook_firer import HookFirer
+from igni_core.core.hooks.permission.approved_action_stage import ApprovedActionStage
 from igni_core.core.hooks.permission.blocked_command_stage import BlockedCommandStage
 from igni_core.core.hooks.permission.bypass_guard_stage import BypassGuardStage
 from igni_core.core.hooks.permission.context import ToolCallContext
@@ -53,7 +54,8 @@ class PermissionPipeline:
         media_guard: TextOnlyMediaGuard | None = None,
     ) -> PermissionPipeline:
         """The CC-compatible order: hooks, the safety lists, a text-only
-        model's media reads, the evaluator, and in Bypass the guard."""
+        model's media reads, the evaluator, and in Bypass the guard; last, a
+        call the person approved is held to the arguments they approved."""
         stages: list[PermissionStage] = [
             PreToolUseHookStage(firer),
             ProtectedPathStage(protected_paths),
@@ -64,6 +66,7 @@ class PermissionPipeline:
         stages.append(PermissionEvaluatorStage(permission_evaluator, firer, ask_person))
         if bypass_guard is not None:
             stages.append(BypassGuardStage(bypass_guard))
+        stages.append(ApprovedActionStage())
         return cls(stages, cls.unchecked_of(permission_evaluator))
 
     async def evaluate(self, ctx: ToolCallContext) -> str | None:

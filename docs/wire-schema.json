@@ -72,6 +72,7 @@
       "type"
     ],
     "hitl_request": [
+      "action_digest",
       "agent_path",
       "details",
       "details_pending",
@@ -79,8 +80,11 @@
       "event_seq",
       "friendly_name",
       "id",
+      "nonce",
+      "policy_etag",
       "requirement_id",
       "session_id",
+      "tier",
       "tool_args",
       "tool_name",
       "type"
