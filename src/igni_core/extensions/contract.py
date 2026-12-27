@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 #: The contract this igni implements; ``igni ext doctor`` prints it.
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.1"
 
 
 def _version(text: str) -> tuple[int, int, int]:
