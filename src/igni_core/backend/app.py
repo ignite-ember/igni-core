@@ -14,6 +14,11 @@ import os
 
 from igni_core.backend.agent_refresh import AgentRefresh
 from igni_core.backend.backend_notifications import BackendNotifications
+from igni_core.backend.docchain_approvals import (
+    DocChainApprovals,
+    docchain_access,
+    signed_in_person,
+)
 from igni_core.backend.extension_startup import ExtensionStartup, ExtensionStartupContext
 from igni_core.backend.extensions_runtime import ExtensionsRuntime
 from igni_core.backend.host_model_runtime import HostModelRuntime
@@ -320,12 +325,19 @@ class BackendApp:
             notices=notifications.notices,
             reads=SessionReadStore.from_locator(StorageLocator.from_settings(settings)),
         )
+        producer_db = StorageLocator.from_settings(settings).project_database(launch.project_dir)
         ingress = ServiceEventIngress.build(
-            producer_db=StorageLocator.from_settings(settings).project_database(launch.project_dir),
+            producer_db=producer_db,
             signed_in=access.signed_in_server(),
             orchestrator=orchestrator,
             hooks=extensions.hooks,
             fetches_own_events=layers.current().fetches_own_events(),
+            docchain=DocChainApprovals(
+                db=producer_db,
+                access=docchain_access(access.token_exchange(), extensions.origins),
+                orchestrator=orchestrator,
+                person=signed_in_person(settings.auth.credentials_file),
+            ),
         )
         orchestrator.mount(ingress.rpc())
         # Background-process narration goes to the boot session only while

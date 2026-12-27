@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from igni_core.backend.docchain_approvals import DocChainApprovals
 from igni_core.backend.global_stores import GlobalStores
 from igni_core.backend.group_policy_sync import GroupPolicySync
 from igni_core.backend.hitl_controller import HitlController
@@ -36,6 +37,7 @@ from igni_core.backend.server_search import SearchController
 from igni_core.backend.server_sessions import SessionsController
 from igni_core.backend.team_wiring import TeamWiring
 from igni_core.backend.visualization_action_bus import VisualizationActionBus
+from igni_core.core.approvals.approved_actions import ApprovedActions
 from igni_core.core.approvals.journal import ApprovalJournal
 from igni_core.core.auth.discovery import ServerDiscovery
 from igni_core.core.auth.portal_client import PortalClient
@@ -166,6 +168,12 @@ class ControllerRegistry:
             store=hitl_store,
             tracer=hitl_tracer,
         )
+        # Asks of tier 1 and higher go to DocChain, and what came of an
+        # approved call follows them (``backend/docchain_approvals.py``).
+        hitl_store.observe_asks(DocChainApprovals.asked_hook)
+        approved = getattr(session, "approved_actions", None)
+        if isinstance(approved, ApprovedActions):
+            approved.on_ran(DocChainApprovals.ran_hook)
 
         # RunController owns the run pipeline (lock, task, checkpoint).
         runs = RunController(

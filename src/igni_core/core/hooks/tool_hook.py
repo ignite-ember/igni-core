@@ -182,11 +182,13 @@ class ToolEventHook:
             return verdict.message
         OtelRuntime.note_permission("allow")
         started = time.perf_counter()
+        started_at = time.time()
         try:
             with SpawnOutcome.watching() as spawn:
                 result = await self._invoker.run(ctx)
         except BaseException as exc:
             self._ran(ctx, verdict, started, type(exc).__name__)
+            await self._approved_ran(ctx, started_at, ok=False)
             if isinstance(exc, Exception):
                 # An MCP tool that reported an error of its own answered
                 # (``core/mcp/tool_errors``); only one that did not is a fault.
@@ -196,11 +198,17 @@ class ToolEventHook:
         not_answered = self._unanswered(result)
         error_type = UNANSWERED if not_answered else spawn.error_type
         self._ran(ctx, verdict, started, error_type)
+        await self._approved_ran(ctx, started_at, ok=error_type is None)
         extension_hook_gate.tool_called(
             name, answered=not_answered is None, detail=not_answered or ""
         )
         result = await self._after(ctx, result)
         return await self._suffixer.enrich(ctx, result)
+
+    async def _approved_ran(self, ctx: ToolCallContext, started_at: float, *, ok: bool) -> None:
+        """Tell what came of a call the person approved (``ApprovedActions.ran``)."""
+        if ctx.approved is not None and self._approved is not None:
+            await self._approved.ran(ctx.approved, started_at, time.time(), ok)
 
     def _mode(self) -> str | None:
         """The permission mode the call is decided in, when there is an evaluator."""

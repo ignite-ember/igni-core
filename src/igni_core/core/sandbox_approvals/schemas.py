@@ -80,6 +80,12 @@ class ApprovalsPolicy(BaseModel):
     #: From which tier an approval is to be signed on the person's phone.
     #: Read and kept; nothing enforces it yet.
     require_signed_from_tier: int | None = None
+    #: The DocChain project asks are published to, to be decided from
+    #: anywhere (``backend/docchain_approvals.py``); none publishes nothing.
+    docchain_project: str | None = None
+    #: Who decides an ask published to DocChain: igni user ids. None: the
+    #: person whose run asked.
+    approvers: tuple[str, ...] = ()
 
     @field_validator("tiers", mode="before")
     @classmethod
@@ -116,6 +122,8 @@ class ApprovalsPolicy(BaseModel):
             update={
                 "tiers": (),
                 "require_signed_from_tier": None,
+                "docchain_project": None,
+                "approvers": (),
             }
         )
 
