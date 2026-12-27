@@ -69,7 +69,9 @@ class SessionRouter:
         claimed = self._dirs.claim(session_id, project_dir)
         if isinstance(claimed, AttachRefused):
             return claimed
-        runtime = await self._pool.get_or_create(claimed)
+        # A binding, not a message: an id a runtime moved on from with
+        # ``/clear`` is that old chat's, resumed apart (``get_or_resume``).
+        runtime = await self._pool.get_or_resume(claimed)
         # HOOKS.md: SessionStart fires when a session begins or resumes —
         # in a window, when it opens or creates one (once per session).
         await runtime.backend.fire_session_start_hook()

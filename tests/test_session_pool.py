@@ -38,6 +38,13 @@ def _pool(default_id: str = "default-s", created: list[str] | None = None) -> Se
     return SessionPool(_runtime(default_id), factory)
 
 
+def _clear(rt: SessionRuntime, renewed: str) -> None:
+    """What ``/clear`` does to a runtime: a new live id, the old one kept as an alias."""
+    rt.register_id()
+    rt.backend.session_id = renewed
+    rt.register_id()
+
+
 class TestRouting:
     @pytest.mark.asyncio
     async def test_empty_session_id_routes_to_default(self):
@@ -429,3 +436,82 @@ class TestDeletions:
         pool.deleted("s-1")
 
         assert told == ["s-1"]
+
+
+class TestAWindowBindingToAnIdItsRuntimeMovedOnFrom:
+    """``/clear`` leaves the old id routing to the runtime that renewed, for
+    the messages already on their way. A window that binds to that id later
+    (the person picks the old chat again) means the old chat. It used to get
+    the runtime now holding the new chat: the old history on screen, the next
+    message and ``/rename`` into the new chat."""
+
+    @pytest.mark.asyncio
+    async def test_the_old_chat_resumes_in_a_runtime_of_its_own(self):
+        created: list[str] = []
+        pool = _pool("default-s", created)
+        rt = await pool.get_or_create("old-chat")
+        rt.backend.processing = False
+        _clear(rt, "renewed-id")
+
+        bound = await pool.get_or_resume("old-chat")
+
+        assert bound is not rt
+        assert bound.current_session_id() == "old-chat"
+        assert created == ["old-chat", "old-chat"]
+        # From now on each id is its own chat's.
+        assert await pool.get_or_create("old-chat") is bound
+        assert await pool.get_or_create("renewed-id") is rt
+
+    @pytest.mark.asyncio
+    async def test_a_message_still_follows_the_renewal(self):
+        """Only a window binding lets the old id go: the renewing window's
+        own requests after ``/clear`` still reach the new chat."""
+        pool = _pool("default-s")
+        rt = await pool.get_or_create("old-chat")
+        rt.backend.processing = False
+        _clear(rt, "renewed-id")
+        assert await pool.get_or_create("old-chat") is rt
+
+    @pytest.mark.asyncio
+    async def test_a_busy_runtime_keeps_the_old_id(self):
+        """Its run may still be writing the old chat: no second runtime on it."""
+        created: list[str] = []
+        pool = _pool("default-s", created)
+        rt = await pool.get_or_create("old-chat")
+        rt.backend.processing = True
+        _clear(rt, "renewed-id")
+        assert await pool.get_or_resume("old-chat") is rt
+        assert created == ["old-chat"]
+
+    @pytest.mark.asyncio
+    async def test_a_live_id_binds_its_runtime_and_no_id_the_boot_one(self):
+        created: list[str] = []
+        pool = _pool("default-s", created)
+        rt = await pool.get_or_create("chat")
+        rt.backend.processing = False
+        assert await pool.get_or_resume("chat") is rt
+        assert await pool.get_or_resume("") is pool.default
+        assert created == ["chat"]
+
+    @pytest.mark.asyncio
+    async def test_two_windows_binding_at_once_resume_the_old_chat_once(self):
+        created: list[str] = []
+        pool = _pool("default-s", created)
+        rt = await pool.get_or_create("old-chat")
+        rt.backend.processing = False
+        _clear(rt, "renewed-id")
+        one, two = await asyncio.gather(
+            pool.get_or_resume("old-chat"), pool.get_or_resume("old-chat")
+        )
+        assert one is two
+        assert created == ["old-chat", "old-chat"]
+
+    @pytest.mark.asyncio
+    async def test_the_boot_session_cleared_resumes_apart_too(self):
+        pool = _pool("default-s")
+        pool.default.backend.processing = False
+        _clear(pool.default, "fresh")
+        bound = await pool.get_or_resume("default-s")
+        assert bound is not pool.default
+        assert pool.default.current_session_id() == "fresh"
+        assert await pool.get_or_create("") is pool.default

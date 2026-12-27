@@ -11,7 +11,10 @@ Id aliasing: ``/clear`` renews a runtime's internal session id, but
 attached views keep stamping the id they bound to until they learn
 the new one. Every id a runtime has EVER carried stays in
 ``known_ids`` so those in-flight messages still route to the same
-runtime instead of spawning a ghost resume of the old id.
+runtime instead of spawning a ghost resume of the old id. A window
+that binds to an old id (``get_or_resume``) means the old chat, not
+the one that replaced it: an idle runtime lets that id go there, and
+the old chat resumes in a runtime of its own.
 
 The default runtime (the one created at boot) handles messages with
 an empty ``session_id`` — which is every message from the TUI, so
@@ -355,6 +358,31 @@ class SessionPool:
             rt.touch(self._clock())
             self._runtimes.append(rt)
             return rt
+
+    async def get_or_resume(self, session_id: str) -> SessionRuntime:
+        """``session_id``'s runtime for a window binding to it (``attach_session``).
+
+        :meth:`get_or_create` follows an id a runtime only used to carry,
+        which the messages already on their way after ``/clear`` need. A
+        window binding to that id later (the person picks the old chat
+        again) means the old chat: an idle runtime that moved on lets the
+        id go, and the chat resumes in a runtime of its own. Before, the
+        window got the runtime holding the new chat, showed the old
+        history and sent its next message into the new chat. A busy
+        runtime keeps the id, since its run may still be writing that chat.
+        """
+        if session_id:
+            for rt in self._runtimes:
+                rt.register_id()
+                moved_on = session_id in rt.known_ids and rt.current_session_id() != session_id
+                if moved_on and not rt.is_busy():
+                    rt.known_ids.discard(session_id)
+                    logger.info(
+                        "session pool: %s binds its own chat again, not %s",
+                        session_id,
+                        rt.current_session_id(),
+                    )
+        return await self.get_or_create(session_id)
 
     async def close(self, session_id: str) -> bool:
         """Shut ``session_id``'s runtime down and let it go; ``False`` when none is loaded.
