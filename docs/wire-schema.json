@@ -84,6 +84,7 @@
       "policy_etag",
       "requirement_id",
       "session_id",
+      "signed_from_tier",
       "tier",
       "tool_args",
       "tool_name",

@@ -101,6 +101,7 @@ class ApprovalJournal(JournalTable):
                     policy_etag=stamp.policy_etag if stamp is not None else None,
                     action_digest=(stamp.action_digest or None) if stamp is not None else None,
                     nonce=(stamp.nonce or None) if stamp is not None else None,
+                    signed_from_tier=stamp.signed_from_tier if stamp is not None else None,
                 )
             )
 
@@ -271,6 +272,11 @@ class ApprovalJournal(JournalTable):
             policy_etag=row.policy_etag if row.policy_etag is not None else request.policy_etag,
             action_digest=row.action_digest or request.action_digest,
             nonce=row.nonce or request.nonce,
+            signed_from_tier=(
+                row.signed_from_tier
+                if row.signed_from_tier is not None
+                else request.signed_from_tier
+            ),
         ).on(request)
 
     @staticmethod

@@ -579,3 +579,29 @@ async def test_settling_an_ask_nothing_waits_on_changes_nothing(tmp_path: Path):
 
     assert not await built._settle("chat-1", "req-1", True, "from DocChain")
     assert runs.released == [] and hitl.resolved == []
+
+
+# ── From which tier DocChain is to refuse an unsigned decision ────
+
+
+async def test_a_published_ask_tells_docchain_from_which_tier_a_decision_is_signed(
+    approvals, docchain
+):
+    plain = _asked()
+    assert plain.request is not None
+    asked = plain.model_copy(
+        update={"request": plain.request.model_copy(update={"signed_from_tier": 2})}
+    )
+
+    assert await approvals.asked("chat-1", "req-1", asked)
+    assert await approvals.publisher.publish_due() == 1
+
+    [doc] = docchain.docs.values()
+    assert doc["versions"][1]["metadata"]["signed_from_tier"] == 2
+
+
+async def test_an_ask_whose_pack_needs_no_signature_leaves_the_field_out(approvals, docchain):
+    await _published(approvals)
+
+    [doc] = docchain.docs.values()
+    assert "signed_from_tier" not in doc["versions"][1]["metadata"]
