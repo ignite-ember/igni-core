@@ -94,7 +94,12 @@ as absent; neither takes the policy down. Every ask keeps the pack's
 `require_signed_from_tier` as it was raised (`signed_from_tier` on its
 request and in its journal row), and an ask published to DocChain carries it
 in its fields: DocChain then refuses an unsigned approval or rejection on it
-from that tier up. igni's own windows do not enforce it yet (CORE-6).
+from that tier up. igni's own windows hold to it too (CORE-6): from that
+tier up a window's `confirm` (once, always, similar, or with an edit) is
+refused with `signature_required` and the ask keeps waiting for the decision
+signed on the phone, which igni reads from DocChain
+(`docchain-approvals.md`, "From the signing tier, only the phone allows it").
+A window's `reject` still stops the call.
 
 Every approval request carries its `tier` and `policy_etag`: the pack's ETag,
 or, for a pack that came without one, the SHA-256 hex of its `approvals`

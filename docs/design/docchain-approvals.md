@@ -108,6 +108,23 @@ arguments that digest to the ask's `action_digest`. An ask answered at a
 window first is not waiting any more, and a later decision in DocChain
 changes nothing.
 
+### From the signing tier, only the phone allows it (CORE-6)
+
+An ask at or above its `signed_from_tier` (the pack's
+`approvals.require_signed_from_tier`, fixed when the ask is raised) is allowed
+only through this intake: by a decision the person signed on their phone,
+which DocChain (DC-2) takes unsigned from no one at that tier. A window's
+answer goes through `HitlController.check_answers` first, and from that tier
+up a `confirm` (once, always, similar, or with an edit) is refused with
+`signature_required`; the ask keeps waiting. A batch with one such answer
+answers none of it, as a refused edit does. The refusal says to approve it on
+the phone, or, for an ask not kept for DocChain (no `docchain_project`,
+nobody signed in, or a sub-agent's), that it can only be rejected. A window's
+`reject` still answers: stopping a call is never the risk. Below that tier,
+and with no signing tier, a window answers as before. Windows read
+`signed_from_tier` from the request and show the phone in place of their
+approve button.
+
 **Not built yet (DC-2):** checking the approver's signature — the key
 active, the approver's, fit for the tier, ES256 over the entry's JCS bytes —
 before anything else. `check.py` is where it goes.
@@ -127,9 +144,21 @@ again.
 
 ## Gaps
 
-- DC-2, the signed decision, above.
+- DC-2, the signed decision, above: igni takes DocChain's word that an
+  approval at the signing tier was signed. DocChain refuses an unsigned one
+  there, so this holds against a DocChain with DC-2 only.
+- A window's answer is not in DocChain's ledger. DocChain takes a decision
+  only from an approver who did not write the version, and igni writes the
+  ask as the person, or as an app, which is no approver; so the CORE-6 issue's
+  "recorded for the person, unsigned, with `basis: desktop`" cannot be
+  written as a decision. A call allowed at a window shows in DocChain as its
+  result, built on an ask still pending; a call stopped at a window shows
+  nothing, and its ask stays in the approvers' lists until it expires. Saying
+  so needs a field on `agent_action_result`, such as `answered_on`, in
+  DocChain's type and here.
 - Who decides on a person's VM, above.
-- Sub-agents' asks are not published yet: only the main agent's.
+- Sub-agents' asks are not published yet: only the main agent's. From the
+  signing tier up, a sub-agent's ask can only be rejected.
 - An `approval_decided` item taken while DocChain cannot be read is not
   retried by itself: the next window attach reads it.
 - The output itself is not linked (`output_ref` is left empty).
