@@ -548,3 +548,23 @@ def test_the_stamp_columns_downgrade_away_and_keep_the_waiting_approval(chain: C
     columns = chain.columns("waiting_approvals")
     assert not {"tier", "policy_etag", "action_digest", "nonce"} & set(columns)
     assert chain.rows("SELECT requirement_id, request FROM waiting_approvals") == [("q1", "{}")]
+
+
+def test_asks_published_to_docchain_get_a_table_and_waiting_approvals_stay(chain: Chain):
+    chain.up("e8b3f1c6a2d9")
+    _wait_on_an_approval(chain)
+    chain.up("f2c4a8d1e6b3")
+
+    columns = chain.columns("docchain_asks")
+    assert {"requirement_id", "slug", "version_n", "settled", "outcome", "result_state"} <= set(
+        columns
+    )
+    assert columns["slug"]["nullable"] and not columns["document"]["nullable"]
+    assert chain.rows("SELECT requirement_id FROM waiting_approvals") == [("q1",)]
+
+
+def test_the_docchain_asks_table_downgrades_away(chain: Chain):
+    chain.up("f2c4a8d1e6b3")
+    chain.down("e8b3f1c6a2d9")
+
+    assert "docchain_asks" not in chain.tables()

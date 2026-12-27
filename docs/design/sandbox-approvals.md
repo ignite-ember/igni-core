@@ -99,6 +99,15 @@ section as RFC 8785 canonical JSON. Both are fixed when the ask is raised and
 kept in its journal row, so a waiting ask keeps them when the pack changes:
 on every window it is shown to, and after a restart.
 
+## Asks decided in DocChain
+
+The `approvals` claim may also name `docchain_project`, the DocChain project
+asks go to, and `approvers`, the igni user ids who decide them. With a
+project, every ask of tier 1 or higher is also published to DocChain, so it
+can be decided from anywhere, and a decision recorded there settles it as a
+window's answer would: `docs/design/docchain-approvals.md`. Neither changes a
+session's mode.
+
 ## Which pack is in effect
 
 The latest one that verifies for whoever is signed in, read when a session

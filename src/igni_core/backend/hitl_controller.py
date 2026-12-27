@@ -249,6 +249,10 @@ class HitlController:
         async for proto in self.resolve_batch([decision]):
             yield proto
 
+    def waits_on(self, requirement_id: str) -> bool:
+        """Whether the main agent's approval ``requirement_id`` waits for an answer here."""
+        return self._store.entry(requirement_id) is not None
+
     def releasable(self) -> bool:
         """True when the permission mode now allows a main-agent approval that waits."""
         return any(

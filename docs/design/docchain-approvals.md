@@ -1,0 +1,135 @@
+# Asks decided in DocChain
+
+**Status:** built (CORE-3, CORE-4, CORE-5), with the gaps below. The person's
+signature on a decision (DC-2) is not built: DocChain's ledger is trusted as
+DocChain records it.
+
+An agent's call the person must approve waits on a window today: a run
+paused on an ask resumes only when a window answers it. In the cloud the
+person is often not at a window, and their VM sleeps. So igni also records
+each ask in DocChain, where it can be decided from the phone, the portal or
+DocChain itself, and the decision wakes the run that asked.
+
+```
+igni (VM)                DocChain                  igni server
+  ask raised ── publish ─▶ agent_action (pending)
+                            ◀── approve (phone)
+                            watch: decided ──────▶ approval_decided item
+  ◀────────────────────────────────────────────── wakes the VM, delivers it
+  reads the decisions ───▶
+  checks them, continues the run
+  the call runs
+  result ── publish ─────▶ agent_action_result, built on the ask
+```
+
+It is off unless the group pack's `approvals` claim names the DocChain
+project (`docchain_project`). The code is `src/igni_core/core/approvals/docchain/`
+and `src/igni_core/backend/docchain_approvals.py`.
+
+## Publishing an ask (CORE-3)
+
+Every main-agent ask of tier 1 or higher, when it is registered
+(`PendingRequirementsStore.observe_asks`), is kept in the project's
+database (`docchain_asks`) and then published by a background loop
+(`DocChainPublisher`), so an ask raised while DocChain is down waits there
+and goes when it is back, with backoff (10 s, doubling, at most 15 minutes).
+
+- **One document per ask.** Its `doc_id` is the ask's requirement id:
+  publishing again republishes the same document. Its first version is
+  written with `base_n: 0`; a retry whose first attempt wrote it and lost
+  the answer finds the version there with the same content and takes it.
+- **Type and fields.** `agent_action` (DocChain's `clients/types/agent_action.json`),
+  with `tool`, `summary`, `input`, `action_digest`, `tier`, `nonce`,
+  `chat_id` (the igni session), `run_id`, `requirement_id`, `started_by`,
+  `policy_etag` and `expires_at` (24 hours after it was raised).
+- **The binding is the content.** The version's content is the ask's id,
+  tool, the call's digest, its nonce and its expiry as RFC 8785 JSON, which
+  the version's hash commits to. igni reads it back before acting on a
+  decision.
+- **No secret is written.** A value under a key that names a secret
+  (`password`, `token`, `api_key`, …), or shaped like a known credential
+  (private keys, AWS, GitHub, Slack and OpenAI-style keys, JWTs, bearer
+  tokens, passwords in URLs), goes in as `sha256:<hex>`
+  (`secret_values.py`). Which detector igni should use in the end is still
+  open; this one is local and conservative.
+- **As whom.** With a token igni server issues for DocChain's URL, as this
+  VM's own identity, marked `X-DocChain-Actor: agent` and
+  `X-DocChain-Acting-For: <the person>`.
+
+### Who decides
+
+The pack's `approvers` when it names any, else the person whose run asked:
+one approver for tiers 1 and 2 (rule `any`). Tier 3's two approvers come
+later.
+
+**Open:** DocChain never lets the writer of a version approve it. An app's
+VM writes as the app, so the person can approve their own run's asks; a
+person's VM writes as the person, so there the person cannot, and the pack
+has to name other approvers. Either igni writes a person's asks as an
+identity of its own, or DocChain lets a person decide on a version their
+agent wrote (`X-DocChain-Actor: agent`): a decision for the owners of both.
+
+## A decision settles the ask (CORE-4)
+
+Two ways in, both reading DocChain itself rather than trusting what woke
+igni:
+
+- **igni server's `approval_decided` item**, from DocChain's extension,
+  which wakes a suspended VM. The service-event inbox hands it to
+  `DecisionIntake` before any extension sees it (`DocChainDecisionEvents`);
+  it names only the document.
+- **Every window attach**, for the session's published asks DocChain has
+  not settled (`SessionOrchestrator.attach`): an item lost, or one taken
+  while DocChain could not be read, is caught up there.
+
+Checked before anything is done (`check.py`):
+
+1. The version decided on is the one igni published: its content is the
+   ask's binding exactly — id, tool, digest, nonce, expiry. Anything else is
+   not acted on at all and logged as an error.
+2. That version's decision state, as DocChain derives it from its ledger
+   under the document's policy: `approved` approves, unless the ask has
+   expired; `rejected`, `withdrawn` or `expired` declines; anything else
+   waits. An ask past its expiry with no decision is declined.
+
+**The first settling decision wins.** The ask is marked settled in
+`docchain_asks` before the run is touched, in one conditional update, so two
+items at once settle it once, and a later entry (a withdrawal after the
+approval) never undoes a call that ran. If the run cannot be continued (its
+session fails to load), the mark is taken back, and the next item or window
+attach reads the decision again.
+
+**As a window's answer.** An approval resolves the requirement through
+`HitlController.resolve_batch` with `confirm`, a refusal with `reject`, run
+by `RunController.continue_released`: the continuation needs no window, and
+streams to any that is attached. The person's approval is bound to the call
+as any approval is (`approved_actions.py`): the call runs only with the
+arguments that digest to the ask's `action_digest`. An ask answered at a
+window first is not waiting any more, and a later decision in DocChain
+changes nothing.
+
+**Not built yet (DC-2):** checking the approver's signature — the key
+active, the approver's, fit for the tier, ES256 over the entry's JCS bytes —
+before anything else. `check.py` is where it goes.
+
+## What came of the call (CORE-5)
+
+The tool hook tells `ApprovedActions` when an approved call has run, with
+its start and end and whether it raised (`ApprovedActions.on_ran`). For an
+ask in `docchain_asks`, igni records the outcome and publishes an
+`agent_action_result` (`doc_id`: the ask's id with `.result`), its fields
+`outcome` (`succeeded` or `failed`), `started_at`, `ended_at`, and its first
+version declaring the ask's version as its source
+(`sources.pins: [{doc_id, n, state: confirmed}]`). It is retried like an
+ask. DocChain refuses it when the ask was rejected or withdrawn meanwhile
+(the stop on red); the refusal is recorded (`result_state`) and not sent
+again.
+
+## Gaps
+
+- DC-2, the signed decision, above.
+- Who decides on a person's VM, above.
+- Sub-agents' asks are not published yet: only the main agent's.
+- An `approval_decided` item taken while DocChain cannot be read is not
+  retried by itself: the next window attach reads it.
+- The output itself is not linked (`output_ref` is left empty).

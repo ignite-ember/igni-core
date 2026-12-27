@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict
@@ -96,6 +96,10 @@ class ApprovedAction(ActionBinding):
     run_id: str = ""
 
 
+#: ``(action, started_at, ended_at, ok)``: an approved call ran.
+RanObserver = Callable[["ApprovedAction", float, float, bool], Awaitable[None]]
+
+
 class ApprovedActions:
     """The main agent's approved calls that have not reached the tool hook yet.
 
@@ -108,6 +112,21 @@ class ApprovedActions:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._waiting: list[ApprovedAction] = []
+        self._ran: list[RanObserver] = []
+
+    def on_ran(self, observer: RanObserver) -> None:
+        """Tell ``observer`` what came of each approved call that runs from now on."""
+        self._ran.append(observer)
+
+    async def ran(
+        self, action: ApprovedAction, started_at: float, ended_at: float, ok: bool
+    ) -> None:
+        """The approved call ``action`` ran, between those wall-clock times; ``ok`` unless it raised."""
+        for observer in self._ran:
+            try:
+                await observer(action, started_at, ended_at, ok)
+            except Exception:  # noqa: BLE001 — what an observer does never changes the call's result
+                logger.exception("an approved-call observer failed for %s", action.requirement_id)
 
     def approve(self, action: ApprovedAction) -> None:
         """``action`` was approved; its call is about to be run."""
