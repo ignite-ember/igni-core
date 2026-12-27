@@ -78,7 +78,9 @@ class ApprovalsPolicy(BaseModel):
     #: allowed or refused.
     tiers: tuple[TierRule, ...] = ()
     #: From which tier an approval is to be signed on the person's phone.
-    #: Read and kept; nothing enforces it yet.
+    #: Each ask keeps it as it was raised, and a published ask tells
+    #: DocChain, which refuses an unsigned decision on it from that tier up.
+    #: igni's own windows do not enforce it yet (CORE-6).
     require_signed_from_tier: int | None = None
     #: The DocChain project asks are published to, to be decided from
     #: anywhere (``backend/docchain_approvals.py``); none publishes nothing.

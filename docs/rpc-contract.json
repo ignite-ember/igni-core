@@ -2608,6 +2608,21 @@
           "title": "Session Id",
           "type": "string"
         },
+        "signed_from_tier": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "From which tier the organisation's group pack wants a decision signed on the person's phone (`approvals.require_signed_from_tier`). Fixed when the request is raised, as `tier` is. A request published to DocChain carries it, and DocChain refuses an unsigned decision on it from that tier up. Null: no tier needs a signature.",
+          "title": "Signed From Tier"
+        },
         "tier": {
           "default": 1,
           "description": "How much the call matters, 1 (least) to 3, from the organisation's group pack (`approvals.tiers`, the first rule that matches). A label only: it never changes whether a call is asked. Fixed when the request is raised; a later pack does not move it.",

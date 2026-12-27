@@ -316,6 +316,18 @@ class HITLRequest(Message):
             "request raised by an igni from before it."
         ),
     )
+    signed_from_tier: int | None = Field(
+        default=None,
+        ge=1,
+        le=3,
+        description=(
+            "From which tier the organisation's group pack wants a decision signed on the "
+            "person's phone (`approvals.require_signed_from_tier`). Fixed when the request is "
+            "raised, as `tier` is. A request published to DocChain carries it, and DocChain "
+            "refuses an unsigned decision on it from that tier up. Null: no tier needs a "
+            "signature."
+        ),
+    )
 
     @classmethod
     def from_agno_requirement(

@@ -74,6 +74,7 @@ class AskDocument(BaseModel):
         tier: int,
         nonce: str,
         policy_etag: str | None,
+        signed_from_tier: int | None = None,
         session_id: str,
         run_id: str,
         started_by: str,
@@ -106,6 +107,8 @@ class AskDocument(BaseModel):
                 "started_by": started_by,
                 "policy_etag": policy_etag or "none",
                 "expires_at": iso(expires_at),
+                # Left out where no tier needs a signature: DocChain's agent_action reads its absence so.
+                **({"signed_from_tier": signed_from_tier} if signed_from_tier is not None else {}),
             },
         )
 

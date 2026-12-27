@@ -90,8 +90,11 @@ that matches an ask gives its `tier`, 0 to 3. An ask no rule matches is tier
 it never changes whether a call is asked, allowed or refused, and a change to
 the tiers alone does not move a session's mode. A rule igni cannot read is
 logged and left out, and a `require_signed_from_tier` it cannot read is read
-as absent; neither takes the policy down. Nothing enforces
-`require_signed_from_tier` yet: igni reads it and keeps it.
+as absent; neither takes the policy down. Every ask keeps the pack's
+`require_signed_from_tier` as it was raised (`signed_from_tier` on its
+request and in its journal row), and an ask published to DocChain carries it
+in its fields: DocChain then refuses an unsigned approval or rejection on it
+from that tier up. igni's own windows do not enforce it yet (CORE-6).
 
 Every approval request carries its `tier` and `policy_etag`: the pack's ETag,
 or, for a pack that came without one, the SHA-256 hex of its `approvals`

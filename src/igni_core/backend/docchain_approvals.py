@@ -149,6 +149,7 @@ class DocChainApprovals:
             tier=request.tier,
             nonce=request.nonce,
             policy_etag=request.policy_etag,
+            signed_from_tier=request.signed_from_tier,
             session_id=session_id,
             run_id=entry.run_id or "",
             started_by=person,

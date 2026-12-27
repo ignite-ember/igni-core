@@ -331,3 +331,51 @@ async def test_an_ask_read_back_after_a_restart_carries_the_tier_it_was_raised_w
     assert replayed.tier == 3
     assert replayed.policy_etag == ETAG
     assert (replayed.action_digest, replayed.nonce) == (asked.action_digest, asked.nonce)
+
+
+# ── From which tier a decision is to be signed ────────────────────
+
+
+def _signing(tiers: list[dict[str, Any]], signed_from: int) -> ApprovalsPolicy:
+    policy = ApprovalsPolicy.read(
+        {"mode": "ask", "tiers": tiers, "require_signed_from_tier": signed_from}
+    )
+    assert policy is not None
+    return policy
+
+
+async def test_an_ask_keeps_the_tier_its_pack_wants_decisions_signed_from() -> None:
+    ApprovalsInEffect.publish(_signing(TIERS, 2), None, etag=ETAG)
+    controller, _ = _controller()
+
+    (asked,) = await _ask(controller, _requirement(command="make deploy"))
+
+    assert (asked.tier, asked.signed_from_tier) == (2, 2)
+
+
+async def test_without_a_signing_tier_an_ask_says_none() -> None:
+    ApprovalsInEffect.publish(_policy(TIERS), None, etag=ETAG)
+    controller, _ = _controller()
+
+    (asked,) = await _ask(controller, _requirement(command="make deploy"))
+
+    assert asked.signed_from_tier is None
+
+
+async def test_an_ask_read_back_after_a_restart_keeps_the_signing_tier_it_was_raised_with(
+    database_url: DatabaseUrl,
+) -> None:
+    db = Database(database_url, scope=Scopes.fresh())
+    ApprovalsInEffect.publish(_signing(TIERS, 2), None, etag=ETAG)
+    controller, _ = _controller(
+        PendingRequirementsStore(ApprovalJournal(db), session_id=lambda: SESSION)
+    )
+    (asked,) = await _ask(controller, _requirement(command="git branch -D old"))
+
+    # The pack stops asking for signatures, and igni restarts.
+    ApprovalsInEffect.publish(_policy(TIERS), None, etag='W/"pack-9"')
+    restarted = PendingRequirementsStore(ApprovalJournal(db), session_id=lambda: SESSION)
+    restarted.restore(SESSION)
+    replayed = _waiting(_controller(restarted)[0])[asked.requirement_id]
+
+    assert replayed.signed_from_tier == 2
