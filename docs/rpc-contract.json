@@ -1749,6 +1749,12 @@
           "title": "Entry",
           "type": "string"
         },
+        "icon": {
+          "default": "",
+          "description": "The page's picture where igni lists it: the manifest's SVG as a `data:image/svg+xml` URL, to be drawn as an image only (its shape, in the colour around it). Empty when the manifest names none or the file cannot be used.",
+          "title": "Icon",
+          "type": "string"
+        },
         "kind": {
           "description": "The page's kind, a reverse-DNS name unique across extensions, e.g. `com.example.notes`.",
           "title": "Kind",

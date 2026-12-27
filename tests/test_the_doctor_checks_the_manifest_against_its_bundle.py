@@ -149,6 +149,36 @@ def test_pages_with_a_ui_directory_pass_and_say_only_a_single_user_backend_shows
     assert "no 'ui' directory" not in result.output
 
 
+def test_a_page_icon_in_the_ui_directory_passes(tmp_path):
+    page = {**PAGE, "icon": "icon.svg"}
+    bundle = _bundle(tmp_path, **_dev(), contract=">=1.1 <2", contributes={"pages": [page]})
+    (bundle / "ui").mkdir()
+    (bundle / "ui" / "icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    result = _doctor(bundle)
+    assert result.exit_code == 0, result.output
+    assert "icon" not in result.output
+
+
+def test_a_page_icon_missing_from_the_bundle_is_a_problem(tmp_path):
+    page = {**PAGE, "icon": "img/board.svg"}
+    bundle = _bundle(tmp_path, **_dev(), contract=">=1.1 <2", contributes={"pages": [page]})
+    (bundle / "ui").mkdir()
+    result = _doctor(bundle)
+    assert result.exit_code != 0
+    assert "ui/img/board.svg is not in the bundle" in result.output
+
+
+def test_a_page_icon_under_a_range_that_lets_in_contract_1_0_is_a_problem(tmp_path):
+    """An igni at 1.0 refuses a manifest with a field it does not know, so the range must start at 1.1."""
+    page = {**PAGE, "icon": "icon.svg"}
+    bundle = _bundle(tmp_path, **_dev(), contributes={"pages": [page]})
+    (bundle / "ui").mkdir()
+    (bundle / "ui" / "icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    result = _doctor(bundle)
+    assert result.exit_code != 0
+    assert "make it '>=1.1 <2'" in result.output
+
+
 def test_a_process_extension_is_noted_as_single_user_only(tmp_path):
     result = _doctor(_bundle(tmp_path, **_dev()))
     assert "installs only on a single-user backend" in result.output

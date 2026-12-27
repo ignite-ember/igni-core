@@ -127,6 +127,20 @@ class ManifestCheck:
                 "contributes pages and the bundle has no 'ui' directory, "
                 "so there is nothing to serve"
             )
+            return
+        iconed = [page for page in self._manifest.contributes.pages if page.icon]
+        if iconed and _admits_one_without_icons(self._manifest.contract):
+            findings.problems.append(
+                f"page {iconed[0].kind} names an icon, which igni takes from contract "
+                f"{ICONS_SINCE}, and its contract {self._manifest.contract!r} admits an older "
+                f"one, whose igni refuses the manifest whole: make it '>={ICONS_SINCE} <2'"
+            )
+        for page in iconed:
+            if not (self._bundle / "ui" / str(page.icon)).is_file():
+                findings.problems.append(
+                    f"page {page.kind} names the icon {page.icon!r} and ui/{page.icon} "
+                    "is not in the bundle, so igni would show its initials instead"
+                )
 
     def _endpoint(self, findings: Findings) -> None:
         if self._manifest.endpoint is None:
@@ -187,6 +201,20 @@ class ManifestCheck:
         # it looks is worth a line even when it is legal.
         if any(grant == "*" for grant in self._manifest.permissions.rpc):
             findings.problems.append("permissions.rpc contains '*', which grants every method")
+
+
+#: The first contract whose manifest takes a page ``icon``.
+ICONS_SINCE = "1.1"
+
+
+def _admits_one_without_icons(contract: str) -> bool:
+    """Whether the range lets in a 1.x contract before page icons: an igni
+    there refuses a manifest with a field it does not know."""
+    try:
+        wanted = ContractRange.parse(contract)
+    except ValueError:
+        return False  # said elsewhere
+    return wanted.admits("1.0")
 
 
 __all__ = ["ManifestCheck"]
