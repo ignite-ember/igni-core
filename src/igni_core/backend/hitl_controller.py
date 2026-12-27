@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 from igni_core.backend.agno_decision_applier import AgnoDecisionApplier
 from igni_core.backend.approval_binder import ApprovalBinder
 from igni_core.backend.cold_spawn_resume import ColdSpawnResume
+from igni_core.backend.docchain_approvals import DocChainApprovals
 from igni_core.backend.hitl_permissions import HitlPermissions
 from igni_core.backend.hitl_stream_mux import HITLStreamMultiplexer
 from igni_core.backend.hitl_tracer import HITLTracer
@@ -40,6 +41,7 @@ from igni_core.backend.schemas_hitl import (
 from igni_core.backend.schemas_pause import PauseHandleResult
 from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.approvals.approved_actions import ActionBinding
+from igni_core.core.approvals.ask_stamp import AskStamp
 from igni_core.core.approvals.declined import declined_note
 from igni_core.core.config.permission_eval import PermissionDecision
 from igni_core.core.hitl.editable_call import EditableCall
@@ -123,13 +125,24 @@ class HitlController:
     # ── Resolution ──────────────────────────────────────────────
 
     def check_answers(self, decisions: list[msg.HITLDecision]) -> HitlAnswerCheck:
-        """Refuse a batch whose edits do not hold, or say how each request is answered.
+        """Refuse a batch a window may not answer, or say how each request is answered.
 
-        A refused edit refuses the whole batch, so the person can answer again:
-        nothing is resolved and every request keeps waiting.
+        A window may not allow a request at or above the tier from which the
+        group pack wants a decision signed on the person's phone: only that
+        decision, read from DocChain, allows it (CORE-6), and it never comes
+        through here. A window may still reject one. An edit must hold.
+
+        A refused answer refuses the whole batch, so the person can answer
+        again: nothing is resolved and every request keeps waiting.
         """
         check = HitlAnswerCheck()
         for d in decisions:
+            unsigned = self._signature_refusal(d)
+            if unsigned:
+                check.errors.append(
+                    msg.Error(text=unsigned, code=msg.ErrorCode.SIGNATURE_REQUIRED.value)
+                )
+                continue
             if d.edited_args is None:
                 check.resolved.append(msg.RequirementResolved(requirement_id=d.requirement_id))
                 continue
@@ -168,6 +181,48 @@ class HitlController:
         if sub is not None and not sub.event.is_set():
             return sub.requirement
         return None
+
+    def _signature_refusal(self, d: msg.HITLDecision) -> str:
+        """Why a window may not allow ``d``'s request, or ``""``."""
+        if not msg.HITLAction(d.action).is_confirm():
+            return ""
+        raised = self._raised_with(d.requirement_id)
+        if raised is None:
+            return ""
+        stamp, tool = raised
+        if not stamp.needs_a_signature:
+            return ""
+        needs = (
+            f"Allowing {tool} needs a decision signed on a phone: it is tier {stamp.tier}, and the "
+            f"group pack wants tier {stamp.signed_from_tier} and up signed there"
+        )
+        if self._in_docchain(d.requirement_id):
+            return f"{needs}. Approve it in igni on your phone, or reject it here."
+        return (
+            f"{needs}, and this ask is not in DocChain, where a phone could sign it, "
+            "so it can only be rejected."
+        )
+
+    def _raised_with(self, req_id: str) -> tuple[AskStamp, str] | None:
+        """The stamp and tool of the request ``req_id`` names while it waits."""
+        entry = self._store.entry(req_id)
+        if entry is not None:
+            execution = getattr(entry.req, "tool_execution", None)
+            tool = str(getattr(execution, "tool_name", "") or "")
+            if entry.request is not None:
+                return AskStamp.of_request(entry.request), entry.request.tool_name or tool
+            args = dict(getattr(execution, "tool_args", None) or {})
+            return AskStamp.raise_for(tool, args), tool
+        sub = self._session.sub_agent_hitl.pending.entry(req_id)
+        if sub is not None and not sub.event.is_set():
+            return sub.raised_with, sub.tool_name
+        return None
+
+    @staticmethod
+    def _in_docchain(req_id: str) -> bool:
+        """Whether the ask is kept to publish to DocChain, where the person's phone can sign it."""
+        approvals = DocChainApprovals.current()
+        return approvals is not None and approvals.store.get(req_id) is not None
 
     def _edit_refusal(self, d: msg.HITLDecision, requirement: Any) -> str:
         """Why ``d``'s edit may not run, or ``""``."""

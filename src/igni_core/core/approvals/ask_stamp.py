@@ -72,6 +72,11 @@ class AskStamp(BaseModel):
             signed_from_tier=request.signed_from_tier,
         )
 
+    @property
+    def needs_a_signature(self) -> bool:
+        """Whether only a decision signed on the person's phone may allow the call (CORE-6)."""
+        return self.signed_from_tier is not None and self.tier >= self.signed_from_tier
+
     @classmethod
     def new_nonce(cls) -> str:
         """Fresh random bytes, base64url without padding."""

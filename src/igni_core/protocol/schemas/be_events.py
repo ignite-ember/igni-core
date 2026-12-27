@@ -324,8 +324,11 @@ class HITLRequest(Message):
             "From which tier the organisation's group pack wants a decision signed on the "
             "person's phone (`approvals.require_signed_from_tier`). Fixed when the request is "
             "raised, as `tier` is. A request published to DocChain carries it, and DocChain "
-            "refuses an unsigned decision on it from that tier up. Null: no tier needs a "
-            "signature."
+            "refuses an unsigned decision on it from that tier up. From that tier up igni allows "
+            "the call only on a decision signed on the phone, read from DocChain: a window's "
+            "`confirm` is refused with `signature_required`, and its `reject` still stops the "
+            "call, so a window shows the person their phone in place of its approve button. "
+            "Null: no tier needs a signature."
         ),
     )
 
@@ -668,8 +671,11 @@ class Error(Message):
             "ended, or another client answered it first; nothing ran); `edit_refused` when an "
             "answer's `edited_args` were refused (the request is not editable, the arguments do "
             "not fit the tool, or the rules refuse the edited call; nothing was answered and the "
-            "request keeps waiting). Empty for every other error; other values may appear, "
-            "treat them as unknown."
+            "request keeps waiting); `signature_required` when an answer allowed a request at or "
+            "above its `signed_from_tier`, which only a decision signed on the person's phone "
+            "allows (a window may still reject it; nothing was answered and the request keeps "
+            "waiting). Empty for every other error; other values may appear, treat them as "
+            "unknown."
         ),
     )
 
