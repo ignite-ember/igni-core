@@ -188,10 +188,13 @@ again.
 
 ## Gaps
 
-- Reading phone keys (CORE-11): SRV-2's route answers only a registered
-  service's token (`require_service`), so a person's igni is refused, and
-  every approval at the signing tier waits until igni server lets it read
-  them.
+- Reading phone keys (CORE-11): igni server answers a person's own session
+  for their own keys and their group's named approvers', and a 404 for
+  anyone else (igni server's
+  `feat/a-persons-igni-reads-its-approvers-phone-keys`, with SRV-14). An
+  app's or a space's VM is refused (401), which igni takes as igni server
+  being unavailable, so an app's or a space's ask at the signing tier never
+  runs.
 - A window's answer is not in DocChain's ledger. DocChain takes a decision
   only from an approver who did not write the version, and igni writes the
   ask as the person, or as an app, which is no approver; so the CORE-6 issue's
