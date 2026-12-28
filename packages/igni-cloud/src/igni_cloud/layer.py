@@ -12,7 +12,10 @@ installs it when the image sets ``IGNI_PROFILE=cloud`` — for the backend,
 * **settings** — only the image's (command line, and the managed policy
   the node agent writes to ``/run/igni/managed-settings.yaml``) and igni
   server's (group policy); nothing under ``~/.igni`` or the workspace;
-* **state** — must be in ``IGNI_DATABASE_URL``;
+* **state** — must be in ``IGNI_DATABASE_URL``, and what someone wrote
+  is sealed there under the life's rows key, which Fleet hands the VM
+  (``IGNI_ROWS_KEY_FILE``): without it no producer database opens
+  (:mod:`igni_cloud.storage.sealed_columns`);
 * **the extension listing** — the priority and group igni server sends are
   kept in the process, never written;
 * **MCP approvals** — offered by group policy, approved by the person on
@@ -56,6 +59,7 @@ from igni_cloud.guest.paths import GuestPaths
 from igni_cloud.logs import StdoutLog
 from igni_cloud.mcp_approvals import CloudMcpApprovals
 from igni_cloud.server_decisions import ServerDecisions
+from igni_cloud.storage.sealed_columns import SealedRows
 from igni_core.core.decisions.endpoints import DecisionsEndpoint
 from igni_core.core.layer import BackendHooks, Layer
 from igni_core.core.mcp.approval import McpApprovalPolicy
@@ -69,6 +73,8 @@ class CloudLayer(Layer):
         self._credentials = EnvironmentCredentials()
         #: The process's standard output: the guest contract holds its writer after a restore.
         self._logs = StdoutLog()
+        #: The seal on the life's rows, read from its key the first time a database opens.
+        self._rows: SealedRows | None = None
 
     @property
     def logs(self) -> StdoutLog:
@@ -92,6 +98,13 @@ class CloudLayer(Layer):
 
     def requires_database(self) -> bool:
         return True
+
+    def row_seal(self) -> SealedRows:
+        # Fleet hands every VM its life's rows key; igni writes no row it
+        # cannot seal, so a VM without one opens no database (raises).
+        if self._rows is None:
+            self._rows = SealedRows.from_env()
+        return self._rows
 
     def keeps_listing_in_files(self) -> bool:
         return False

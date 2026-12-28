@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     from igni_core.backend.observed_transport import ObservedTransport
     from igni_core.backend.session_orchestrator import SessionOrchestrator
     from igni_core.core.auth.credentials import CredentialSource
+    from igni_core.core.db.content import ColumnSeal
     from igni_core.core.db.scope import Tenant
     from igni_core.core.decisions.endpoints import DecisionsEndpoint
     from igni_core.core.mcp.approval import McpApprovalPolicy
@@ -150,6 +151,13 @@ class Layer:
     def requires_database(self) -> bool:
         """State must be in a shared database (``IGNI_DATABASE_URL``)."""
         return False
+
+    def row_seal(self) -> ColumnSeal | None:
+        """What seals the sealable columns in a shared database
+        (:mod:`igni_core.core.db.content`); ``None`` keeps them as written.
+        Asked before the first scoped database opens; a layer that must
+        seal and cannot raises, and no database opens."""
+        return None
 
     def keeps_listing_in_files(self) -> bool:
         """The extension priority and group igni server lists are kept in files for the next start."""

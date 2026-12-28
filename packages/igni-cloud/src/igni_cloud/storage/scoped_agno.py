@@ -18,12 +18,19 @@ migrations still apply.
 
 Agno's other tables — metrics, evals, knowledge, traces, spans,
 schedules, approvals — are not scoped. igni does not write them.
+
+In the cloud the content of the tables it does use is sealed under the
+life's rows key (:class:`~igni_cloud.storage.sealed_columns.SealedRows`):
+each table is sealed as it is looked up, and the few queries Agno runs
+on a content column inside the database are done by
+:class:`~igni_cloud.storage.sealed_agno.SealedAgno` instead.
 """
 
 from __future__ import annotations
 
 import copy
 import json
+import logging
 from typing import Any, ClassVar
 
 from agno.db.base import SessionType
@@ -38,9 +45,13 @@ from igni_cloud.storage.agno_table_cache import AgnoTableCache, AgnoTableKey
 from igni_cloud.storage.cached_run_rows import CachedRunRows
 from igni_cloud.storage.run_rows_cache import RunRowsCache
 from igni_cloud.storage.scoped_session_ids import AgnoRow, AgnoRun, ScopedSessionIds
+from igni_cloud.storage.sealed_agno import SealedAgno
+from igni_cloud.storage.sealed_columns import SealedRows
 from igni_core.core.db.scope import StorageScope
 from igni_core.core.session.persistence.run_counts import RunCounts
 from igni_core.core.session.schemas import SessionRunCount
+
+logger = logging.getLogger(__name__)
 
 
 class ScopedAsyncPostgresDb(AsyncPostgresDb):
@@ -110,12 +121,14 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
             table_type=table_type,
             name=str(getattr(self, attribute, "")),
         )
-        known = self._tables.get(key)
-        if known is not None:
-            return known
-        table = await super()._get_table(table_type, create_table_if_not_found)
-        if table is not None:
-            self._tables.remember(key, table)
+        table = self._tables.get(key)
+        if table is None:
+            table = await super()._get_table(table_type, create_table_if_not_found)
+            if table is not None:
+                self._tables.remember(key, table)
+        sealed = SealedRows.current()
+        if table is not None and sealed is not None:
+            sealed.seal_agno_table(table_type, table)
         return table
 
     # ── Sessions ──────────────────────────────────────────────────
@@ -167,6 +180,11 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         include_runs: bool = True,
         filter_expr: dict[str, Any] | None = None,
     ) -> list[Session] | tuple[list[AgnoRow], int]:
+        if SealedRows.current() is not None and (session_name is not None or filter_expr):
+            # Both match the session's data inside the database, which is sealed.
+            raise ValueError(
+                "the sessions' data is sealed: read the sessions, then match their names"
+            )
         found = await super().get_sessions(
             session_type=session_type,
             user_id=self._scoped_user_id,
@@ -194,15 +212,28 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         user_id: str | None = None,
         deserialize: bool | None = True,
     ) -> Session | AgnoRow | None:
-        return self._session_ids.plain_found_session(
-            await super().rename_session(
+        if SealedRows.current() is None:
+            renamed = await super().rename_session(
                 self.stored_id(session_id),
                 session_type,
                 session_name,
                 user_id=self._scoped_user_id,
                 deserialize=deserialize,
             )
-        )
+        else:
+            try:
+                renamed = await SealedAgno.rename_session(
+                    self,
+                    session_id=self.stored_id(session_id),
+                    session_type=session_type,
+                    session_name=session_name,
+                    user_id=self._scoped_user_id,
+                    deserialize=deserialize,
+                )
+            except Exception as exc:  # noqa: BLE001 — Agno's own rename answers None on any error
+                logger.error("Exception renaming session: %s", exc)
+                renamed = None
+        return self._session_ids.plain_found_session(renamed)
 
     async def upsert_session(
         self, session: Session, deserialize: bool | None = True
@@ -292,6 +323,15 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         user_id: str | None = None,
         expected_status: str = "PENDING",
     ) -> bool:
+        if SealedRows.current() is not None:
+            return await SealedAgno.cancel_pending_run(
+                self,
+                run_id=run_id,
+                session_id=self.stored_id(session_id),
+                reason=reason,
+                user_id=self._scoped_user_id,
+                expected_status=expected_status,
+            )
         return await super().cancel_pending_run(
             run_id,
             session_id=self.stored_id(session_id),
@@ -359,6 +399,8 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         await super().delete_user_memories(memory_ids, user_id=self._scoped_user_id)
 
     async def get_all_memory_topics(self, user_id: str | None = None) -> list[str]:
+        if SealedRows.current() is not None:
+            return await SealedAgno.memory_topics(self, user_id=self._scoped_user_id)
         return await super().get_all_memory_topics(user_id=self._scoped_user_id)
 
     async def get_user_memory(
@@ -384,6 +426,25 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
         sort_order: str | None = None,
         deserialize: bool | None = True,
     ) -> list[UserMemory] | tuple[list[AgnoRow], int]:
+        if SealedRows.current() is not None and (topics is not None or search_content is not None):
+            # Agno matches both inside the database, where they are sealed: every memory, matched here.
+            found = await super().get_user_memories(
+                user_id=self._scoped_user_id,
+                agent_id=agent_id,
+                team_id=team_id,
+                sort_by=sort_by,
+                sort_order=sort_order,
+                deserialize=False,
+            )
+            assert isinstance(found, tuple)
+            return SealedAgno.page_of_memories(
+                found,
+                topics=topics,
+                search_content=search_content,
+                limit=limit,
+                page=page,
+                deserialize=deserialize,
+            )
         return await super().get_user_memories(
             user_id=self._scoped_user_id,
             agent_id=agent_id,
@@ -396,6 +457,40 @@ class ScopedAsyncPostgresDb(AsyncPostgresDb):
             sort_order=sort_order,
             deserialize=deserialize,
         )
+
+    # ── Learnings ─────────────────────────────────────────────────
+
+    async def search_learnings(
+        self,
+        query: str,
+        learning_type: str | None = None,
+        user_id: str | None = None,
+        agent_id: str | None = None,
+        team_id: str | None = None,
+        workflow_id: str | None = None,
+        session_id: str | None = None,
+        namespace: str | None = None,
+        entity_id: str | None = None,
+        entity_type: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        filters = {
+            "learning_type": learning_type,
+            "user_id": user_id,
+            "agent_id": agent_id,
+            "team_id": team_id,
+            "workflow_id": workflow_id,
+            "session_id": session_id,
+            "namespace": namespace,
+            "entity_id": entity_id,
+            "entity_type": entity_type,
+        }
+        if SealedRows.current() is not None:
+            # Agno matches the text inside the database, where it is sealed.
+            return await SealedAgno.search_learnings(
+                self, query=query, filters=filters, limit=limit
+            )
+        return await super().search_learnings(query, limit=limit, **filters)
 
     async def get_user_memory_stats(
         self, limit: int | None = None, page: int | None = None, user_id: str | None = None

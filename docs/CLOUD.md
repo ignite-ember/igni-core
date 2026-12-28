@@ -714,6 +714,66 @@ igni inside a VM is buggy or compromised:
   round trip as the admin role and 165 µs as a producer role — the policy
   is a one-time filter over the same index scan.
 
+**Sealed rows.** Row-level security keeps producers apart; it does not
+keep the database's own readers out — an admin, a backup, whoever holds
+a copy. So everything someone wrote is sealed before it reaches
+PostgreSQL, under a key Fleet keeps per producer life, and nobody without
+that key reads it, the database's superuser included:
+
+- *What is sealed:* every column of igni's declared `SealableText` or
+  `SealableString` (`core/db/content.py`: messages, queued and received
+  text, approvals' requests and results, schedules' prompts, results and
+  arguments, loop prompts, command lines, memory files, client state,
+  extension settings, service titles and posts, notifications, folders, a
+  session's model, an upload's filename), the content columns of Agno's
+  sessions, runs, memories and learnings (`session_data`, `run_data`,
+  `memory`, `topics`, `content`, …), and every upload's bytes. What rows
+  are found, kept apart, keyed and sorted by stays as it is: ids, `org`,
+  `producer`, `project` (already a hash), Agno's `user_id`, times,
+  statuses, kinds, sizes. A test fails when a text column of igni's is
+  neither sealable nor named as a key.
+- *How:* AES-256-GCM, a fresh 96-bit nonce per value, the column
+  (`<table>.<column>`) as additional data so a value moved to another
+  column does not open; values over 512 bytes are compressed first.
+  A sealed value is `igni.s1.` and URL-safe base64 — Agno's JSON columns
+  hold it as a JSON string, so a `jsonb_set` on it fails rather than
+  adding a plaintext key. Uploads are sealed in 64 KiB frames bound to
+  the upload, their index and the last one, so nothing can be reordered
+  or cut short. The AES key is HKDF-SHA256 of the life's rows key
+  (`igni_cloud/storage/row_seal.py`).
+- *The key:* Fleet makes a **rows key** per producer incarnation (64
+  random bytes), wrapped by a key-service key of its own (Transit,
+  Cloud KMS, AWS KMS or Key Vault), and writes it into the VM's run
+  directory at every start (`/run/igni/rows.key`, `IGNI_ROWS_KEY_FILE`).
+  The cloud layer opens no producer database without it: the first
+  scoped open raises, so nothing is ever written unsealed. A separate
+  key rather than the VM's volume key because the rows outlive the VM: a
+  reset after inactivity destroys the VM's keys and keeps the rows, and
+  a person's removal destroys the volume and keeps the rows for the org's
+  retention period.
+- *Erasure:* erasing a life (`igni-cloud db erase-producer`, then Fleet
+  destroying the rows key's key-service key) leaves nothing readable —
+  not the rows, and not any copy of them in a backup taken before.
+- *Export:* during retention the node agent hands the rows key to
+  `igni-cloud db export-producer --rows-key-file <file>`, and the archive
+  is plaintext; without the key, an export of sealed rows is refused.
+- *Inside the database:* nothing operates on a sealed column any more.
+  The few queries that did — renaming a session and cancelling a run
+  (`jsonb_set`), searching memories, topics and learnings (`ILIKE`),
+  grouping a person's folders — read the rows, change or match them in
+  igni and write them back (`igni_cloud/storage/sealed_agno.py`,
+  `SessionDirectoryStore.folders`). Agno's search of sessions by name is
+  refused while sealed; igni searches its chats itself.
+- *Rows from before sealing* read as they are (no prefix) and are sealed
+  the next time they are written; a pass that seals what is still plain
+  is not built yet.
+- *Not hidden:* how many rows a life has, their sizes, ids and times,
+  and which columns are empty. A database writer can swap two sealed
+  values of the same column within a life (the additional data names the
+  column, not the row).
+- *The desktop* seals nothing: its database is the person's own file,
+  and it has no VM to hold a key.
+
 **Provisioning contract** (for the node agent and igni server, build
 plan steps 3 and 5). With the org database's admin URL:
 

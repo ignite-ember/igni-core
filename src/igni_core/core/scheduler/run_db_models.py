@@ -6,10 +6,11 @@ import json
 import logging
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, Index, Integer, String, Text, false
+from sqlalchemy import Boolean, DateTime, Index, Integer, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableText
 from igni_core.core.db.scope import ScopedColumns
 from igni_core.core.scheduler.run_mode import TaskRunMode
 from igni_core.core.scheduler.run_outcome import RunOutcome
@@ -29,12 +30,12 @@ class ScheduledRunModel(ScopedColumns, Base):
     task_id: Mapped[str] = mapped_column(String, nullable=False)
     occurrence_id: Mapped[str] = mapped_column(String, nullable=False, server_default="")
     session_id: Mapped[str] = mapped_column(String, nullable=False)
-    title: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    title: Mapped[str] = mapped_column(SealableText, nullable=False, server_default="")
     #: Naive UTC, as every instant in this table.
     fired_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
     outcome: Mapped[str] = mapped_column(String, nullable=False, server_default="running")
-    detail: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    detail: Mapped[str] = mapped_column(SealableText, nullable=False, server_default="")
     input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     mode: Mapped[str] = mapped_column(String, nullable=False, server_default="default")
@@ -46,7 +47,7 @@ class ScheduledRunModel(ScopedColumns, Base):
     retry_of: Mapped[str] = mapped_column(String, nullable=False, server_default="")
     workflow_run_id: Mapped[str] = mapped_column(String, nullable=False, server_default="")
     #: The names of the only secrets the run got, as a JSON list; null for all.
-    secrets: Mapped[str | None] = mapped_column(Text, nullable=True)
+    secrets: Mapped[str | None] = mapped_column(SealableText, nullable=True)
 
     @classmethod
     def from_run(cls, run: ScheduledRun) -> ScheduledRunModel:

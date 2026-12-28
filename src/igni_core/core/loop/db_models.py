@@ -24,13 +24,13 @@ from sqlalchemy import (
     Integer,
     PrimaryKeyConstraint,
     String,
-    Text,
     UniqueConstraint,
     false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableText
 from igni_core.core.db.scope import ScopedColumns
 
 
@@ -48,7 +48,7 @@ class LoopStateModel(ScopedColumns, Base):
 
     id: Mapped[int] = mapped_column(Integer, nullable=False)
     run_id: Mapped[str] = mapped_column(String, nullable=False)
-    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    prompt: Mapped[str] = mapped_column(SealableText, nullable=False)
     iteration_index: Mapped[int] = mapped_column(Integer, nullable=False)
     iterations_remaining: Mapped[int] = mapped_column(Integer, nullable=False)
     # See :class:`LoopState` for the explicit-vs-implicit cap
@@ -70,6 +70,6 @@ class LoopProgressModel(ScopedColumns, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     run_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
     key: Mapped[str] = mapped_column(String, nullable=False)
-    value: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    value: Mapped[str] = mapped_column(SealableText, nullable=False, server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)

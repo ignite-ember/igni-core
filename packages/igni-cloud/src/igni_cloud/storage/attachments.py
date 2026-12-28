@@ -5,6 +5,12 @@ functions, inside one transaction — so a failed upload leaves neither a
 row nor an orphaned object behind — and a chunk at a time, so an upload
 is never held whole in memory. Named ``attachment:<id>``; a reader asks
 :meth:`LargeObjectAttachments.local_path` for a readable copy.
+
+In the cloud an upload's bytes are sealed under the life's rows key
+(:class:`~igni_cloud.storage.row_seal.RowSeal`, in frames) and its
+filename with the row's other content; ``size`` stays the plaintext
+size. An upload written before sealing is read as it is: its object is
+exactly ``size`` bytes long, a sealed one longer.
 """
 
 from __future__ import annotations
@@ -16,6 +22,8 @@ from pathlib import Path
 
 from sqlalchemy import delete, select, text
 
+from igni_cloud.storage.row_seal import RowSeal, SealBroken
+from igni_cloud.storage.sealed_columns import SealedRows
 from igni_core.core.db.database import Database
 from igni_core.core.db.urls import Dialect
 from igni_core.core.utils.attachment_store import AttachmentModel, Attachments, StoredAttachment
@@ -38,18 +46,28 @@ class LargeObjectAttachments(Attachments):
     def save(self, session_id: str, filename: str, chunks: Iterable[bytes]) -> StoredAttachment:
         attachment_id = uuid.uuid4().hex
         size = 0
+
+        def counted() -> Iterator[bytes]:
+            nonlocal size
+            for chunk in chunks:
+                if chunk:
+                    size += len(chunk)
+                    yield chunk
+
+        sealed = SealedRows.current()
+        written: Iterable[bytes] = (
+            counted()
+            if sealed is None
+            else sealed.seal.seal_frames(RowSeal.upload(attachment_id), counted())
+        )
         with self._db.sync_session() as session, session.begin():
             connection = session.connection()
             oid = int(connection.scalar(text("SELECT lo_create(0)")))
             fd = connection.scalar(
                 text("SELECT lo_open(:oid, :mode)"), {"oid": oid, "mode": self._INV_WRITE}
             )
-            for chunk in chunks:
-                if chunk:
-                    connection.execute(
-                        text("SELECT lowrite(:fd, :data)"), {"fd": fd, "data": chunk}
-                    )
-                    size += len(chunk)
+            for chunk in written:
+                connection.execute(text("SELECT lowrite(:fd, :data)"), {"fd": fd, "data": chunk})
             connection.execute(text("SELECT lo_close(:fd)"), {"fd": fd})
             session.add(
                 AttachmentModel(
@@ -111,13 +129,30 @@ class LargeObjectAttachments(Attachments):
             fd = connection.scalar(
                 text("SELECT lo_open(:oid, :mode)"), {"oid": row.oid, "mode": self._INV_READ}
             )
-            while True:
-                chunk = connection.scalar(
-                    text("SELECT loread(:fd, :size)"), {"fd": fd, "size": self.CHUNK}
+            length = int(connection.scalar(text("SELECT lo_lseek64(:fd, 0, 2)"), {"fd": fd}))
+            connection.execute(text("SELECT lo_lseek64(:fd, 0, 0)"), {"fd": fd})
+
+            def read(size: int) -> Iterator[bytes]:
+                while True:
+                    chunk = connection.scalar(
+                        text("SELECT loread(:fd, :size)"), {"fd": fd, "size": size}
+                    )
+                    if not chunk:
+                        return
+                    yield bytes(chunk)
+
+            if length == row.size:
+                # Written before sealing: the bytes as they are.
+                yield from read(self.CHUNK)
+            else:
+                sealed = SealedRows.current()
+                if sealed is None:
+                    raise SealBroken(f"{ref}: sealed, and this process has no rows key")
+                if length != sealed.seal.sealed_size(row.size):
+                    raise SealBroken(f"{ref}: {length} bytes stored for {row.size}")
+                yield from sealed.seal.open_frames(
+                    RowSeal.upload(row.id), read(sealed.seal.frame_size(RowSeal.FRAME))
                 )
-                if not chunk:
-                    break
-                yield bytes(chunk)
             connection.execute(text("SELECT lo_close(:fd)"), {"fd": fd})
 
     def delete(self, ref: str) -> bool:

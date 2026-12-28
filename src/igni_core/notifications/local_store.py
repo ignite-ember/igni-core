@@ -22,10 +22,11 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import Index, String, Text, UniqueConstraint, delete, func, select, update
+from sqlalchemy import Index, String, UniqueConstraint, delete, func, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableText
 from igni_core.core.db.database import Database
 from igni_core.core.db.locator import StorageLocator
 from igni_core.core.db.scope import ScopedColumns
@@ -51,10 +52,10 @@ class LocalNotificationModel(ScopedColumns, Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     source: Mapped[str] = mapped_column(String, nullable=False)
     kind: Mapped[str] = mapped_column(String, nullable=False)
-    title: Mapped[str] = mapped_column(Text, nullable=False)
-    body: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(SealableText, nullable=False)
+    body: Mapped[str] = mapped_column(SealableText, nullable=False)
     #: :class:`NotificationTarget` as JSON.
-    target: Mapped[str] = mapped_column(Text, nullable=False)
+    target: Mapped[str] = mapped_column(SealableText, nullable=False)
     event_key: Mapped[str] = mapped_column(String, nullable=False)
     #: ISO 8601 in UTC — sorts as it reads, and keeps its offset.
     created_at: Mapped[str] = mapped_column(String, nullable=False)

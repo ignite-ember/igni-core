@@ -25,6 +25,7 @@ from sqlalchemy import Integer, PrimaryKeyConstraint, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableString
 from igni_core.core.db.database import Database
 from igni_core.core.db.scope import ScopedColumns
 from igni_core.core.db.upsert import ConflictInsert
@@ -41,7 +42,7 @@ class SessionPreferenceModel(ScopedColumns, Base):
     )
 
     session_id: Mapped[str] = mapped_column(String, nullable=False)
-    model_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    model_name: Mapped[str | None] = mapped_column(SealableString, nullable=True)
     updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 

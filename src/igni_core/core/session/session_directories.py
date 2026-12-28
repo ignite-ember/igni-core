@@ -20,10 +20,11 @@ import logging
 import time
 from pathlib import Path
 
-from sqlalchemy import Integer, PrimaryKeyConstraint, String, Text, func, select
+from sqlalchemy import Integer, PrimaryKeyConstraint, String, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableText
 from igni_core.core.db.database import Database
 from igni_core.core.db.locator import StorageLocator
 from igni_core.core.db.scope import ScopedColumns
@@ -40,7 +41,7 @@ class SessionDirectoryModel(ScopedColumns, Base):
     )
 
     session_id: Mapped[str] = mapped_column(String, nullable=False)
-    project_dir: Mapped[str] = mapped_column(Text, nullable=False)
+    project_dir: Mapped[str] = mapped_column(SealableText, nullable=False)
     updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
@@ -97,17 +98,19 @@ class SessionDirectoryStore:
 
     def folders(self) -> list[str]:
         """Every folder a session was recorded in, the most recently used first."""
+        # Grouped here, not by the database: in the cloud the folder is
+        # sealed (``core/db/content.py``), and two seals of one folder differ.
         try:
             with self._db.sync_session() as session:
-                latest = func.max(SessionDirectoryModel.updated_at)
-                return list(
-                    session.scalars(
-                        select(SessionDirectoryModel.project_dir)
-                        .where(self._db.scope.tenant_where(SessionDirectoryModel))
-                        .group_by(SessionDirectoryModel.project_dir)
-                        .order_by(latest.desc(), SessionDirectoryModel.project_dir)
-                    )
-                )
+                rows = session.execute(
+                    select(
+                        SessionDirectoryModel.project_dir, SessionDirectoryModel.updated_at
+                    ).where(self._db.scope.tenant_where(SessionDirectoryModel))
+                ).all()
         except Exception as exc:
             logger.debug("folders failed: %s", exc)
             return []
+        latest: dict[str, int] = {}
+        for folder, updated_at in rows:
+            latest[folder] = max(latest.get(folder, updated_at), updated_at)
+        return sorted(latest, key=lambda folder: (-latest[folder], folder))

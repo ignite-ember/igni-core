@@ -39,10 +39,11 @@ from pathlib import Path
 from typing import Any, overload
 
 from agno.db.base import SessionType
-from sqlalchemy import BigInteger, Index, String, Text, delete, select, update
+from sqlalchemy import BigInteger, Index, String, delete, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableText
 from igni_core.core.db.database import Database
 from igni_core.core.db.scope import ScopedColumns
 from igni_core.core.hooks.queue.schemas import TakenMessage
@@ -66,7 +67,7 @@ class QueuedMessageModel(ScopedColumns, Base):
     session_id: Mapped[str] = mapped_column(String, nullable=False)
     #: Order within the session: nanoseconds when queued.
     seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    text: Mapped[str] = mapped_column(Text, nullable=False)
+    text: Mapped[str] = mapped_column(SealableText, nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False, server_default="waiting")
 
 

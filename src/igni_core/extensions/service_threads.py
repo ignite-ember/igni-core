@@ -18,10 +18,11 @@ from __future__ import annotations
 import time
 
 from pydantic import BaseModel
-from sqlalchemy import BigInteger, PrimaryKeyConstraint, String, Text, delete, select
+from sqlalchemy import BigInteger, PrimaryKeyConstraint, String, delete, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableString, SealableText
 from igni_core.core.db.database import Database
 from igni_core.core.db.scope import ScopedColumns
 
@@ -38,7 +39,7 @@ class ServiceThreadModel(ScopedColumns, Base):
     #: The service's key; empty for the extension's own chat.
     thread: Mapped[str] = mapped_column(String, nullable=False)
     session_id: Mapped[str] = mapped_column(String, nullable=False)
-    title: Mapped[str] = mapped_column(String, nullable=False, default="")
+    title: Mapped[str] = mapped_column(SealableString, nullable=False, default="")
     #: Unix milliseconds.
     created_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
@@ -116,7 +117,7 @@ class HeldPostModel(ScopedColumns, Base):
     extension_id: Mapped[str] = mapped_column(String, nullable=False)
     #: The service that sent it.
     client_id: Mapped[str] = mapped_column(String, nullable=False)
-    text: Mapped[str] = mapped_column(Text, nullable=False)
+    text: Mapped[str] = mapped_column(SealableText, nullable=False)
     #: Unix milliseconds.
     held_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
 

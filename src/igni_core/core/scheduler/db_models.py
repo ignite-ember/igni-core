@@ -17,10 +17,11 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Index, Integer, String, Text
+from sqlalchemy import DateTime, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableString, SealableText
 from igni_core.core.db.scope import ScopedColumns
 from igni_core.core.scheduler.cron import CronSchedule
 from igni_core.core.scheduler.models import ScheduledTask, TaskStatus
@@ -36,13 +37,13 @@ class ScheduledTaskModel(ScopedColumns, Base):
     __table_args__ = (Index("ix_scheduler_tasks_scope", "org", "producer", "project"),)
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    description: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(SealableText, nullable=False)
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False, server_default="pending")
-    result: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    error: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    recurrence: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    result: Mapped[str] = mapped_column(SealableText, nullable=False, server_default="")
+    error: Mapped[str] = mapped_column(SealableText, nullable=False, server_default="")
+    recurrence: Mapped[str] = mapped_column(SealableText, nullable=False, server_default="")
     series_id: Mapped[str] = mapped_column(String, nullable=False, server_default="")
     permission_mode: Mapped[str] = mapped_column(String, nullable=False, server_default="default")
     time_zone: Mapped[str] = mapped_column(String, nullable=False, server_default="")
@@ -50,14 +51,14 @@ class ScheduledTaskModel(ScopedColumns, Base):
     due_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False), nullable=False, default=lambda ctx: _due_at_of(ctx)
     )
-    workflow: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    workflow: Mapped[str] = mapped_column(SealableString, nullable=False, server_default="")
     #: The workflow's input, as JSON.
-    workflow_args: Mapped[str] = mapped_column(Text, nullable=False, server_default="{}")
+    workflow_args: Mapped[str] = mapped_column(SealableText, nullable=False, server_default="{}")
     retries: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     attempt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     retry_of: Mapped[str] = mapped_column(String, nullable=False, server_default="")
     #: The only secrets the task's runs get, as a JSON list; null for all.
-    secrets: Mapped[str | None] = mapped_column(Text, nullable=True)
+    secrets: Mapped[str | None] = mapped_column(SealableText, nullable=True)
 
     # ── Mapping ───────────────────────────────────────────────────
 

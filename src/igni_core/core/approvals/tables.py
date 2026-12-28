@@ -8,10 +8,11 @@ finished calls of a turn whose spawn waits on a person.
 
 from __future__ import annotations
 
-from sqlalchemy import Index, Integer, PrimaryKeyConstraint, String, Text
+from sqlalchemy import Index, Integer, PrimaryKeyConstraint, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableString, SealableText
 from igni_core.core.db.scope import ScopedColumns
 
 
@@ -29,10 +30,10 @@ class WaitingApprovalModel(ScopedColumns, Base):
     run_id: Mapped[str] = mapped_column(String, nullable=False, server_default="")
     origin: Mapped[str] = mapped_column(String, nullable=False)
     #: ``RunRequirement.to_dict()`` as JSON.
-    requirement: Mapped[str] = mapped_column(Text, nullable=False)
+    requirement: Mapped[str] = mapped_column(SealableText, nullable=False)
     #: The :class:`msg.HITLRequest` the window was shown, as JSON; empty
     #: for an auto-resolved requirement, which nobody is shown.
-    request: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    request: Mapped[str] = mapped_column(SealableText, nullable=False, server_default="")
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
@@ -50,9 +51,9 @@ class WaitingSpawnModel(ScopedColumns, Base):
     session_id: Mapped[str] = mapped_column(String, nullable=False)
     #: The sub-agent run's own Agno session.
     agent_session_id: Mapped[str] = mapped_column(String, nullable=False)
-    agent_name: Mapped[str] = mapped_column(String, nullable=False)
+    agent_name: Mapped[str] = mapped_column(SealableString, nullable=False)
     #: ``list[ParentCall]`` as JSON, nearest first.
-    parents: Mapped[str] = mapped_column(Text, nullable=False)
+    parents: Mapped[str] = mapped_column(SealableText, nullable=False)
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
@@ -68,7 +69,7 @@ class TurnResultModel(ScopedColumns, Base):
 
     run_id: Mapped[str] = mapped_column(String, nullable=False)
     tool_call_id: Mapped[str] = mapped_column(String, nullable=False)
-    result: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[str] = mapped_column(SealableText, nullable=False)
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 

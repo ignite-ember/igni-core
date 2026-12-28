@@ -27,10 +27,11 @@ import logging
 import time
 from pathlib import Path
 
-from sqlalchemy import Integer, PrimaryKeyConstraint, Text, delete, select, update
+from sqlalchemy import Integer, PrimaryKeyConstraint, delete, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableText
 from igni_core.core.db.database import Database
 from igni_core.core.db.locator import StorageLocator
 from igni_core.core.db.scope import ScopedColumns
@@ -62,7 +63,7 @@ class BackgroundProcessModel(ScopedColumns, Base):
     )
 
     pid: Mapped[int] = mapped_column(Integer, nullable=False)
-    cmd: Mapped[str] = mapped_column(Text, nullable=False)
+    cmd: Mapped[str] = mapped_column(SealableText, nullable=False)
     pgid: Mapped[int | None] = mapped_column(Integer, nullable=True)
     started_at: Mapped[int] = mapped_column(Integer, nullable=False)
     #: How it ended, and when. Null while it is still running — or,

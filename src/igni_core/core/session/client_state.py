@@ -31,10 +31,11 @@ from pathlib import Path
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Integer, PrimaryKeyConstraint, String, Text, delete, select
+from sqlalchemy import Integer, PrimaryKeyConstraint, String, delete, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableText
 from igni_core.core.db.database import Database
 from igni_core.core.db.locator import StorageLocator
 from igni_core.core.db.scope import ScopedColumns
@@ -60,7 +61,7 @@ class ClientStateModel(ScopedColumns, Base):
 
     client_id: Mapped[str] = mapped_column(String, nullable=False)
     key: Mapped[str] = mapped_column(String, nullable=False)
-    value: Mapped[str] = mapped_column(Text, nullable=False)
+    value: Mapped[str] = mapped_column(SealableText, nullable=False)
     updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 

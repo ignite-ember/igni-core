@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from igni_core.core.config.settings import Settings
 from igni_core.core.data_paths import global_db_path, state_db_path
+from igni_core.core.db.content import ContentSealing
 from igni_core.core.db.database import Database
 from igni_core.core.db.providers import SharedStorages
 from igni_core.core.db.scope import StorageScope, tenancy
@@ -79,8 +80,15 @@ class StorageLocator:
 
     def scope(self, project_dir: str | Path | None = None) -> StorageScope:
         """Whose rows: nobody's in particular on the desktop, the
-        signed-in producer's (in ``project_dir``) where they are shared."""
-        return tenancy.scope(shared=self.shared).for_project(project_dir)
+        signed-in producer's (in ``project_dir``) where they are shared.
+
+        Where they are shared, the layer seals their content first
+        (:class:`ContentSealing`): a layer that must and cannot raises
+        here, before anything is read or written."""
+        scope = tenancy.scope(shared=self.shared).for_project(project_dir)
+        if self.shared:
+            ContentSealing.ensure()
+        return scope
 
     def project_database(self, project_dir: str | Path | None = None) -> Database:
         """The database a project's state is in, scoped to the project."""

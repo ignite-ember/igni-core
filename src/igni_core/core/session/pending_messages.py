@@ -34,10 +34,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Final, Literal
 
-from sqlalchemy import ColumnElement, Index, Integer, String, Text, delete, select, update
+from sqlalchemy import ColumnElement, Index, Integer, String, delete, select, update
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableText
 from igni_core.core.db.database import Database
 from igni_core.core.db.scope import ScopedColumns
 
@@ -65,13 +66,13 @@ class ReceivedMessageModel(ScopedColumns, Base):
 
     message_id: Mapped[str] = mapped_column(String, primary_key=True)
     session_id: Mapped[str] = mapped_column(String, nullable=False)
-    text: Mapped[str] = mapped_column(Text, nullable=False)
+    text: Mapped[str] = mapped_column(SealableText, nullable=False)
     received_at: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False, server_default="pending")
     completed_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
     interrupted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
     interrupted_reason: Mapped[str | None] = mapped_column(String, nullable=True)
-    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(SealableText, nullable=True)
 
 
 # Wire / storage literals for the ``interrupted_reason`` column.

@@ -9,7 +9,11 @@ sees it. During retention an org admin may ask for a copy.
 * :meth:`ProducerData.export` writes a portable archive — a zip with
   ``manifest.json``, ``rows.jsonl`` (one row of one table per line) and
   ``attachments/<id>/<filename>`` (each upload's bytes) — read in one
-  repeatable-read snapshot, so the rows and files agree;
+  repeatable-read snapshot, so the rows and files agree. What the life's
+  rows key sealed (``docs/CLOUD.md`` §9, "Sealed rows") is opened with
+  the key the node agent hands over (``--rows-key-file``), so the archive
+  is readable; without the key an export of sealed rows is refused rather
+  than written as ciphertext;
 * :meth:`ProducerData.erase` deletes, in one transaction, every row of
   the incarnation in every igni table and in Agno's, unlinks its uploads'
   large objects and drops its role. Run again, it finds nothing and says
@@ -43,6 +47,7 @@ from sqlalchemy import Connection, text
 
 from igni_cloud.db.rls import AGNO_SCHEMA, ProducerRoles, RowLevelSecurity
 from igni_cloud.producer import ProducerIncarnation
+from igni_cloud.storage.row_seal import RowSeal, RowsKey, RowsKeyError, SealBroken
 from igni_core.core.db.urls import DatabaseUrl
 
 
@@ -142,6 +147,8 @@ class ExportManifest(BaseModel):
     #: Files under ``attachments/``.
     attachments: int = 0
     attachment_bytes: int = 0
+    #: Values and uploads that were sealed under the life's rows key, opened.
+    opened: int = 0
 
 
 class PortableJson:
@@ -208,8 +215,15 @@ class ProducerData:
             engine.dispose()
         return summary
 
-    def export(self, org: str, producer: ProducerIncarnation, out: Path) -> ExportManifest:
+    def export(
+        self,
+        org: str,
+        producer: ProducerIncarnation,
+        out: Path,
+        rows_key: RowsKey | None = None,
+    ) -> ExportManifest:
         scope = IncarnationScope(org=org, producer=producer)
+        opener = SealedExport(RowSeal(rows_key) if rows_key is not None else None)
         manifest = ExportManifest(
             org=org,
             producer=producer.producer.ref,
@@ -234,16 +248,34 @@ class ProducerData:
                             text(f"SELECT * FROM {table} WHERE {condition}"),  # noqa: S608
                             params,
                         )
+                        documents = SealedExport.json_columns(c, table)
                         for row in found.mappings():
-                            rows.write(PortableJson.line(table, dict(row)))
+                            opened = opener.row(table, dict(row), documents)
+                            rows.write(PortableJson.line(table, opened))
                             manifest.rows[table] = manifest.rows.get(table, 0) + 1
-                for attachment_id, filename, oid, _size in scope.uploads(c):
+                for attachment_id, filename, oid, size in scope.uploads(c):
+                    filename = opener.value(
+                        f"{scope.ATTACHMENTS}.filename", filename, document=False
+                    )
                     name = f"{self.ATTACHMENTS_DIR}/{attachment_id}/{Path(filename).name}"
+                    length = self._length(c, oid)
+                    chunks = (
+                        # Written before sealing: exactly its size, as it is.
+                        self._object(c, oid, self.CHUNK)
+                        if length == size
+                        else opener.upload(
+                            attachment_id,
+                            size,
+                            length,
+                            self._object(c, oid, RowSeal.FRAME + RowSeal.OVERHEAD),
+                        )
+                    )
                     with archive.open(name, "w", force_zip64=True) as target:
-                        for chunk in self._object(c, oid):
+                        for chunk in chunks:
                             target.write(chunk)
                             manifest.attachment_bytes += len(chunk)
                     manifest.attachments += 1
+                manifest.opened = opener.opened
                 archive.writestr(self.MANIFEST, manifest.model_dump_json(indent=2))
             os.replace(partial, out)
         except BaseException:
@@ -253,17 +285,85 @@ class ProducerData:
             engine.dispose()
         return manifest
 
-    def _object(self, c: Connection, oid: int) -> Iterator[bytes]:
+    @staticmethod
+    def _length(c: Connection, oid: int) -> int:
+        """A large object's length, in bytes."""
+        fd = c.scalar(text("SELECT lo_open(:oid, :mode)"), {"oid": oid, "mode": 0x40000})
+        try:
+            return int(c.scalar(text("SELECT lo_lseek64(:fd, 0, 2)"), {"fd": fd}))
+        finally:
+            c.execute(text("SELECT lo_close(:fd)"), {"fd": fd})
+
+    def _object(self, c: Connection, oid: int, size: int) -> Iterator[bytes]:
         offset = 0
         while True:
             chunk = c.scalar(
                 text("SELECT lo_get(:oid, :offset, :size)"),
-                {"oid": oid, "offset": offset, "size": self.CHUNK},
+                {"oid": oid, "offset": offset, "size": size},
             )
             if not chunk:
                 return
             yield bytes(chunk)
             offset += len(chunk)
+
+
+class SealedExport:
+    """Opens what the life's rows key sealed, for an export (:mod:`igni_cloud.storage.row_seal`)."""
+
+    def __init__(self, seal: RowSeal | None) -> None:
+        self._seal = seal
+        #: Values and uploads opened so far.
+        self.opened = 0
+
+    @staticmethod
+    def json_columns(c: Connection, table: str) -> frozenset[str]:
+        """``table``'s JSON columns (a qualified, quoted name): a sealed one holds a JSON string."""
+        return frozenset(
+            c.scalars(
+                text(
+                    "SELECT attname FROM pg_attribute WHERE attrelid = CAST(:t AS regclass) "
+                    "AND atttypid IN ('json'::regtype, 'jsonb'::regtype) AND NOT attisdropped"
+                ),
+                {"t": table},
+            )
+        )
+
+    @staticmethod
+    def bare(table: str) -> str:
+        """``waiting_approvals`` of ``public."waiting_approvals"``: the name a value is sealed for."""
+        return table.rsplit(".", 1)[-1].strip('"')
+
+    def row(self, table: str, row: dict[str, Any], documents: frozenset[str]) -> dict[str, Any]:
+        name = self.bare(table)
+        return {
+            column: self.value(f"{name}.{column}", value, document=column in documents)
+            for column, value in row.items()
+        }
+
+    def value(self, where: str, value: Any, *, document: bool) -> Any:
+        """``value`` opened when it is sealed (parsed back when its column holds JSON), else as it is."""
+        if not RowSeal.is_sealed(value):
+            return value
+        opened = self._required(where).open_text(where, value)
+        self.opened += 1
+        return json.loads(opened) if document else opened
+
+    def upload(
+        self, attachment_id: str, size: int, length: int, frames: Iterator[bytes]
+    ) -> Iterator[bytes]:
+        """A sealed upload's bytes, opened frame by frame."""
+        seal = self._required(f"upload {attachment_id}")
+        if length != seal.sealed_size(size):
+            raise SealBroken(f"upload {attachment_id}: {length} bytes stored for {size}")
+        yield from seal.open_frames(RowSeal.upload(attachment_id), frames)
+        self.opened += 1
+
+    def _required(self, where: str) -> RowSeal:
+        if self._seal is None:
+            raise RowsKeyError(
+                f"{where} is sealed under the life's rows key: export it with --rows-key-file"
+            )
+        return self._seal
 
 
 __all__ = [
@@ -273,4 +373,5 @@ __all__ = [
     "IncarnationScope",
     "PortableJson",
     "ProducerData",
+    "SealedExport",
 ]

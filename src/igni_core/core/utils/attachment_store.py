@@ -40,6 +40,7 @@ from sqlalchemy import BigInteger, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from igni_core.core.db.base import Base
+from igni_core.core.db.content import SealableString
 from igni_core.core.db.locator import StorageLocator
 from igni_core.core.db.providers import SharedStorages
 from igni_core.core.db.scope import ScopedColumns
@@ -56,7 +57,7 @@ class AttachmentModel(ScopedColumns, Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     session_id: Mapped[str] = mapped_column(String, nullable=False)
-    filename: Mapped[str] = mapped_column(String, nullable=False)
+    filename: Mapped[str] = mapped_column(SealableString, nullable=False)
     #: The large object's oid (PostgreSQL's ``oid`` is unsigned 32-bit).
     oid: Mapped[int] = mapped_column(BigInteger, nullable=False)
     size: Mapped[int] = mapped_column(BigInteger, nullable=False)

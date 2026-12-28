@@ -39,6 +39,7 @@ from click.decorators import FC
 from igni_cloud.db.producer_data import AdminCannotSeeRows, ProducerData
 from igni_cloud.db.rls import ProducerRoles
 from igni_cloud.producer import ProducerIncarnation, ProducerRef, UnknownProducer
+from igni_cloud.storage.row_seal import RowsKey, RowsKeyError, SealBroken
 from igni_core.core.db.urls import DatabaseUrl
 
 #: The variable that names the database (``StorageConfig.DATABASE_URL_ENV``).
@@ -134,15 +135,29 @@ def revoke_producer(org: str, producer: str, incarnation: str, database_url: str
     type=click.Path(dir_okay=False, writable=True, path_type=Path),
     help="The zip to write: manifest.json, rows.jsonl, attachments/",
 )
+@click.option(
+    "--rows-key-file",
+    default=None,
+    type=click.Path(dir_okay=False, exists=True, path_type=Path),
+    help="The life's rows key (128 hex characters), to open what it sealed; the node agent writes it",
+)
 @Options.database_url
 def export_producer(
-    org: str, producer: str, incarnation: str, out: Path, database_url: str | None
+    org: str,
+    producer: str,
+    incarnation: str,
+    out: Path,
+    rows_key_file: Path | None,
+    database_url: str | None,
 ) -> None:
     """Write an incarnation's data to a portable zip; print its manifest."""
     named = ProducerArgument.parse(producer, incarnation)
     try:
-        manifest = ProducerData(AdminUrl.resolve(database_url)).export(org, named, out)
-    except AdminCannotSeeRows as exc:
+        rows_key = RowsKey.from_file(rows_key_file) if rows_key_file is not None else None
+        manifest = ProducerData(AdminUrl.resolve(database_url)).export(
+            org, named, out, rows_key=rows_key
+        )
+    except (AdminCannotSeeRows, RowsKeyError, SealBroken) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(manifest.model_dump_json())
 

@@ -20,8 +20,10 @@ from typing import Any
 from sqlalchemy import Select, Table, Text, literal_column, select
 
 from igni_cloud.storage.kept_run_row import KeptRunRow
+from igni_cloud.storage.row_seal import RowSeal
 from igni_cloud.storage.run_rows_cache import RunRowsCache
 from igni_cloud.storage.run_rows_key import RunRowsKey
+from igni_cloud.storage.sealed_columns import SealedRows
 
 
 class CachedRunRows:
@@ -93,15 +95,24 @@ class CachedRunRows:
         if run_ids is not None:
             stmt = stmt.where(runs_table.c.run_id.in_(run_ids))
         result = await sess.execute(self._ordered(stmt, runs_table))
+        where = f"{runs_table.name}.run_data"
         return [
-            KeptRunRow(
-                run_id=run_id,
-                version=version,
-                # As Agno's own read hands it on.
-                text=run_data if isinstance(run_data, str) else json.dumps(run_data),
-            )
+            KeptRunRow(run_id=run_id, version=version, text=self._text(run_data, where))
             for run_id, version, run_data in result.fetchall()
         ]
+
+    @staticmethod
+    def _text(run_data: Any, where: str) -> str:
+        """The run's JSON text, as Agno's own read hands it on.
+
+        Read as text, a sealed run is the JSON string of its seal
+        (``core/db/content.py``): opened here, to the run's own JSON text.
+        """
+        text = run_data if isinstance(run_data, str) else json.dumps(run_data)
+        sealed = SealedRows.current()
+        if sealed is not None and text.startswith('"' + RowSeal.PREFIX):
+            return sealed.seal.open_text(where, json.loads(text))
+        return text
 
     @staticmethod
     def _version() -> Any:
