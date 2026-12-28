@@ -136,7 +136,7 @@ class _Backend:
         self.handled.append(text)
         yield msg.Info(text="answered")
 
-    async def maybe_auto_name_session(self) -> AutoNameResult:
+    async def maybe_auto_name_session(self, session_id: str = "") -> AutoNameResult:
         return AutoNameResult(ok=False, reason="already_named")
 
     async def list_sessions(self) -> Any:

@@ -373,7 +373,7 @@ class FakeSession:
     def consume_plan_research_flag(self) -> bool:
         return False
 
-    async def maybe_auto_name_session(self) -> Any:
+    async def maybe_auto_name_session(self, session_id: str = "") -> Any:
         return SimpleNamespace(ok=False, name="")
 
     # ── Runs ──────────────────────────────────────────────────────

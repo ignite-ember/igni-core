@@ -73,6 +73,10 @@ class AutoNameResult(BaseModel):
         "no_name_produced",
         "error",
     ] = "error"
+    #: The session the name is for: the one whose run ended, though a
+    #: ``/clear`` since has moved the backend on to a new one. Empty when
+    #: it was not set (the session now, then).
+    session_id: str = ""
 
 
 class ShutdownReport(BaseModel):
@@ -192,7 +196,7 @@ class DispatchedBackend(BackendLike, Protocol):
     async def toggle_mcp(self, server_name: str, connect: bool) -> msg.Info | msg.Error: ...
     async def cancel_run(self) -> bool: ...
     def consume_plan_research_flag(self) -> bool: ...
-    async def maybe_auto_name_session(self) -> AutoNameResult: ...
+    async def maybe_auto_name_session(self, session_id: str = "") -> AutoNameResult: ...
     async def get_chat_history(self, session_id: str) -> list[ChatTurn]: ...
 
 

@@ -151,7 +151,9 @@ class SessionsController:
             logger.debug("session list: could not read the paused sessions: %s", exc)
             return set()
 
-    async def maybe_auto_name_session(self, *, model_busy: bool = False) -> AutoNameResult:
+    async def maybe_auto_name_session(
+        self, *, model_busy: bool = False, session_id: str = ""
+    ) -> AutoNameResult:
         """Auto-generate a name for the current session if it has none.
 
         Returns a typed :class:`AutoNameResult` — the dispatcher
@@ -164,19 +166,27 @@ class SessionsController:
         :meth:`SessionPersistence.auto_name` — callers of this
         method never see the raw wrapped form. ``model_busy`` (a run
         is in progress) titles the session without asking the model.
+
+        ``session_id`` is the chat whose run ended, fixed by the
+        dispatcher when the run began: the person can ``/clear`` before
+        this starts, or while the model is asked, and the title is still
+        that chat's. Empty is the chat the session is on now.
         """
         persistence = self._session.persistence
+        session_id = session_id or persistence.session_id
         try:
-            existing = await persistence.get_name()
+            existing = await persistence.get_name(session_id)
             if existing:
                 return AutoNameResult(ok=False, name=existing, reason="already_named")
-            name = await persistence.auto_name(self._session.main_team.model, model_busy=model_busy)
+            name = await persistence.auto_name(
+                self._session.main_team.model, model_busy=model_busy, session_id=session_id
+            )
         except Exception as exc:
             logger.debug("session auto-name failed: %s", exc)
             return AutoNameResult(ok=False, name="", reason="error")
         if not name:
             return AutoNameResult(ok=False, name="", reason="no_name_produced")
-        return AutoNameResult(ok=True, name=name, reason="generated")
+        return AutoNameResult(ok=True, name=name, reason="generated", session_id=session_id)
 
     async def title(self, name: str) -> PersistResult:
         """Name this session now — before its first run, too — so no auto-name replaces it."""

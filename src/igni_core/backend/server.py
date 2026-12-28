@@ -393,10 +393,13 @@ class BackendServer:
     async def list_sessions(self) -> msg.SessionListResult:
         return await self.controllers.sessions.list_sessions()
 
-    async def maybe_auto_name_session(self) -> AutoNameResult:
+    async def maybe_auto_name_session(self, session_id: str = "") -> AutoNameResult:
         """A run in progress has the model: the session is titled
-        without it rather than queueing a call behind the person's work."""
-        return await self.controllers.sessions.maybe_auto_name_session(model_busy=self.processing)
+        without it rather than queueing a call behind the person's work.
+        ``session_id`` is the chat whose run ended; empty is the current one."""
+        return await self.controllers.sessions.maybe_auto_name_session(
+            model_busy=self.processing, session_id=session_id
+        )
 
     async def title_session(self, name: str) -> PersistResult:
         return await self.controllers.sessions.title(name)
