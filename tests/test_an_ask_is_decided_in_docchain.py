@@ -9,6 +9,7 @@ recording stand-in: that it continues a run as a window's answer does is
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,6 +37,18 @@ PROJECT = "p-asks"
 SECRET = "ghp_" + "a" * 36
 
 
+def _token(**claims: str) -> str:
+    """A token shaped as igni server issues one for DocChain; nothing here checks its signature."""
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"e30.{payload}.sig"
+
+
+#: The token a person's own igni holds for DocChain.
+PERSON_TOKEN = _token(sub=PERSON, token_use="user")
+#: The token an app's igni holds for DocChain.
+APP_TOKEN = _token(sub="app-ci", token_use="app", kind="app")
+
+
 class FakeDocChain:
     """DocChain's client API, as much as igni's asks use: in memory."""
 
@@ -52,10 +65,22 @@ class FakeDocChain:
     def decide(self, doc_id: str, state: str) -> None:
         self.docs[self.slug_of(doc_id)]["state"] = state
 
+    @staticmethod
+    def _from_an_app(request: httpx.Request) -> bool:
+        """Whether the bearer token is an app's: DocChain lets only an app say whom it acts for."""
+        token = request.headers.get("authorization", "").removeprefix("Bearer ")
+        payload = token.split(".")[1] if token.count(".") == 2 else ""
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)) or b"{}")
+        return claims.get("kind") == "app"
+
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.calls.append((request.method, request.url.path, dict(request.headers)))
         if self.down:
             raise httpx.ConnectError("DocChain is down")
+        if "x-docchain-acting-for" in request.headers and not self._from_an_app(request):
+            return httpx.Response(
+                422, json={"detail": "X-DocChain-Acting-For: only an app acts for somebody."}
+            )
         path = request.url.path
         body = json.loads(request.content) if request.content else {}
         if request.method == "POST" and path == "/v1/docchain/shared":
@@ -137,7 +162,7 @@ def settled() -> Settled:
 @pytest.fixture
 def approvals(tmp_path: Path, docchain: FakeDocChain, clock: Clock, settled: Settled):
     async def access() -> tuple[str, str]:
-        return "https://docchain.test", "token-1"
+        return "https://docchain.test", PERSON_TOKEN
 
     built = DocChainApprovals(
         db=Database(tmp_path / "state.db"),
@@ -234,14 +259,31 @@ async def test_the_same_ask_kept_twice_is_published_once(approvals, docchain):
     assert len(docchain.docs) == 1
 
 
-async def test_calls_go_as_an_agent_acting_for_the_person(approvals, docchain):
+async def test_a_persons_igni_writes_as_their_agent_naming_nobody_else(approvals, docchain):
     await _published(approvals)
 
     headers = [h for method, _, h in docchain.calls if method == "POST"]
+    assert headers
+    assert all(h["x-docchain-actor"] == "agent" for h in headers)
+    assert all("x-docchain-acting-for" not in h for h in headers)
+    assert all(h["authorization"] == f"Bearer {PERSON_TOKEN}" for h in headers)
+    assert docchain.docs
+
+
+async def test_an_apps_igni_names_the_person_it_acts_for(approvals, docchain):
+    async def access() -> tuple[str, str]:
+        return "https://docchain.test", APP_TOKEN
+
+    approvals.client = DocChainClient(access, transport=httpx.MockTransport(docchain.handler))
+    approvals.publisher = DocChainPublisher(approvals.store, approvals.client)
+
+    await _published(approvals)
+
+    headers = [h for method, _, h in docchain.calls if method == "POST"]
+    assert headers
     assert all(
         h["x-docchain-actor"] == "agent" and h["x-docchain-acting-for"] == PERSON for h in headers
     )
-    assert all(h["authorization"] == "Bearer token-1" for h in headers)
 
 
 async def test_the_packs_approvers_decide_when_it_names_them(approvals, docchain):
