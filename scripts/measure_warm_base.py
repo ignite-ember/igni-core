@@ -2,8 +2,9 @@
 
 ``docs/CLOUD.md`` §9. Starts the backend in-process as a warm base does —
 cloud profile, no producer — against a fake OpenAI-compatible model,
-waits for ``ready``, then plays the node agent: writes the token and
-``producer.env``. Measures
+waits for ``ready``, then plays the node agent: writes the token, the
+life's rows key (``IGNI_ROWS_KEY_FILE``: the cloud opens no producer
+database without it) and ``producer.env``. Measures
 
 * RSS at ``ready`` (what the warm snapshot holds),
 * bind latency: ``producer.env`` renamed into place → igni bound,
@@ -149,6 +150,13 @@ class WarmBaseMeasurement:
         out = subprocess.check_output(["ps", "-o", "rss=", "-p", str(os.getpid())])
         return round(int(out.strip()) / 1024, 1)
 
+    def rows_key(self) -> Path:
+        """The life's rows key, as Fleet hands it over: 128 hex digits and a newline, 0600."""
+        path = self.run_dir / "rows.key"
+        path.write_text(os.urandom(64).hex() + "\n")
+        path.chmod(0o600)
+        return path
+
     @staticmethod
     def token() -> str:
         def part(value: bytes) -> str:
@@ -175,16 +183,25 @@ class WarmBaseMeasurement:
         assert app.transport is not None
         port = app.transport.inner.port
         (self.run_dir / "token").write_text(self.token())
+        rows_key = self.rows_key()
         (self.run_dir / "producer.env.tmp").write_text(
             f"IGNI_ACCESS_TOKEN_FILE={self.run_dir / 'token'}\nIGNI_ORG=org-acme\n"
             f"IGNI_PRODUCER=person:u-ada\nIGNI_PRODUCER_INCARNATION=m-1\n"
-            f"IGNI_DATABASE_URL={self.database_url}\n"
+            f"IGNI_DATABASE_URL={self.database_url}\nIGNI_ROWS_KEY_FILE={rows_key}\n"
         )
         async with connect(f"ws://127.0.0.1:{port}", max_size=None) as window:
             await window.recv()  # welcome
             handed_at = time.perf_counter()
             os.replace(self.run_dir / "producer.env.tmp", self.run_dir / "producer.env")
-            answered_at = await self._first_answer(window, self.answer_timeout)
+            # An igni that stops once bound (its database would not open)
+            # says why, rather than leaving the client to time out.
+            answer = asyncio.ensure_future(self._first_answer(window, self.answer_timeout))
+            await asyncio.wait({answer, task}, return_when=asyncio.FIRST_COMPLETED)
+            if not answer.done():
+                answer.cancel()
+                task.result()
+                raise MeasurementTimeout("igni stopped once bound, before it answered")
+            answered_at = answer.result()
             sent_at = time.perf_counter()
             await window.send(json.dumps({"type": "user_message", "id": "u1", "text": "say hi"}))
             last = ""

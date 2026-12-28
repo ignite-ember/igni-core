@@ -13,6 +13,7 @@ nothing producer-specific — and waits for the node agent to write
     IGNI_PRODUCER_INCARNATION=<id>           # which life of it (a person's membership)
     IGNI_ORG=<org>
     IGNI_DATABASE_URL=postgresql://...
+    IGNI_ROWS_KEY_FILE=/run/igni/rows.key    # the life's rows key ("Sealed rows")
 
 The file is written atomically (temporary file, rename), after the
 producer's volume is mounted, and the protocol has no
