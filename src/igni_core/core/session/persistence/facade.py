@@ -155,6 +155,10 @@ class SessionPersistence:
         """
         return await self._namer.rename(new_name)
 
+    def held_name(self) -> str:
+        """A name given before this chat had a row, waiting for its first run's end."""
+        return self._namer.held_name()
+
     async def title(self, name: str) -> PersistResult:
         """Name the session, creating its row if it has none yet."""
         return await self._namer.title(name)

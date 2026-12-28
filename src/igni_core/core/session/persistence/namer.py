@@ -19,6 +19,11 @@ lock, and the auto-title looks again under it before writing. The
 title is for the chat whose run ended, though ``/clear`` moves the
 namer on to the new chat meanwhile.
 
+A chat has no row until its first run completes, and ``/rename`` then
+has nothing to write on: a name given before it — while the first reply
+is still streaming, say — is held, and written the moment the run's end
+titles the chat, in place of the title.
+
 The wrapper-stripping rule (``**Title**`` / ``# Title`` /
 ``"Title"``) is expressed via :class:`SessionTitle` — the model
 owns the ``@model_validator`` that populates ``cleaned`` at
@@ -62,6 +67,9 @@ class SessionNamer:
         # seen there and kept, and one given while the title is written
         # lands after it.
         self._writing = asyncio.Lock()
+        # Names given before their chat had a row, by chat id, until the
+        # first run that ends writes them.
+        self._held: dict[str, str] = {}
 
     def rebind(self, new_session_id: str) -> None:
         """Retarget the coordinator at a new session id after a
@@ -94,26 +102,31 @@ class SessionNamer:
         existing = await self._name_of(target)
         if existing:
             return existing
-        opening = TitleAsker.opening(await self._opening_messages(target))
-        if not opening:
-            return ""
-        if model_busy:
-            title = TitleAsker.fallback(opening)
-        else:
-            title = await TitleAsker(model).ask(opening)
-        if not title:
-            return ""
+        title = ""
+        if target not in self._held:
+            opening = TitleAsker.opening(await self._opening_messages(target))
+            if not opening:
+                return ""
+            if model_busy:
+                title = TitleAsker.fallback(opening)
+            else:
+                title = await TitleAsker(model).ask(opening)
         async with self._writing:
             # The model took seconds; a name given in them is the person's.
             given = await self._name_of(target)
             if given:
                 return given
+            # So is one given before the chat had a row to hold it.
+            name = self._held.get(target) or title
+            if not name:
+                return ""
             # The row is there: its runs made the opening. Renaming it
             # is the whole write, and a row deleted meanwhile stays gone.
-            written = await self._rename_row(target, title)
+            written = await self._rename_row(target, name)
             if not written.ok or not await self._name_of(target):
                 return ""
-        return title
+            self._held.pop(target, None)
+        return name
 
     async def _opening_messages(self, session_id: str) -> list[str]:
         """What the person sent in the session's first runs."""
@@ -143,10 +156,25 @@ class SessionNamer:
         historic "log-and-swallow" semantic is preserved (no
         exception escapes). Waits for an auto-title being written,
         then writes over it.
+
+        A chat with no row yet keeps the name until its first run ends
+        (:meth:`held_name`): the write updated nothing, and the run's end
+        writes it instead of a title.
         """
         session_id = self._session_id
         async with self._writing:
-            return await self._rename_row(session_id, new_name)
+            result = await self._rename_row(session_id, new_name)
+            if not result.ok or self._db is None:
+                return result
+            if await self._name_of(session_id):
+                self._held.pop(session_id, None)
+            else:
+                self._held[session_id] = new_name
+            return result
+
+    def held_name(self) -> str:
+        """The name given to the current chat before it had a row; ``""`` when none waits."""
+        return self._held.get(self._session_id, "")
 
     async def _rename_row(self, session_id: str, new_name: str) -> PersistResult:
         """Write ``new_name`` on ``session_id``'s row; nothing when it has none."""
@@ -174,6 +202,8 @@ class SessionNamer:
         """
         session_id = self._session_id
         async with self._writing:
+            # The latest name given wins, a held one included.
+            self._held.pop(session_id, None)
             renamed = await self._rename_row(session_id, name)
             if not renamed.ok or await self._name_of(session_id):
                 return renamed

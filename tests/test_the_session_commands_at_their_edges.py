@@ -41,6 +41,7 @@ class FakeSession:
         self.persistence = SimpleNamespace(
             rename=AsyncMock(return_value=PersistResult(ok=True)),
             get_name=AsyncMock(return_value="stored"),
+            held_name=lambda: "",
             fork=AsyncMock(),
         )
 
@@ -151,6 +152,30 @@ async def test_a_unicode_name_is_stored_and_confirmed_as_given():
     session = FakeSession()
     result = await _run(session, "/rename Prüfung 計画")
     assert result.content == "Session renamed to: Prüfung 計画"
+
+
+@pytest.mark.asyncio
+async def test_a_rename_before_the_first_reply_is_saved_is_held_and_says_when_it_shows():
+    session = FakeSession()
+    session.persistence.get_name = AsyncMock(return_value="")
+    session.persistence.held_name = lambda: "Plan"
+    result = await _run(session, "/rename Plan")
+    assert result.kind == CommandResultKind.INFO
+    assert (
+        result.content
+        == "Session renamed to: Plan. The list shows it once the first reply is saved."
+    )
+    assert session.identity.named is True
+
+
+@pytest.mark.asyncio
+async def test_a_rename_neither_saved_nor_held_says_there_is_nothing_to_rename():
+    session = FakeSession()
+    session.persistence.get_name = AsyncMock(return_value="")
+    result = await _run(session, "/rename Plan")
+    assert result.is_error()
+    assert result.content.startswith("Nothing to rename yet")
+    assert session.identity.named is False
 
 
 @pytest.mark.asyncio
