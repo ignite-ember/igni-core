@@ -11,6 +11,12 @@ new message does — its approvals go and every window withdraws them, the
 turn stays in that chat's history with its waiting calls declined — and
 nothing of the old chat appears in the new one. A turn still working when
 the chat is left finishes in its own chat, and is told there.
+
+The ended turn's stream ends in its chat too. A window reads a withdrawn
+approval as one answered elsewhere and follows the run as streaming on, so
+without a ``stream_end`` the window that left carried "igni is working"
+and a Stop button into the new chat, and every other window of the old
+chat stayed working.
 """
 
 from __future__ import annotations
@@ -76,6 +82,16 @@ async def _leave(rig: Rig, command: str) -> str:
 
 def _withdrawn(rig: Rig) -> list[tuple[str, str]]:
     return [(m.requirement_id, m.session_id) for m in rig.windows.of(msg.RequirementResolved)]
+
+
+def _ends_from(rig: Rig, start: int) -> list[tuple[str, str]]:
+    """From frame ``start`` on, what withdraws, ends or answers: its type and chat."""
+    kinds = (msg.RequirementResolved, msg.StreamEnd, msg.CommandResult)
+    return [(m.type, m.session_id) for m in rig.windows.sent[start:] if isinstance(m, kinds)]
+
+
+#: What a cancel's ended stream says (``RunController.cancelled_info``).
+CANCELLED_BY_USER = "Run cancelled by user."
 
 
 async def _closed_declined(rig: Rig, session_id: str) -> None:
@@ -158,10 +174,14 @@ async def test_clear_ends_a_turn_a_restart_left_paused(tmp_path: Path, brain: Br
     after = await Rig(tmp_path, resume=old).start()
     try:
         (requirement_id,) = after.waiting()
+        start = len(after.windows.sent)
         new = await _leave(after, "/clear")
 
         assert after.waiting() == []
         assert _withdrawn(after) == [(requirement_id, old)]
+        assert ("stream_end", old) in _ends_from(after, start), (
+            "no paused message here names the run; its dropped approval ends its stream"
+        )
         await _closed_declined(after, old)
         await _answered_alone(after, brain, new)
     finally:
@@ -191,6 +211,55 @@ async def test_fork_ends_the_paused_turn_and_carries_it_ended(rig: Rig, brain: B
     assert rig.backend.activity().state is ActivityState.IDLE
 
 
+# ── The left turn's stream ends there ────────────────────────────
+
+
+@pytest.mark.parametrize("command", ["/clear", "/fork"])
+async def test_leaving_a_chat_ends_the_paused_turn_s_stream_there_before_answering(
+    rig: Rig, brain: Brain, command: str
+) -> None:
+    """The window that typed the command is still in the old chat when the
+    end comes, so it goes idle there instead of carrying the run along."""
+    await _paused(rig)
+    old = rig.backend.session_id
+    start = len(rig.windows.sent)
+
+    new = await _leave(rig, command)
+
+    ends = _ends_from(rig, start)
+    assert ends[:2] == [("requirement_resolved", old), ("stream_end", old)], ends
+    assert ends[2:] == [("command_result", new)], "the answer comes after, from the new chat"
+    assert [m.id for m in rig.windows.sent[start:] if isinstance(m, msg.StreamEnd)] == [""], (
+        "one end, the chat's own stream's, not a request's"
+    )
+    cancelled = [m for m in rig.windows.of(msg.Info) if m.text == CANCELLED_BY_USER]
+    assert cancelled == [], "nobody cancelled it"
+
+
+async def test_leaving_a_chat_nothing_waits_in_ends_no_stream(rig: Rig, brain: Brain) -> None:
+    await asyncio.wait_for(rig.send(msg.UserMessage(id="m-1", text=NEXT)), 30)
+    await rig.settle()
+    start = len(rig.windows.sent)
+
+    await _leave(rig, "/clear")
+
+    assert [m for m in rig.windows.sent[start:] if isinstance(m, msg.StreamEnd)] == []
+
+
+async def test_a_new_message_ends_the_paused_turn_with_no_end_of_its_own(
+    rig: Rig, brain: Brain
+) -> None:
+    """Its own run follows and ends, so the windows go idle on that."""
+    await _paused(rig)
+    start = len(rig.windows.sent)
+
+    await asyncio.wait_for(rig.send(msg.UserMessage(id="m-next", text=NEXT)), 30)
+    await rig.settle()
+
+    ended = [m.id for m in rig.windows.sent[start:] if isinstance(m, msg.StreamEnd)]
+    assert ended == ["m-next"], ended
+
+
 # ── A resumed turn still working when the chat is left ───────────
 
 
@@ -215,5 +284,8 @@ async def test_a_resumed_turn_finishing_after_the_chat_is_left_is_told_where_it_
     assert turn.status == RunStatus.completed, "saved in the chat it ran in"
     told = {m.session_id for m in rig.windows.of(msg.RunCompleted) if m.run_id == turn.run_id}
     assert told == {old}, "announced in the chat it is saved in, never the new one"
+    assert "" not in [m.id for m in rig.windows.of(msg.StreamEnd)], (
+        "a working turn ends its own stream; leaving the chat ends none"
+    )
     assert (rig.project / "deployed.txt").exists(), "the approved call ran"
     assert rig.backend.activity().state is ActivityState.IDLE
