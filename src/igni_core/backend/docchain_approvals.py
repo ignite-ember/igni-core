@@ -33,7 +33,7 @@ from igni_core.core.auth.credentials import CloudCredentials
 from igni_core.core.db.database import Database
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.extensions.origin import ExtensionOrigins
-from igni_core.extensions.service_token import ServiceTokenExchange
+from igni_core.extensions.service_token import AGENT, ServiceTokenExchange
 from igni_core.protocol import messages as msg
 
 if TYPE_CHECKING:
@@ -192,13 +192,18 @@ class DocChainApprovals:
 
 
 def docchain_access(exchange: ServiceTokenExchange, origins: ExtensionOrigins) -> DocChainAccess:
-    """DocChain's URL, as its installed extension names it, and a token igni server issued for it."""
+    """DocChain's URL, as its installed extension names it, and a token igni server issued for it.
+
+    The person's agent's token (``AGENT``): igni writes its asks as the agent, so the person can decide on them;
+    DocChain records the agent as the writer and the person as whom it acts for. In an app's or a space's VM the
+    session is the app's or the space's own, and igni server answers with that token, as before.
+    """
 
     async def access() -> tuple[str, str]:
         url = origins.service_url_for(DOCCHAIN_EXTENSION)
         if not url:
             raise LookupError("DocChain's extension is not installed here")
-        token = await exchange.token_for(url)
+        token = await exchange.token_for(url, actor=AGENT)
         return url, token.access_token
 
     return access

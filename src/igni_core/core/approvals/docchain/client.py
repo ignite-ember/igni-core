@@ -4,8 +4,11 @@ Every call goes as whoever this igni acts as, with a token igni server
 issued for DocChain's URL (``docs/service-identity.md`` §9), marked
 ``X-DocChain-Actor: agent``: DocChain then holds a result to its ask's
 decisions (the stop on red). An app writing names the person it acts for
-(``X-DocChain-Acting-For``); a person's own igni does not, since it writes
-as that person, and DocChain refuses the header from anyone but an app.
+(``X-DocChain-Acting-For``). So does a person's own igni: it writes as the
+person's agent, an app's kind of token for ``agent-<user id>`` (§9.3), so
+DocChain records the agent as the writer and the person may decide on what
+it asked. With a person's own token (an igni server without agents) it
+names nobody, since DocChain refuses the header from anyone but an app.
 
 A publish is safe to repeat: the document's ``doc_id`` is the ask's id, so
 publishing again changes nothing, and a first version already written is

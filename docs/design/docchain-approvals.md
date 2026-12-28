@@ -52,9 +52,14 @@ and goes when it is back, with backoff (10 s, doubling, at most 15 minutes).
   tokens, passwords in URLs), goes in as `sha256:<hex>`
   (`secret_values.py`). Which detector igni should use in the end is still
   open; this one is local and conservative.
-- **As whom.** With a token igni server issues for DocChain's URL, as this
-  VM's own identity, marked `X-DocChain-Actor: agent` and
-  `X-DocChain-Acting-For: <the person>`.
+- **As whom.** As an agent, never as the person, with a token igni server
+  issues for DocChain's URL, marked `X-DocChain-Actor: agent` and
+  `X-DocChain-Acting-For: <the person>`. A person's igni asks for its own
+  token (`actor=agent`, igni server's `docs/service-identity.md` §9.3): an
+  app's kind for `agent-<user id>`, naming the person in `agent_of`. An
+  app's VM writes as the app and a space's as the space, as before. With an
+  igni server that issues no agent's token, a person's igni writes as the
+  person and names nobody, since DocChain takes the header only from an app.
 
 ### Who decides
 
@@ -62,12 +67,13 @@ The pack's `approvers` when it names any, else the person whose run asked:
 one approver for tiers 1 and 2 (rule `any`). Tier 3's two approvers come
 later.
 
-**Open:** DocChain never lets the writer of a version approve it. An app's
-VM writes as the app, so the person can approve their own run's asks; a
-person's VM writes as the person, so there the person cannot, and the pack
-has to name other approvers. Either igni writes a person's asks as an
-identity of its own, or DocChain lets a person decide on a version their
-agent wrote (`X-DocChain-Actor: agent`): a decision for the owners of both.
+DocChain never lets the writer of a version decide it. The writer is the
+agent (`app:agent-<user id>` for a person's igni, `app:<app id>` for an
+app's VM), so the person may decide what their own igni asked, and the agent
+never decides its own ask. Named approvers decide instead of the person;
+from the signing tier up, whoever decides signs on their phone. DocChain
+records the person beside the agent on each version (`acting_for`), and the
+ask's `started_by` names them too.
 
 ## A decision settles the ask (CORE-4)
 
