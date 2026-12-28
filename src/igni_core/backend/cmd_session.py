@@ -113,15 +113,21 @@ class SessionCommand:
 
         So: write, then read back. A name that is not there afterwards
         was not set, and saying so beats a confirmation the sidebar
-        contradicts.
+        contradicts — unless the chat has no row yet: then the namer
+        holds the name and writes it when the first run ends (a
+        ``/rename`` sent while the first reply streams), and the
+        answer says when the list will show it.
         """
         name = args.strip()
         if not name:
             return CommandResult.error("Usage: /rename <new session name>")
-        result = await self._session.persistence.rename(name)
+        persistence = self._session.persistence
+        result = await persistence.rename(name)
         if not result.ok:
             return CommandResult.error(f"Rename failed: {result.error}")
-        if not await self._session.persistence.get_name():
+        saved = bool(await persistence.get_name())
+        # A chat with no row yet holds the name for its first run's end.
+        if not saved and persistence.held_name() != name:
             return CommandResult.error(
                 "Nothing to rename yet — this session is not saved until its "
                 "first message. Send one, then /rename."
@@ -130,6 +136,10 @@ class SessionCommand:
         # renamed*", and only ``/fork`` and ``rebind`` ever set it. A
         # name the user chose must outrank an auto-generated one.
         self._session.identity.mark_named()
+        if not saved:
+            return CommandResult.info(
+                f"Session renamed to: {name}. The list shows it once the first reply is saved."
+            )
         return CommandResult.info(f"Session renamed to: {name}")
 
     async def fork(self, args: str) -> CommandResult:

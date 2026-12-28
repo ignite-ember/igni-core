@@ -765,6 +765,88 @@ class TestTheAutoTitleGivesWayToANameGivenMeanwhile:
         assert await namer.get_name() == "Port lookup"
 
 
+class TestARenameBeforeTheChatIsSaved:
+    """A chat has no row until its first run ends. A ``/rename`` sent
+    before that — while the first reply streams — has nothing to write on:
+    the namer holds the name, and the run's end writes it instead of a
+    title."""
+
+    async def test_the_first_run_s_end_writes_the_name_held_without_asking_the_model(
+        self, db: AsyncSqliteDb
+    ) -> None:
+        namer = SessionNamer(db, SESSION, SessionDataService(db, SESSION))
+        assert (await namer.rename("Mine")).ok
+        assert await namer.get_name() == ""
+        assert namer.held_name() == "Mine"
+
+        await RunHistory(db).save(_session(runs=[_run(0)]))  # the first reply is saved
+        model = _Model()
+        assert await namer.auto_name(model) == "Mine"
+
+        assert model.asked == []
+        assert (await _stored(db)).session_data["session_name"] == "Mine"
+        assert namer.held_name() == ""
+
+    async def test_a_later_rename_before_the_row_replaces_the_one_held(
+        self, db: AsyncSqliteDb
+    ) -> None:
+        namer = SessionNamer(db, SESSION, SessionDataService(db, SESSION))
+        await namer.rename("First")
+        await namer.rename("Second")
+        await RunHistory(db).save(_session(runs=[_run(0)]))
+        assert await namer.auto_name(_Model()) == "Second"
+
+    async def test_a_rename_that_finds_the_row_is_written_and_nothing_is_held(
+        self, db: AsyncSqliteDb
+    ) -> None:
+        await RunHistory(db).save(_session(runs=[_run(0)]))
+        namer = SessionNamer(db, SESSION, SessionDataService(db, SESSION))
+        assert (await namer.rename("Mine")).ok
+        assert await namer.get_name() == "Mine"
+        assert namer.held_name() == ""
+
+    async def test_a_rename_begun_before_the_row_and_ended_after_it_keeps_the_name(
+        self, db: AsyncSqliteDb
+    ) -> None:
+        slow = _SlowRename(db)
+        namer = SessionNamer(slow, SESSION, SessionDataService(slow, SESSION))
+        renaming = asyncio.create_task(namer.rename("Mine"))
+        await slow.writing.wait()
+
+        await RunHistory(db).save(_session(runs=[_run(0)]))  # the run ends meanwhile
+        titling = asyncio.create_task(namer.auto_name(_Model()))
+        await asyncio.sleep(0)
+        slow.finish.set()
+
+        assert (await renaming).ok
+        assert await titling == "Mine"
+        assert await namer.get_name() == "Mine"
+
+    async def test_a_title_given_after_it_replaces_the_name_held(self, db: AsyncSqliteDb) -> None:
+        namer = SessionNamer(db, SESSION, SessionDataService(db, SESSION))
+        await namer.rename("Mine")
+        assert (await namer.title("Thread: release notes")).ok
+        assert namer.held_name() == ""
+        assert await namer.get_name() == "Thread: release notes"
+
+    async def test_the_name_stays_with_its_chat_when_clear_moves_on(
+        self, db: AsyncSqliteDb
+    ) -> None:
+        facade = SessionPersistence(db=db, session_id=SESSION)
+        await facade.rename("Mine")
+        facade.session_id = "renewed"  # what /clear does to the session's persistence
+        assert facade.held_name() == ""
+
+        await RunHistory(db).save(_session(runs=[_run(0)]))
+        assert await facade.auto_name(_Model(), session_id=SESSION) == "Mine"
+        assert (await _stored(db)).session_data["session_name"] == "Mine"
+
+    async def test_without_a_database_nothing_is_held(self) -> None:
+        namer = SessionNamer(None, SESSION, SessionDataService(None, SESSION))
+        assert (await namer.rename("Mine")).ok
+        assert namer.held_name() == ""
+
+
 # ── Forking ──────────────────────────────────────────────────────────
 
 
