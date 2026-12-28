@@ -9,7 +9,10 @@ Two ways in, both reading DocChain itself:
   settled yet (:meth:`DecisionIntake.on_attach`): an item lost, or one that
   came while DocChain could not be read, is caught up there.
 
-What DocChain says is checked (:mod:`.check`) and the first settling
+What DocChain says is checked (:mod:`.check`). From the ask's signing
+tier, an approval is acted on only once igni has checked the phone
+signature DocChain keeps with it (:mod:`.device_signatures`, CORE-11):
+otherwise the ask waits, and why is kept on its row. The first settling
 decision wins: the ask is marked settled before the run is touched, so a
 later entry — a withdrawal after an approval — never undoes a call that ran.
 An approval continues the run as a window's yes would; a rejection,
@@ -30,6 +33,10 @@ from igni_core.core.approvals.docchain.client import (
     DocChainRefused,
     DocChainUnavailable,
 )
+from igni_core.core.approvals.docchain.device_signatures import (
+    DeviceKeysUnavailable,
+    SignedApproval,
+)
 from igni_core.core.approvals.docchain.store import APPROVE, DECLINE, DocChainAsk, DocChainAsks
 from igni_core.extensions.service_events import EventHandling, HandEvent, ServiceEvent
 
@@ -49,11 +56,14 @@ class DecisionIntake:
         client: DocChainClient,
         settle: Settle,
         *,
+        signed: SignedApproval | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._store = store
         self._client = client
         self._settle = settle
+        # With no way to read phone keys, an approval at the signing tier is never acted on.
+        self._signed = signed if signed is not None else SignedApproval(None, lambda: None)
         self._clock = clock
 
     async def on_item(self, payload: dict[str, Any]) -> str:
@@ -71,7 +81,7 @@ class DecisionIntake:
             try:
                 if (await self.read(ask)).startswith("settled"):
                     settled += 1
-            except (DocChainUnavailable, DocChainRefused) as failed:
+            except (DocChainUnavailable, DocChainRefused, DeviceKeysUnavailable) as failed:
                 logger.info(
                     "decisions of ask %s not read on attach: %s", ask.requirement_id, failed
                 )
@@ -88,6 +98,14 @@ class DecisionIntake:
         if found.how == "wait":
             return f"waits: {found.reason}"
         approve = found.how == "approve"
+        if approve and SignedApproval.needed(ask):
+            refused = await self._signed.refusal(ask, decisions, await self._client.chain(ask.slug))
+            if refused is not None:
+                logger.warning(
+                    "ask %s: DocChain's approval is not acted on: %s", ask.requirement_id, refused
+                )
+                await self._store.refused(ask.requirement_id, refused)
+                return f"waits: {refused}"
         how = APPROVE if approve else DECLINE
         if not await self._store.settle(ask.requirement_id, how):
             return "settled before"
@@ -127,6 +145,10 @@ class DocChainDecisionEvents:
                 what = await intake.on_item(dict(item.payload))
             except (DocChainUnavailable, DocChainRefused) as failed:
                 return EventHandling(handled=False, reason=f"DocChain could not be read: {failed}")
+            except DeviceKeysUnavailable as failed:
+                return EventHandling(
+                    handled=False, reason=f"the approver's phone keys could not be read: {failed}"
+                )
             logger.info("approval_decided %s: %s", item.event_id, what)
             return EventHandling(handled=True)
         if self._extensions is None:

@@ -36,6 +36,7 @@ class DocChainAsk(BaseModel):
     version_n: int | None
     attempts: int
     settled: str | None
+    refused: str | None
     outcome: str | None
     started_at: int | None
     ended_at: int | None
@@ -55,6 +56,7 @@ class DocChainAsk(BaseModel):
             version_n=row.version_n,
             attempts=row.attempts,
             settled=row.settled,
+            refused=row.refused,
             outcome=row.outcome,
             started_at=row.started_at,
             ended_at=row.ended_at,
@@ -213,6 +215,10 @@ class DocChainAsks(JournalTable):
             attempts=0,
             next_attempt_at=0,
         )
+
+    async def refused(self, requirement_id: str, why: str) -> None:
+        """Keep why an approval read from DocChain was not acted on; the ask waits on."""
+        await self._set(requirement_id, "record why an approval was refused", refused=why[:1000])
 
     async def result_done(self, requirement_id: str, state: str) -> None:
         await self._set(requirement_id, "mark the result", result_state=state[:500])
