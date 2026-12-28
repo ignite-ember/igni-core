@@ -678,6 +678,10 @@ class _Hitl:
 class _Runs:
     def __init__(self) -> None:
         self.released: list[Any] = []
+        self.announced: list[list[str]] = []
+
+    def announce_resolved(self, requirement_ids: list[str]) -> None:
+        self.announced.append(requirement_ids)
 
     def continue_released(self, released: Any) -> None:
         self.released.append(released)
@@ -720,13 +724,14 @@ async def test_settling_continues_the_waiting_run_with_no_window(
         [("req-1", action)]
     ]
     assert streamed == [msg.StreamEnd()]
+    assert runs.announced == [["req-1"]], "every window is told the ask is answered"
 
 
 async def test_settling_an_ask_nothing_waits_on_changes_nothing(tmp_path: Path):
     built, hitl, runs = _backend(tmp_path, set())
 
     assert not await built._settle("chat-1", "req-1", True, "from DocChain")
-    assert runs.released == [] and hitl.resolved == []
+    assert runs.released == [] and hitl.resolved == [] and runs.announced == []
 
 
 # ── From which tier DocChain is to refuse an unsigned decision ────

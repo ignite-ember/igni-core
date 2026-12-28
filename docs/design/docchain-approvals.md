@@ -108,7 +108,11 @@ attach reads the decision again.
 **As a window's answer.** An approval resolves the requirement through
 `HitlController.resolve_batch` with `confirm`, a refusal with `reject`, run
 by `RunController.continue_released`: the continuation needs no window, and
-streams to any that is attached. The person's approval is bound to the call
+streams to any that is attached. Before it does, every attached window is
+told the ask is answered (`requirement_resolved`, through
+`RunController.announce_resolved`), as when one window answers for the
+others: the decision was made on another device, so a window still showing
+the ask's dialog closes it. The person's approval is bound to the call
 as any approval is (`approved_actions.py`): the call runs only with the
 arguments that digest to the ask's `action_digest`. An ask answered at a
 window first is not waiting any more, and a later decision in DocChain
