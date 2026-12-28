@@ -43,10 +43,15 @@ def _token(**claims: str) -> str:
     return f"e30.{payload}.sig"
 
 
-#: The token a person's own igni holds for DocChain.
+#: The token a person's own igni holds for DocChain: their agent's, an app's kind (igni server's §9.3).
+AGENT_TOKEN = _token(sub=f"agent-{PERSON}", token_use="app", kind="app", agent_of=PERSON)
+#: The person's own token: what they decide with, and what an igni server without agents gives their igni.
 PERSON_TOKEN = _token(sub=PERSON, token_use="user")
 #: The token an app's igni holds for DocChain.
 APP_TOKEN = _token(sub="app-ci", token_use="app", kind="app")
+#: Somebody the group names to decide.
+CFO = "u-cfo"
+CFO_TOKEN = _token(sub=CFO, token_use="user")
 
 
 class FakeDocChain:
@@ -62,16 +67,41 @@ class FakeDocChain:
     def slug_of(self, doc_id: str) -> str:
         return f"s-{doc_id}"
 
+    @staticmethod
+    def _claims(request: httpx.Request) -> dict[str, Any]:
+        token = request.headers.get("authorization", "").removeprefix("Bearer ")
+        payload = token.split(".")[1] if token.count(".") == 2 else ""
+        return dict(
+            json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)) or b"{}")
+        )
+
+    @classmethod
+    def _from_an_app(cls, request: httpx.Request) -> bool:
+        """Whether the bearer token is an app's: DocChain lets only an app say whom it acts for."""
+        return cls._claims(request).get("kind") == "app"
+
+    @classmethod
+    def _who(cls, request: httpx.Request) -> str:
+        """Whom DocChain takes the caller for: a person by their id, an app as ``app:<its id>``."""
+        claims = cls._claims(request)
+        sub = str(claims.get("sub", ""))
+        return f"app:{sub}" if claims.get("token_use") == "app" else sub
+
     def decide(self, doc_id: str, state: str) -> None:
         self.docs[self.slug_of(doc_id)]["state"] = state
 
-    @staticmethod
-    def _from_an_app(request: httpx.Request) -> bool:
-        """Whether the bearer token is an app's: DocChain lets only an app say whom it acts for."""
-        token = request.headers.get("authorization", "").removeprefix("Bearer ")
-        payload = token.split(".")[1] if token.count(".") == 2 else ""
-        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)) or b"{}")
-        return claims.get("kind") == "app"
+    def _decision(self, request: httpx.Request, doc: dict[str, Any], n: int) -> httpx.Response:
+        """DocChain's rule: a listed approver who did not write the version decides it."""
+        who = self._who(request)
+        named = {approver["id"] for approver in doc.get("approval_policy", {}).get("approvers", [])}
+        if who not in named:
+            return httpx.Response(403, json={"detail": "You are not an approver of this document."})
+        if doc["written"][n]["writer"] == who:
+            return httpx.Response(
+                403, json={"detail": "You wrote this version, so you cannot decide on it."}
+            )
+        doc["state"] = "approved" if request.url.path.endswith("/approve") else "rejected"
+        return httpx.Response(200, json={"n": n, "state": doc["state"]})
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.calls.append((request.method, request.url.path, dict(request.headers)))
@@ -102,10 +132,16 @@ class FakeDocChain:
                 if ask["state"] in ("rejected", "withdrawn"):
                     return httpx.Response(409, json={"detail": f"its source was {ask['state']}"})
             doc["versions"][1] = body
+            doc.setdefault("written", {})[1] = {
+                "writer": self._who(request),
+                "acting_for": request.headers.get("x-docchain-acting-for", ""),
+            }
             if self.lose_next_answer:
                 self.lose_next_answer = False
                 return httpx.Response(503)
             return httpx.Response(200, json={"n": 1})
+        if request.method == "POST" and path.endswith(("/approve", "/reject")):
+            return self._decision(request, doc, int(path.split("/")[6]))
         if request.method == "GET" and path.endswith("/decisions"):
             return httpx.Response(
                 200,
@@ -162,7 +198,7 @@ def settled() -> Settled:
 @pytest.fixture
 def approvals(tmp_path: Path, docchain: FakeDocChain, clock: Clock, settled: Settled):
     async def access() -> tuple[str, str]:
-        return "https://docchain.test", PERSON_TOKEN
+        return "https://docchain.test", AGENT_TOKEN
 
     built = DocChainApprovals(
         db=Database(tmp_path / "state.db"),
@@ -259,15 +295,85 @@ async def test_the_same_ask_kept_twice_is_published_once(approvals, docchain):
     assert len(docchain.docs) == 1
 
 
-async def test_a_persons_igni_writes_as_their_agent_naming_nobody_else(approvals, docchain):
+async def test_a_persons_igni_writes_as_their_agent_naming_them(approvals, docchain):
     await _published(approvals)
 
     headers = [h for method, _, h in docchain.calls if method == "POST"]
     assert headers
-    assert all(h["x-docchain-actor"] == "agent" for h in headers)
+    assert all(h["authorization"] == f"Bearer {AGENT_TOKEN}" for h in headers)
+    assert all(
+        h["x-docchain-actor"] == "agent" and h["x-docchain-acting-for"] == PERSON for h in headers
+    )
+
+
+async def _decides(docchain: FakeDocChain, token: str, verb: str = "approve") -> httpx.Response:
+    """A decision on the ask's first version, as whoever ``token`` is, sent to DocChain."""
+    async with httpx.AsyncClient(
+        base_url="https://docchain.test", transport=httpx.MockTransport(docchain.handler)
+    ) as http:
+        return await http.post(
+            f"/v1/docchain/shared/s-req-1/versions/1/{verb}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+
+async def test_the_agent_cannot_decide_its_own_ask(approvals, docchain):
+    await _published(approvals)
+
+    for verb in ("approve", "reject"):
+        refused = await _decides(docchain, AGENT_TOKEN, verb)
+        assert refused.status_code == 403, verb
+    assert docchain.docs["s-req-1"]["state"] == "pending"
+
+
+async def test_the_person_decides_their_own_agents_ask_when_nobody_is_named(approvals, docchain):
+    await _published(approvals)
+
+    approved = await _decides(docchain, PERSON_TOKEN)
+
+    assert approved.status_code == 200, approved.text
+    assert docchain.docs["s-req-1"]["state"] == "approved"
+
+
+async def test_named_approvers_decide_and_the_person_does_not(approvals, docchain):
+    ApprovalsInEffect.publish(ApprovalsPolicy(docchain_project=PROJECT, approvers=(CFO,)), None)
+    await _published(approvals)
+
+    by_the_person = await _decides(docchain, PERSON_TOKEN)
+    by_the_cfo = await _decides(docchain, CFO_TOKEN)
+
+    assert by_the_person.status_code == 403
+    assert by_the_cfo.status_code == 200, by_the_cfo.text
+    assert docchain.docs["s-req-1"]["state"] == "approved"
+
+
+async def test_the_record_names_the_agent_as_writer_and_whose_agent_it_is(approvals, docchain):
+    await _published(approvals)
+
+    ask = docchain.docs["s-req-1"]
+    assert ask["written"][1] == {"writer": f"app:agent-{PERSON}", "acting_for": PERSON}
+    assert ask["versions"][1]["metadata"]["started_by"] == PERSON
+
+
+async def test_with_the_persons_own_token_it_names_nobody_and_they_cannot_decide(
+    approvals, docchain
+):
+    """An igni server without agents gives the person's own token: the ask is theirs, as before §9.3."""
+
+    async def access() -> tuple[str, str]:
+        return "https://docchain.test", PERSON_TOKEN
+
+    approvals.client = DocChainClient(access, transport=httpx.MockTransport(docchain.handler))
+    approvals.publisher = DocChainPublisher(approvals.store, approvals.client)
+    await _published(approvals)
+
+    headers = [h for method, _, h in docchain.calls if method == "POST"]
     assert all("x-docchain-acting-for" not in h for h in headers)
-    assert all(h["authorization"] == f"Bearer {PERSON_TOKEN}" for h in headers)
-    assert docchain.docs
+    refused = await _decides(docchain, PERSON_TOKEN)
+    assert (refused.status_code, refused.json()["detail"]) == (
+        403,
+        "You wrote this version, so you cannot decide on it.",
+    )
 
 
 async def test_an_apps_igni_names_the_person_it_acts_for(approvals, docchain):

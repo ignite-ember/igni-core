@@ -29,6 +29,7 @@ from igni_core.extensions.registry import ExtensionRegistry, ExtensionState
 from igni_core.extensions.rpc import ExtensionRpc
 from igni_core.extensions.service_token import (
     ACCESS_TOKEN_TYPE,
+    AGENT,
     ENV_SERVICE_URL,
     ENV_TOKEN_SECRET,
     ENV_TOKEN_URL,
@@ -107,6 +108,21 @@ async def test_the_session_is_exchanged_for_the_service_s_audience(exchange, ign
         }
     ]
     assert igni.requests[0].url == httpx.URL(f"{API_URL}/v1/oauth/token")
+
+
+async def test_the_persons_agent_is_asked_for_by_name_and_kept_apart(exchange, igni):
+    """What igni itself writes goes as the person's agent (igni server's §9.3): its token is not the person's."""
+    forms: list[dict[str, list[str]]] = []
+    igni.on_token = forms.append
+
+    agent = await exchange.token_for(NOTES, actor=AGENT)
+    person = await exchange.token_for(NOTES)
+    again = await exchange.token_for(NOTES, actor=AGENT)
+
+    assert [form.get("actor") for form in forms] == [["agent"], None]
+    assert agent.access_token != person.access_token
+    assert again.access_token == agent.access_token
+    assert igni.tokens_issued == 2
 
 
 async def test_a_fresh_token_is_served_from_the_cache(exchange, igni, clock):
