@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from igni_core.core.activity import background
 from igni_core.core.approvals.approved_actions import ApprovedAction
 from igni_core.core.approvals.docchain.client import DocChainAccess, DocChainClient
+from igni_core.core.approvals.docchain.device_signatures import DeviceKeys, SignedApproval
 from igni_core.core.approvals.docchain.documents import AskDocument
 from igni_core.core.approvals.docchain.intake import DOCCHAIN_EXTENSION, DecisionIntake
 from igni_core.core.approvals.docchain.publisher import DocChainPublisher
@@ -57,12 +58,16 @@ class DocChainApprovals:
         access: DocChainAccess,
         orchestrator: Any,
         person: Callable[[], str | None],
+        keys: DeviceKeys | None = None,
+        org: Callable[[], str | None] = lambda: None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.store = DocChainAsks(db, clock=clock)
         self.client = DocChainClient(access)
         self.publisher = DocChainPublisher(self.store, self.client)
-        self.intake = DecisionIntake(self.store, self.client, self._settle, clock=clock)
+        self.intake = DecisionIntake(
+            self.store, self.client, self._settle, signed=SignedApproval(keys, org), clock=clock
+        )
         self._orchestrator = orchestrator
         self._person = person
         self._clock = clock
@@ -225,4 +230,20 @@ def signed_in_person(credentials_file: str | None) -> Callable[[], str | None]:
     return person
 
 
-__all__ = ["ASK_LIFETIME_SECONDS", "DocChainApprovals", "docchain_access", "signed_in_person"]
+def signed_in_org(credentials_file: str | None) -> Callable[[], str | None]:
+    """The organisation whoever is signed in to igni here is signed in to, read fresh each time."""
+
+    def org() -> str | None:
+        credentials = CloudCredentials(credentials_file)
+        return credentials.org_id if credentials.is_authenticated and credentials.org_id else None
+
+    return org
+
+
+__all__ = [
+    "ASK_LIFETIME_SECONDS",
+    "DocChainApprovals",
+    "docchain_access",
+    "signed_in_org",
+    "signed_in_person",
+]

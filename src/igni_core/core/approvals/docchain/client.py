@@ -112,6 +112,10 @@ class DocChainClient:
     async def version(self, slug: str, n: int) -> dict[str, Any]:
         return await self._json("GET", f"/v1/docchain/shared/{slug}/versions/{n}")
 
+    async def chain(self, slug: str) -> dict[str, Any]:
+        """The document's chain, checked by DocChain: ``ok``, ``head_n`` and the head's ``head_hash``."""
+        return await self._json("GET", f"/v1/docchain/shared/{slug}/chain")
+
     async def _start(
         self,
         doc_id: str,

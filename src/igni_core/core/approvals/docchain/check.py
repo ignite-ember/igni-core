@@ -13,10 +13,9 @@ igni acts on a decision only after checking it against what it asked:
   ``rejected``, ``withdrawn`` or ``expired`` declines it; anything else
   waits.
 
-Not checked yet: a decision signed on the approver's phone (DC-2). When
-DocChain's entries carry a signature, it is to be checked here before
-anything else: the key active, the approver's, fit for the tier, and the
-ES256 signature valid over the entry's JCS bytes.
+An approval from the ask's signing tier up is acted on only once its phone
+signature holds: the intake checks it after this verdict, against the
+approver's active phone keys (:mod:`.device_signatures`, CORE-11).
 """
 
 from __future__ import annotations

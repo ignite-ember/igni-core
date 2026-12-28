@@ -1,8 +1,8 @@
 # Asks decided in DocChain
 
-**Status:** built (CORE-3, CORE-4, CORE-5), with the gaps below. The person's
-signature on a decision (DC-2) is not built: DocChain's ledger is trusted as
-DocChain records it.
+**Status:** built (CORE-3, CORE-4, CORE-5, CORE-6, CORE-11), with the gaps
+below. From an ask's signing tier, igni checks the phone signature on
+DocChain's approval itself (CORE-11) before the call runs.
 
 An agent's call the person must approve waits on a window today: a run
 paused on an ask resumes only when a window answers it. In the cloud the
@@ -135,9 +135,43 @@ and with no signing tier, a window answers as before. Windows read
 `signed_from_tier` from the request and show the phone in place of their
 approve button.
 
-**Not built yet (DC-2):** checking the approver's signature — the key
-active, the approver's, fit for the tier, ES256 over the entry's JCS bytes —
-before anything else. `check.py` is where it goes.
+### igni checks the phone's signature itself (CORE-11)
+
+From the same tier, an approval read from DocChain runs the call only once
+igni has checked the signature DocChain keeps with it
+(`core/approvals/docchain/device_signatures.py`, called by
+`DecisionIntake.read` after the verdict). DocChain refusing an unsigned
+decision (DC-2) is not taken on trust. At least one `approve` entry of the
+published version must pass all of these checks:
+
+- It was made by a person the ask names to decide (`actor_kind: person`).
+- Its `device_key_id` is one of that person's active phone keys. igni server
+  lists them (`GET /v1/directory/people/{id}/device-keys`, SRV-2), read
+  fresh for each check with the person's igni session token. A revoked
+  phone's keys are not listed (SRV-8), and a non-member's answer (404) lists
+  none. The quick key approves tier 1 only.
+- Its ES256 signature (raw r‖s) is valid over `signed_payload`, which must
+  be the RFC 8785 (JCS) form of an `igni.approval.v1` payload with exactly
+  its fields.
+- The payload names the signed-in organisation, the approver, the ask's
+  DocChain slug, the version's hash, the ask's `action_digest` and `nonce`,
+  `approve`, the entry's reason and its key.
+- `signed_at` is within five minutes of the entry's `created_at`.
+
+The version's hash is the chain's head (`GET …/chain`), which is what igni
+mobile signs, since neither the decisions nor the version carry it; igni
+acts only when the head is the version it published. A signature lifted
+from another ask, version, document, organisation or decision fails.
+
+If no entry passes, the ask keeps waiting and nothing runs. The reason is
+logged and kept on the ask's row (`docchain_asks.refused`, migration
+`c6f1d9a2b4e8`), and the next item or window attach reads it again. If igni
+server can't be reached or won't list the keys (`DeviceKeysUnavailable`),
+the inbox item is not handled, so it is retried, and a window attaching
+settles nothing; the call never runs unchecked. An igni built with no key
+reader refuses every approval at that tier. Rejections, withdrawals and
+expiry are taken as before, since they run nothing. Below the tier, and with
+none, no keys are read and nothing changes.
 
 ## What came of the call (CORE-5)
 
@@ -154,9 +188,10 @@ again.
 
 ## Gaps
 
-- DC-2, the signed decision, above: igni takes DocChain's word that an
-  approval at the signing tier was signed. DocChain refuses an unsigned one
-  there, so this holds against a DocChain with DC-2 only.
+- Reading phone keys (CORE-11): SRV-2's route answers only a registered
+  service's token (`require_service`), so a person's igni is refused, and
+  every approval at the signing tier waits until igni server lets it read
+  them.
 - A window's answer is not in DocChain's ledger. DocChain takes a decision
   only from an approver who did not write the version, and igni writes the
   ask as the person, or as an app, which is no approver; so the CORE-6 issue's

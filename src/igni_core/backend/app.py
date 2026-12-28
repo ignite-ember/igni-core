@@ -17,6 +17,7 @@ from igni_core.backend.backend_notifications import BackendNotifications
 from igni_core.backend.docchain_approvals import (
     DocChainApprovals,
     docchain_access,
+    signed_in_org,
     signed_in_person,
 )
 from igni_core.backend.extension_startup import ExtensionStartup, ExtensionStartupContext
@@ -44,6 +45,7 @@ from igni_core.backend.supervisor import BackendSupervisor
 from igni_core.backend.terminal.terminal_registry import TerminalRegistry
 from igni_core.backend.transport_builder import TransportBuilder
 from igni_core.backend.workspace_access_watch import WorkspaceAccessWatch
+from igni_core.core.approvals.docchain.device_signatures import IgniServerDeviceKeys
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.config.settings import Settings
 from igni_core.core.db.locator import StorageLocator
@@ -337,6 +339,8 @@ class BackendApp:
                 access=docchain_access(access.token_exchange(), extensions.origins),
                 orchestrator=orchestrator,
                 person=signed_in_person(settings.auth.credentials_file),
+                keys=IgniServerDeviceKeys(access.signed_in_server()),
+                org=signed_in_org(settings.auth.credentials_file),
             ),
         )
         orchestrator.mount(ingress.rpc())

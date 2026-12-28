@@ -44,6 +44,9 @@ class DocChainAskModel(ScopedColumns, Base):
     #: How the ask was settled from DocChain: ``approve`` or ``decline``.
     #: Set once: the first decision that settles it wins.
     settled: Mapped[str | None] = mapped_column(String, nullable=True)
+    #: Why the last approval read from DocChain was not acted on: its phone signature
+    #: did not hold (CORE-11). The ask kept waiting.
+    refused: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: What came of the approved call: ``succeeded`` or ``failed``, and when it ran.
     outcome: Mapped[str | None] = mapped_column(String, nullable=True)
     started_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
