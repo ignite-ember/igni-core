@@ -226,6 +226,28 @@ async def test_attaching_a_session_returns_its_id_and_directory(tmp_path) -> Non
     assert rig.resumed == ["chat"]
 
 
+async def test_attaching_a_chat_again_after_a_clear_binds_that_chat_not_the_new_one(
+    tmp_path,
+) -> None:
+    """``/clear`` in a chat, then the person picks that chat again: the attach
+    answered with the new chat's id and bound its runtime, so the old history
+    showed while the next message went into the new chat."""
+    rig = _rig(tmp_path)
+    await rig.router.attach("chat", None)
+    cleared = rig.router.pool.find("chat")
+    assert cleared is not None
+    cleared.register_id()
+    cleared.backend.session_id = "renewed"
+    cleared.register_id()
+
+    result = await rig.router.attach("chat", None)
+
+    assert result == AttachSessionResult(session_id="chat", project_dir=str(rig.project))
+    assert rig.router.pool.find("chat") is not cleared
+    assert rig.router.pool.find("renewed") is cleared
+    assert rig.resumed == ["chat", "chat"]
+
+
 async def test_opening_or_creating_a_session_fires_its_session_start_hook(tmp_path) -> None:
     """HOOKS.md: SessionStart fires when a session begins or resumes. In the
     backend it fired only on an explicit RPC, never on sessions.create or
