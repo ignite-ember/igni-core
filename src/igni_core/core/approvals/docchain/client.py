@@ -3,8 +3,9 @@
 Every call goes as whoever this igni acts as, with a token igni server
 issued for DocChain's URL (``docs/service-identity.md`` §9), marked
 ``X-DocChain-Actor: agent``: DocChain then holds a result to its ask's
-decisions (the stop on red), and an app writing names the person it acts
-for (``X-DocChain-Acting-For``).
+decisions (the stop on red). An app writing names the person it acts for
+(``X-DocChain-Acting-For``); a person's own igni does not, since it writes
+as that person, and DocChain refuses the header from anyone but an app.
 
 A publish is safe to repeat: the document's ``doc_id`` is the ask's id, so
 publishing again changes nothing, and a first version already written is
@@ -27,11 +28,22 @@ from igni_core.core.approvals.docchain.documents import (
     AskDocument,
     ResultDocument,
 )
+from igni_core.core.auth.schemas import JwtClaims
 
 #: ``(DocChain's URL, a bearer token for it)``; raises when there is none.
 DocChainAccess = Callable[[], Awaitable[tuple[str, str]]]
 
 TIMEOUT_SECONDS = 15.0
+
+
+def _writes_as_an_app(token: str) -> bool:
+    """Whether ``token`` is an app's (``kind: app``), the one caller DocChain lets name whom it acts for.
+
+    Read without checking the signature: DocChain checks the token, and this
+    only decides whether to send a header it would refuse from anyone else.
+    """
+    claims = JwtClaims.decode(token)
+    return claims is not None and claims.kind == "app"
 
 
 class DocChainUnavailable(Exception):
@@ -152,7 +164,7 @@ class DocChainClient:
         except Exception as exc:  # noqa: BLE001 — no token now is DocChain unavailable now
             raise DocChainUnavailable(f"no token for DocChain: {exc}") from exc
         headers = {"Authorization": f"Bearer {token}", "X-DocChain-Actor": "agent"}
-        if acting_for:
+        if acting_for and _writes_as_an_app(token):
             headers["X-DocChain-Acting-For"] = acting_for
         try:
             async with BusyAsyncClient(
