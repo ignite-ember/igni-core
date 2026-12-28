@@ -165,13 +165,19 @@ class DocChainApprovals:
     async def _settle(
         self, session_id: str, requirement_id: str, approve: bool, reason: str
     ) -> bool:
-        """Answer the waiting ask as a window would, with no window needed; whether it waited."""
+        """Answer the waiting ask as a window would, with no window needed; whether it waited.
+
+        Every window showing the ask closes it first, as they do when one
+        window answers (``requirement_resolved``): the decision was made on
+        another device, so no window here answered it.
+        """
         runtime = await self._orchestrator.pool.get_or_create(session_id)
         controllers = runtime.backend.controllers
         if not controllers.hitl.waits_on(requirement_id):
             return False
         action = msg.HITLAction.CONFIRM if approve else msg.HITLAction.REJECT
         decision = msg.HITLDecision(requirement_id=requirement_id, action=action.value)
+        controllers.runs.announce_resolved([requirement_id])
         controllers.runs.continue_released(lambda: controllers.hitl.resolve_batch([decision]))
         return True
 
