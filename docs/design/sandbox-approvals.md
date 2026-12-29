@@ -143,8 +143,11 @@ window's answer would: `docs/design/docchain-approvals.md`. With `remote:
 true` as well, an ask nobody here can answer (a scheduled run with no window
 open, a session under an unattended policy nobody is connected to) waits for
 a phone instead of being refused, when igni server lists one for someone who
-decides it: the named `approvers`, else the person (CORE-8). None of them changes a session's mode; `remote` off is left
-out of the section `policy_etag` hashes.
+decides it: the named `approvers`, else the person (CORE-8). A call allowed
+this way is written to the audit as decided by a person
+(`decided_by: person`), Bypass mode's last check's asks included. None of
+them changes a session's mode; `remote` off is left out of the section
+`policy_etag` hashes.
 
 ## Which pack is in effect
 

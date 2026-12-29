@@ -137,7 +137,8 @@ class ToolCallDetails(BaseModel):
     #: The session's permission mode when the call was decided, when known.
     mode: str | None = None
     #: The permission policy's own reason — a rule or a mode, never an
-    #: argument. Only set when the policy evaluator decided.
+    #: argument. Only set when the policy evaluator decided, or when Bypass
+    #: mode's last check asked the person (then only that it asked).
     reason: str | None = None
     #: The names of the arguments the call was made with; their values are
     #: not recorded.

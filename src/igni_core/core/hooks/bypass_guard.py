@@ -222,12 +222,12 @@ class BypassGuard:
         if tool_name in READ_ONLY_TOOLS and kind.secret_read(args) is None:
             return GuardCheck()
         verdict = await self.verdict(tool_name, args)
-        message = (
-            await self._settle(tool_name, args, agent_path, verdict)
-            if verdict.needs_approval
-            else None
+        if not verdict.needs_approval:
+            return GuardCheck(judgment=verdict.judgment)
+        message = await self._settle(tool_name, args, agent_path, verdict)
+        return GuardCheck(
+            message=message, judgment=verdict.judgment, person_allowed=message is None
         )
-        return GuardCheck(message=message, judgment=verdict.judgment)
 
     async def _settle(
         self,

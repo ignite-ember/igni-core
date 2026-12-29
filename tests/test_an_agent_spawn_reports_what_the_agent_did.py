@@ -239,9 +239,11 @@ class TestWhatTheAgentRunsWith:
             def __init__(self) -> None:
                 self.checked: list[tuple[str, list[str]]] = []
 
-            async def check(self, name, args, agent_path=None):
+            async def review(self, name, args, agent_path=None):
+                from igni_core.core.hooks.bypass_check import GuardCheck
+
                 self.checked.append((name, list(agent_path or [])))
-                return "Not run: guarded"
+                return GuardCheck(message="Not run: guarded")
 
         guard = _Guard()
         run = _Run()
