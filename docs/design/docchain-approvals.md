@@ -1,7 +1,7 @@
 # Asks decided in DocChain
 
-**Status:** built (CORE-3, CORE-4, CORE-5, CORE-6, CORE-7, CORE-11), with the
-gaps below. From an ask's signing tier, igni checks the phone signature on
+**Status:** built (CORE-3, CORE-4, CORE-5, CORE-6, CORE-7, CORE-8, CORE-11),
+with the gaps below. From an ask's signing tier, igni checks the phone signature on
 DocChain's approval itself (CORE-11) before the call runs.
 
 An agent's call the person must approve waits on a window today: a run
@@ -193,6 +193,42 @@ be withdrawn") and to the version's writer, which igni is. The type's
 `expires_at` is kept and not acted on. So an expired ask stays in the
 approvers' lists, and its withdrawal is not in the ledger; see "Gaps".
 
+## A run nobody here can answer waits for the phone (CORE-8)
+
+A run with nobody to ask refused every ask at once: a scheduled run in Auto
+with no window open, whose call the Bypass guard stops, and any session under
+an unattended approvals policy (`sandbox`, `rules`) nobody is connected to,
+whose call its own stricter mode asks about. With the pack's
+`approvals.remote` on (`true`; anything else is off), such an ask waits for
+the person's phone instead, when they have one:
+
+- "Has a phone": igni server lists an active device key of the person whose
+  run asked (`IgniServerDeviceKeys`, the CORE-11 read). None listed is no
+  phone. When igni server cannot say (not signed in, unreachable, any answer
+  but 200 or 404, a malformed key set), there is taken to be no phone, and
+  the ask is refused: a run never waits on a phone that may not exist.
+- It also needs `docchain_project`, a signed-in person, and this process's
+  DocChain approvals (`backend/docchain_approvals.py`, which provides
+  `core/approvals/remote.py`'s `RemoteApproval`). A headless `igni -m` has
+  none, so it refuses as before.
+- The main agent's pause is registered as every ask is, and so published.
+  A single call the Bypass guard, the permission pipeline or a group hook
+  puts to the person is pushed as on a window, published to DocChain with
+  the guard's reason as its summary, and waited on until the decision or the
+  ask's `expires_at` (CORE-7): the policy's `guard_wait_seconds`, and nobody
+  being connected, do not end that wait.
+- The decision is read back as any DocChain decision is (CORE-4). For the main
+  agent, the paused run is continued; for a call a live run waits on, the
+  answer is given where it waits (`HitlController.answer_in_run`), checked
+  against the call as raised, and the run goes on itself. A scheduled run
+  shows as waiting meanwhile, and still gives up after its approval wait.
+- A call put to the phone that ends unanswered (it expired, or its run was
+  stopped) is settled `expired`, so a later decision runs nothing.
+
+Off, or no phone: the refusal as before, with the same note to the model.
+A sub-agent's own pause in such a session still ends its run (its asks are
+not published), and a headless run refuses; see "Gaps".
+
 ## What came of the call (CORE-5)
 
 The tool hook tells `ApprovedActions` when an approved call has run, with
@@ -236,3 +272,10 @@ again.
   pending version, recorded in the ledger and taking it out of the approvers'
   lists, which igni would call from `DocChainApprovals.expired`; or DocChain
   treating a pending `agent_action` past its `expires_at` as `expired`.
+- Waiting for the phone (CORE-8) reads the phone keys of the person whose run
+  asked, even when the pack names other `approvers`, who are the ones who
+  decide. A sub-agent's own pause in an unattended session, and a headless
+  `igni -m` run (no DocChain intake to resume it), still refuse at once.
+- igni server's pack schema (SRV-14) carries tier rules as `{match, tier}`:
+  `ttl_seconds` on a rule (CORE-7) and `approvals.remote` (CORE-8) are read
+  here but not yet signed into a pack there.

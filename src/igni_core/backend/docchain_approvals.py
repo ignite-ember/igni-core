@@ -13,6 +13,10 @@ DocChain never lets the writer of a version approve it, so the person can
 approve their own run's asks only when this igni writes as someone else
 than them: an app's VM does; a person's VM writes as the person, and needs
 the pack to name approvers (``docs/design/docchain-approvals.md``, "Who decides").
+
+It is also where an ask nobody here can answer goes to wait for the person's
+phone, when the pack turns ``approvals.remote`` on (CORE-8): started, it
+provides ``RemoteApproval`` (``core/approvals/remote.py``).
 """
 
 from __future__ import annotations
@@ -25,11 +29,16 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from igni_core.core.activity import background
 from igni_core.core.approvals.approved_actions import ApprovedAction
 from igni_core.core.approvals.docchain.client import DocChainAccess, DocChainClient
-from igni_core.core.approvals.docchain.device_signatures import DeviceKeys, SignedApproval
+from igni_core.core.approvals.docchain.device_signatures import (
+    DeviceKeys,
+    DeviceKeysUnavailable,
+    SignedApproval,
+)
 from igni_core.core.approvals.docchain.documents import AskDocument
 from igni_core.core.approvals.docchain.intake import DOCCHAIN_EXTENSION, DecisionIntake
 from igni_core.core.approvals.docchain.publisher import DocChainPublisher
 from igni_core.core.approvals.docchain.store import EXPIRED, DocChainAsks
+from igni_core.core.approvals.remote import RemoteApproval
 from igni_core.core.auth.credentials import CloudCredentials
 from igni_core.core.db.database import Database
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
@@ -71,6 +80,7 @@ class DocChainApprovals:
         )
         self._orchestrator = orchestrator
         self._person = person
+        self._keys = keys
         self._clock = clock
 
     # ── The process's one ─────────────────────────────────────────
@@ -85,11 +95,13 @@ class DocChainApprovals:
 
     def start(self) -> None:
         DocChainApprovals._current = self
+        RemoteApproval.provide(self)
         self.publisher.start()
 
     async def stop(self) -> None:
         if DocChainApprovals._current is self:
             DocChainApprovals._current = None
+        RemoteApproval.withdraw(self)
         await self.publisher.stop()
 
     # ── Hooks every session's stores call ─────────────────────────
@@ -129,8 +141,17 @@ class DocChainApprovals:
 
     async def asked(self, session_id: str, requirement_id: str, entry: PendingRequirement) -> bool:
         """Keep the ask ``entry`` raised to publish, when the pack sends asks to DocChain."""
+        return await self._keep(session_id, requirement_id, entry.request, entry.run_id or "")
+
+    async def _keep(
+        self,
+        session_id: str,
+        requirement_id: str,
+        request: msg.HITLRequest | None,
+        run_id: str,
+    ) -> bool:
+        """Keep ``request`` to publish, when the pack sends asks to DocChain; whether it was kept."""
         policy = ApprovalsInEffect.vm()
-        request: msg.HITLRequest | None = entry.request
         project = policy.docchain_project if policy is not None else None
         if (
             not project
@@ -157,7 +178,7 @@ class DocChainApprovals:
             policy_etag=request.policy_etag,
             signed_from_tier=request.signed_from_tier,
             session_id=session_id,
-            run_id=entry.run_id or "",
+            run_id=run_id,
             started_by=person,
             approvers=approvers,
             # When igni stops waiting on it: the ask's own expiry, which the
@@ -168,7 +189,7 @@ class DocChainApprovals:
                 else int(self._clock()) + ASK_LIFETIME_SECONDS
             ),
         )
-        kept = await self.store.record(ask, session_id=session_id, run_id=entry.run_id or "")
+        kept = await self.store.record(ask, session_id=session_id, run_id=run_id)
         self.publisher.kick()
         return kept
 
@@ -182,16 +203,23 @@ class DocChainApprovals:
         Every window showing the ask closes it first, as they do when one
         window answers (``requirement_resolved``): the decision was made on
         another device, so no window here answered it.
+
+        The main agent's paused run is continued. A call a live run waits on
+        in this process (CORE-8: one put to the phone because nobody here
+        could answer) is answered where it waits, and the run goes on itself.
         """
         runtime = await self._orchestrator.pool.get_or_create(session_id)
         controllers = runtime.backend.controllers
-        if not controllers.hitl.waits_on(requirement_id):
-            return False
         action = msg.HITLAction.CONFIRM if approve else msg.HITLAction.REJECT
-        decision = msg.HITLDecision(requirement_id=requirement_id, action=action.value)
-        controllers.runs.announce_resolved([requirement_id])
-        controllers.runs.continue_released(lambda: controllers.hitl.resolve_batch([decision]))
-        return True
+        if controllers.hitl.waits_on(requirement_id):
+            decision = msg.HITLDecision(requirement_id=requirement_id, action=action.value)
+            controllers.runs.announce_resolved([requirement_id])
+            controllers.runs.continue_released(lambda: controllers.hitl.resolve_batch([decision]))
+            return True
+        if controllers.hitl.waits_in_run(requirement_id):
+            controllers.runs.announce_resolved([requirement_id])
+            return await controllers.hitl.answer_in_run(requirement_id, action)
+        return False
 
     # ── CORE-7: an ask that expired ───────────────────────────────
 
@@ -221,6 +249,46 @@ class DocChainApprovals:
                 ask.slug or "not published",
             )
         return settled
+
+    # ── CORE-8: an ask nobody here can answer waits for the phone ──
+
+    async def remote_refusal(self) -> str | None:
+        """Why an ask raised now, with nobody here to answer it, cannot wait for the phone; ``None`` when it can.
+
+        It can when the pack turns ``approvals.remote`` on and names the
+        DocChain project, somebody is signed in, and igni server lists an
+        active phone key of theirs. When igni server cannot say, there is
+        taken to be no phone.
+        """
+        policy = ApprovalsInEffect.vm()
+        if policy is None or not policy.remote:
+            return "the pack's approvals.remote is off"
+        if not policy.docchain_project:
+            return "the pack names no DocChain project to send the ask to"
+        person = self._person()
+        if not person:
+            return "nobody is signed in to igni"
+        if self._keys is None:
+            return "this igni cannot read phone keys"
+        try:
+            keys = await self._keys.of(person)
+        except DeviceKeysUnavailable as exc:
+            return (
+                f"igni server cannot say whether the person has a phone, so taken as none ({exc})"
+            )
+        if not keys:
+            return "the person has no active phone"
+        return None
+
+    async def publish_remote(
+        self, session_id: str, requirement_id: str, request: msg.HITLRequest, run_id: str
+    ) -> bool:
+        """Keep a call a live run waits on to publish: the phone decides it."""
+        return await self._keep(session_id, requirement_id, request, run_id)
+
+    async def stopped_waiting(self, requirement_id: str) -> bool:
+        """A call put to the phone ended unanswered here: no decision read from now on acts on it."""
+        return await self.expired(requirement_id)
 
     # ── CORE-5: what came of an approved call ─────────────────────
 

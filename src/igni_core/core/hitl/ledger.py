@@ -39,6 +39,10 @@ class ApprovalLedger:
         self._session_id = session_id
         self._turns.attach_journal(journal)
 
+    def session_id(self) -> str:
+        """The session the approvals are kept under; ``""`` before a journal is attached."""
+        return self._session_id()
+
     def restore(self, session_id: str) -> list[StoredApproval]:
         """What ``session_id`` left waiting: its sub-agent approvals.
 

@@ -69,6 +69,13 @@ class PendingRegistry:
             if requirement_id in self._restored and not entry.event.is_set()
         ]
 
+    def waits_live(self, requirement_id: str) -> bool:
+        """Whether a run in this process waits on ``requirement_id``, still unanswered: not one read back after a restart."""
+        entry = self._entries.get(requirement_id)
+        return (
+            entry is not None and not entry.event.is_set() and requirement_id not in self._restored
+        )
+
     def mark_awaited(self, requirement_id: str, waiting: bool) -> None:
         """Whether a stream handler is blocked on this question."""
         if waiting:
