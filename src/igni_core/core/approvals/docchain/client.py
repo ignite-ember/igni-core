@@ -74,7 +74,16 @@ class DocChainClient:
         self._access = access
         self._transport = transport
 
-    async def publish_ask(self, ask: AskDocument) -> Published:
+    async def publish_ask(
+        self, ask: AskDocument, *, started: Callable[[str], Awaitable[None]] | None = None
+    ) -> Published:
+        """The ask's document, then its first version; ``started(slug)`` runs between the two.
+
+        Nobody can decide on the ask before its first version is written, so
+        what ``started`` does is done before any decision (a further space
+        records the ask with igni server, ``ask_spaces.py``). What it raises
+        fails the publish, which is tried again as a whole.
+        """
         slug = await self._start(
             ask.binding.requirement_id,
             ask.title,
@@ -83,6 +92,8 @@ class DocChainClient:
             policy=ask.policy(),
             acting_for=ask.started_by,
         )
+        if started is not None:
+            await started(slug)
         content = ask.binding.content()
         await self._first_version(
             slug, content, {"metadata": ask.fields}, acting_for=ask.started_by

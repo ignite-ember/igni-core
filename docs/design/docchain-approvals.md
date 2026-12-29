@@ -46,6 +46,17 @@ and goes when it is back, with backoff (10 s, doubling, at most 15 minutes).
   of a person's further spaces, the ask still names the person
   (`started_by`), and its `summary` (so its title) begins with the space's
   name, `In <space>: …`, since `agent_action` has no field for it (CORE-10).
+- **A further space records its asks with igni server**, so a decision
+  wakes the space and not the person's desktop or default VM: DocChain's
+  watch event names the ask and its person, never where it was raised.
+  Between DocChain naming the document and igni writing its first
+  version, so before anyone can decide on it, the publisher sends
+  `PUT /v1/me/docchain-asks/{slug}` with the space's own session
+  (`ask_spaces.py`, igni server's SRV-6). igni server not reachable, or
+  not taking the session now (`401`, `5xx`), holds the ask back with the
+  same backoff; an igni server that does not take it (`403`, `404`, a
+  `409` for another space's) is logged and the ask goes on, so a decision
+  wakes the person as before. Outside a further space nothing is sent.
 - **The binding is the content.** The version's content is the ask's id,
   tool, the call's digest, its nonce and its expiry as RFC 8785 JSON, which
   the version's hash commits to. igni reads it back before acting on a

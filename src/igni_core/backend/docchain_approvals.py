@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from igni_core.core.activity import background
 from igni_core.core.approvals.approved_actions import ApprovedAction
+from igni_core.core.approvals.docchain.ask_spaces import AskSpaces
 from igni_core.core.approvals.docchain.client import DocChainAccess, DocChainClient
 from igni_core.core.approvals.docchain.device_signatures import (
     DeviceKeys,
@@ -71,11 +72,13 @@ class DocChainApprovals:
         keys: DeviceKeys | None = None,
         org: Callable[[], str | None] = lambda: None,
         space: Callable[[], str | None] = lambda: None,
+        ask_spaces: AskSpaces | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.store = DocChainAsks(db, clock=clock)
         self.client = DocChainClient(access)
-        self.publisher = DocChainPublisher(self.store, self.client)
+        # In a person's further space, each ask is recorded with igni server before it can be decided (SRV-6).
+        self.publisher = DocChainPublisher(self.store, self.client, ask_spaces)
         self.intake = DecisionIntake(
             self.store, self.client, self._settle, signed=SignedApproval(keys, org), clock=clock
         )
@@ -369,6 +372,16 @@ def signed_in_space(credentials_file: str | None) -> Callable[[], str | None]:
     return space
 
 
+def signed_in_space_id(credentials_file: str | None) -> Callable[[], str | None]:
+    """The id of the person's further space igni runs in, read fresh each time; ``None`` elsewhere."""
+
+    def space_id() -> str | None:
+        credentials = CloudCredentials(credentials_file)
+        return credentials.space if credentials.is_authenticated else None
+
+    return space_id
+
+
 def signed_in_org(credentials_file: str | None) -> Callable[[], str | None]:
     """The organisation whoever is signed in to igni here is signed in to, read fresh each time."""
 
@@ -386,4 +399,5 @@ __all__ = [
     "signed_in_org",
     "signed_in_person",
     "signed_in_space",
+    "signed_in_space_id",
 ]

@@ -21,6 +21,7 @@ from igni_core.backend.docchain_approvals import (
     signed_in_org,
     signed_in_person,
     signed_in_space,
+    signed_in_space_id,
 )
 from igni_core.backend.extension_startup import ExtensionStartup, ExtensionStartupContext
 from igni_core.backend.extensions_runtime import ExtensionsRuntime
@@ -47,6 +48,7 @@ from igni_core.backend.supervisor import BackendSupervisor
 from igni_core.backend.terminal.terminal_registry import TerminalRegistry
 from igni_core.backend.transport_builder import TransportBuilder
 from igni_core.backend.workspace_access_watch import WorkspaceAccessWatch
+from igni_core.core.approvals.docchain.ask_spaces import IgniServerAskSpaces
 from igni_core.core.approvals.docchain.device_signatures import IgniServerDeviceKeys
 from igni_core.core.approvals.journal import ApprovalJournal
 from igni_core.core.config.group_policy.gate import RunGate
@@ -345,6 +347,10 @@ class BackendApp:
                 keys=IgniServerDeviceKeys(access.signed_in_server()),
                 org=signed_in_org(settings.auth.credentials_file),
                 space=signed_in_space(settings.auth.credentials_file),
+                # A decision on an ask from a further space wakes the space (SRV-6).
+                ask_spaces=IgniServerAskSpaces(
+                    access.signed_in_server(), signed_in_space_id(settings.auth.credentials_file)
+                ),
             ),
             # A person's asks are declined once they expire (CORE-7).
             expiry=AskExpiry(journal=ApprovalJournal(producer_db), orchestrator=orchestrator),

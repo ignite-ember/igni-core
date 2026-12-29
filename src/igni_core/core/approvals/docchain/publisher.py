@@ -6,6 +6,11 @@ goes when DocChain is back, with backoff between attempts. It appears once:
 its ``doc_id`` is the ask's id, and a first version already written is taken
 as written (:class:`.client.DocChainClient`).
 
+Raised in a person's further space, an ask is recorded with igni server
+between DocChain naming its document and its first version, so a decision on
+it wakes the space (``ask_spaces.py``); igni server not told now fails the
+attempt, tried again with the same backoff.
+
 A result is published the same way once the approved call has run. When
 DocChain refuses it — the ask was withdrawn or rejected meanwhile, and the
 stop on red holds — the refusal is recorded and not tried again.
@@ -18,6 +23,7 @@ import contextlib
 import logging
 
 from igni_core.core.activity import background
+from igni_core.core.approvals.docchain.ask_spaces import AskNotRecorded, AskSpaces
 from igni_core.core.approvals.docchain.client import (
     DocChainClient,
     DocChainRefused,
@@ -34,9 +40,12 @@ PUBLISHED = "published"
 
 
 class DocChainPublisher:
-    def __init__(self, store: DocChainAsks, client: DocChainClient) -> None:
+    def __init__(
+        self, store: DocChainAsks, client: DocChainClient, spaces: AskSpaces | None = None
+    ) -> None:
         self._store = store
         self._client = client
+        self._spaces = spaces
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
 
@@ -76,8 +85,10 @@ class DocChainPublisher:
 
     async def _ask(self, ask: DocChainAsk) -> int:
         try:
-            published = await self._client.publish_ask(ask.document)
-        except DocChainUnavailable as down:
+            published = await self._client.publish_ask(
+                ask.document, started=self._spaces.record if self._spaces is not None else None
+            )
+        except (DocChainUnavailable, AskNotRecorded) as down:
             logger.info("ask %s not published yet: %s", ask.requirement_id, down)
             await self._store.failed(ask.requirement_id, ask.attempts)
             return 0
