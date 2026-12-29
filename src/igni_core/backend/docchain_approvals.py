@@ -70,6 +70,7 @@ class DocChainApprovals:
         person: Callable[[], str | None],
         keys: DeviceKeys | None = None,
         org: Callable[[], str | None] = lambda: None,
+        space: Callable[[], str | None] = lambda: None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.store = DocChainAsks(db, clock=clock)
@@ -80,6 +81,8 @@ class DocChainApprovals:
         )
         self._orchestrator = orchestrator
         self._person = person
+        #: The name of the person's further space this igni runs in, if it does (CORE-10).
+        self._space = space
         self._keys = keys
         self._clock = clock
 
@@ -170,7 +173,7 @@ class DocChainApprovals:
             project_id=project,
             requirement_id=requirement_id,
             tool=request.tool_name,
-            summary=request.details or request.friendly_name or request.tool_name,
+            summary=self._summary(request),
             tool_args=dict(request.tool_args),
             action_digest=request.action_digest,
             tier=request.tier,
@@ -286,6 +289,17 @@ class DocChainApprovals:
             return "none of the ask's approvers has an active phone"
         return "the person has no active phone"
 
+    def _summary(self, request: msg.HITLRequest) -> str:
+        """What the ask is, and, raised in a person's further space, which one.
+
+        The ask already names its person (``started_by``). DocChain's
+        ``agent_action`` has no field for the space, so the summary the
+        phone shows says it.
+        """
+        summary = request.details or request.friendly_name or request.tool_name
+        space = self._space()
+        return f"In {space}: {summary}" if space else summary
+
     @staticmethod
     def _deciders(policy: ApprovalsPolicy | None, person: str) -> list[str]:
         """Who decides an ask: the pack's ``approvals.approvers`` when it names any, else the person."""
@@ -345,6 +359,16 @@ def signed_in_person(credentials_file: str | None) -> Callable[[], str | None]:
     return person
 
 
+def signed_in_space(credentials_file: str | None) -> Callable[[], str | None]:
+    """The name of the person's further space igni runs in, read fresh each time; ``None`` elsewhere."""
+
+    def space() -> str | None:
+        credentials = CloudCredentials(credentials_file)
+        return credentials.space_name if credentials.is_authenticated else None
+
+    return space
+
+
 def signed_in_org(credentials_file: str | None) -> Callable[[], str | None]:
     """The organisation whoever is signed in to igni here is signed in to, read fresh each time."""
 
@@ -361,4 +385,5 @@ __all__ = [
     "docchain_access",
     "signed_in_org",
     "signed_in_person",
+    "signed_in_space",
 ]

@@ -20,6 +20,7 @@ from igni_core.backend.docchain_approvals import (
     docchain_access,
     signed_in_org,
     signed_in_person,
+    signed_in_space,
 )
 from igni_core.backend.extension_startup import ExtensionStartup, ExtensionStartupContext
 from igni_core.backend.extensions_runtime import ExtensionsRuntime
@@ -343,6 +344,7 @@ class BackendApp:
                 person=signed_in_person(settings.auth.credentials_file),
                 keys=IgniServerDeviceKeys(access.signed_in_server()),
                 org=signed_in_org(settings.auth.credentials_file),
+                space=signed_in_space(settings.auth.credentials_file),
             ),
             # A person's asks are declined once they expire (CORE-7).
             expiry=AskExpiry(journal=ApprovalJournal(producer_db), orchestrator=orchestrator),

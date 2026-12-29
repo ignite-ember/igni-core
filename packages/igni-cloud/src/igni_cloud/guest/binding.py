@@ -9,7 +9,7 @@ nothing producer-specific — and waits for the node agent to write
     IGNI_ACCESS_TOKEN_FILE=/run/igni/token
     IGNI_VM_CREDENTIAL_FILE=/vol/igni/vm-credential
     IGNI_PRODUCER=person:<id>                # or app:<id>, or space:<id>
-    IGNI_PRODUCER_OWNER=app:<id>             # a space's app
+    IGNI_PRODUCER_OWNER=app:<id>             # a space's owner: its app, or person:<id>
     IGNI_PRODUCER_INCARNATION=<id>           # which life of it (a person's membership)
     IGNI_ORG=<org>
     IGNI_DATABASE_URL=postgresql://...
@@ -27,6 +27,12 @@ variables are put in igni's environment and :meth:`ProducerBinding.bind`
 returns: the backend then loads its settings and opens the database, as
 it would have with those variables set from the start. Until then every
 request a client sends is answered with a refusal (:class:`UnboundRefusal`).
+
+A token's producer is whose session it is. A person's further space
+(``IGNI_PRODUCER_OWNER=person:<id>``, igni server's ``service-identity.md``
+§17.7) holds its person's own session, which names the space in its
+``space`` claim: so its token must be its owner's, for that space. Any
+other producer's token names no space.
 
 The rows igni writes are the incarnation's: the bound tenant's producer
 is :attr:`~igni_cloud.producer.ProducerIncarnation.stored`, so a person
@@ -112,7 +118,7 @@ class ProducerEnv(BaseModel):
 
     @property
     def owner(self) -> str | None:
-        """A space's app (``IGNI_PRODUCER_OWNER``)."""
+        """A space's owner, its app or its person (``IGNI_PRODUCER_OWNER``)."""
         return self.values.get(ProducerRef.OWNER_ENV) or None
 
     @property
@@ -147,6 +153,16 @@ class TokenTenant:
         # space's token says which it is.
         kind = credentials.kind or ProducerKind.PERSON.value
         return Tenant(org=org, producer=f"{kind}:{user_id}")
+
+
+class TokenSpace:
+    """Which further space of its person the VM's token is for: its ``space`` claim, if any."""
+
+    def __call__(self) -> str | None:
+        credentials = CloudCredentials()
+        if not credentials.is_authenticated:
+            return None
+        return credentials.space
 
 
 class BindingAttempt(BaseModel):
@@ -218,6 +234,7 @@ class ProducerBinding:
         *,
         environ: MutableMapping[str, str] | None = None,
         tenant: Callable[[], Tenant | None] | None = None,
+        space: Callable[[], str | None] | None = None,
         poll_seconds: float | None = None,
         watch: bool = True,
         directory: DirectoryWatch | None = None,
@@ -225,6 +242,7 @@ class ProducerBinding:
         self.path = path
         self._environ = os.environ if environ is None else environ
         self._tenant = tenant if tenant is not None else TokenTenant()
+        self._space = space if space is not None else TokenSpace()
         self._poll = self.POLL_SECONDS if poll_seconds is None else poll_seconds
         #: Woken by ``producer.env`` alone; ``directory`` shares one watch of the run directory.
         self._directory: FileWatch | None = (
@@ -271,13 +289,16 @@ class ProducerBinding:
             incarnation = env.producer_incarnation()
         except UnknownProducer as exc:
             return BindingAttempt(env=env, waiting_for=f"{self.path} to name a producer: {exc}")
-        named = Tenant(org=env.org, producer=env.producer)
+        producer = incarnation.producer
+        # Whose session the token must be: the producer's own, or, for a
+        # person's further space, its person's.
+        named = Tenant(org=env.org, producer=producer.signed_in_as)
         # No token is needed to bind: a producer's VM may be made before
         # anybody signed in, and works locally until somebody does. A
         # token there is, though, must be the named producer's. It is
         # read through the environment the file sets, so apply that to a
         # copy first: nothing changes until it all holds.
-        token = self._tenant_under(env)
+        token, space = self._token_under(env)
         if token is not None and token != named:
             return BindingAttempt(
                 env=env,
@@ -286,21 +307,31 @@ class ProducerBinding:
                     f"{named.producer} of {named.org}, as {self.path} says"
                 ),
             )
+        wanted = producer.id if producer.persons_space else None
+        if token is not None and space != wanted:
+            return BindingAttempt(
+                env=env,
+                waiting_for=(
+                    f"the token to be {named.producer}'s session for space {wanted}"
+                    if wanted is not None
+                    else f"the token to be {named.producer}'s own, not one for space {space}"
+                ),
+            )
         return BindingAttempt(env=env, tenant=Tenant(org=env.org, producer=incarnation.stored))
 
-    def _tenant_under(self, env: ProducerEnv) -> Tenant | None:
-        """The token's tenant, read where the file says the token is.
+    def _token_under(self, env: ProducerEnv) -> tuple[Tenant | None, str | None]:
+        """The token's tenant and the space it names, read where the file says the token is.
 
         Credentials are read from the process's environment, so the
         token file's variable is set there for the read and put back.
         """
         key = EnvironmentCredentials.TOKEN_FILE_ENV
         if key not in env.values:
-            return self._tenant()
+            return self._tenant(), self._space()
         saved = os.environ.get(key)
         os.environ[key] = env.values[key]
         try:
-            return self._tenant()
+            return self._tenant(), self._space()
         finally:
             if saved is None:
                 os.environ.pop(key, None)
@@ -424,4 +455,11 @@ class ProducerBinding:
             return
 
 
-__all__ = ["BindingAttempt", "ProducerBinding", "ProducerEnv", "TokenTenant", "UnboundRefusal"]
+__all__ = [
+    "BindingAttempt",
+    "ProducerBinding",
+    "ProducerEnv",
+    "TokenSpace",
+    "TokenTenant",
+    "UnboundRefusal",
+]

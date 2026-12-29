@@ -52,9 +52,12 @@ def test_nobody_signs_in_an_app_or_a_space():
     assert ProducerRef.parse("space:s-42", owner="app:reporter").unattended is True
 
 
-def test_an_owner_that_is_not_an_app_is_refused():
-    with pytest.raises(UnknownProducer):
-        ProducerRef.parse("space:s-42", owner="person:u-ada")
+def test_a_space_is_owned_by_an_app_or_a_person_never_by_a_space():
+    """A person's further space is owned by its person (CORE-10); nothing else but an app owns one."""
+    assert ProducerRef.parse("space:s-42", owner="person:u-ada").owner == "person:u-ada"
+    for owner in ("space:s-1", "robot:x"):
+        with pytest.raises(UnknownProducer):
+            ProducerRef.parse("space:s-42", owner=owner)
 
 
 def test_only_a_space_has_an_owner():

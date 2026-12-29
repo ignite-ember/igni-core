@@ -153,6 +153,7 @@ class AccountStatus:
             cloud_connected=cloud_auth.connected,
             cloud_org=cloud_auth.org_name or "",
             cloud_email=cloud_auth.email or "",
+            cloud_space=cloud_auth.space_name or "",
             theme=(theme.model_dump() or None) if theme is not None else None,
         )
 

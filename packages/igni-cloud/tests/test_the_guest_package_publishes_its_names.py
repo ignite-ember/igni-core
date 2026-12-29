@@ -33,6 +33,7 @@ PUBLISHED = (
     "ReadyFile",
     "RestoreWatch",
     "Restored",
+    "TokenSpace",
     "TokenTenant",
     "UnboundRefusal",
     "WarmImports",

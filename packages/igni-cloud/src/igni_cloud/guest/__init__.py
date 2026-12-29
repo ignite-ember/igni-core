@@ -5,6 +5,7 @@ from igni_cloud.guest.binding import (
     BindingAttempt,
     ProducerBinding,
     ProducerEnv,
+    TokenSpace,
     TokenTenant,
     UnboundRefusal,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "ReadyFile",
     "RestoreWatch",
     "Restored",
+    "TokenSpace",
     "TokenTenant",
     "UnboundRefusal",
     "WarmImports",

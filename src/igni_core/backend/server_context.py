@@ -108,6 +108,7 @@ class ContextController:
             cloud_connected=self._session.cloud_auth.connected,
             cloud_org=self._session.cloud_auth.org_name or "",
             cloud_email=self._session.cloud_auth.email or "",
+            cloud_space=self._session.cloud_auth.space_name or "",
             context_tokens=self._session.context_budget.last_input_tokens,
             max_context=self._settings.models.max_context_window,
             permission_mode=self._session.permission_mode_value,

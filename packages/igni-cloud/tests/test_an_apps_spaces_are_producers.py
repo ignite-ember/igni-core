@@ -50,7 +50,7 @@ def test_the_three_kinds_and_a_spaces_owner():
         ("robot:x", None),
         ("space", None),
         ("person:u", "app:a"),
-        ("space:s", "person:u"),
+        ("space:s", "space:t"),
     ):
         with pytest.raises(UnknownProducer):
             ProducerRef.parse(bad, owner=owner)

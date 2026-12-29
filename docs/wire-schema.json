@@ -291,6 +291,7 @@
       "cloud_email",
       "cloud_name",
       "cloud_org",
+      "cloud_space",
       "context_tokens",
       "event_seq",
       "id",
