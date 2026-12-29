@@ -40,6 +40,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from igni_core.core.activity.http import BusyAsyncClient
 from igni_core.core.approvals.docchain.store import DocChainAsk
 from igni_core.extensions.service_token import NotSignedIn
 from igni_core.notifications.server_client import SignedInServer
@@ -100,7 +101,8 @@ class DeviceKeys(Protocol):
 class IgniServerDeviceKeys:
     """A person's active phone keys, read from igni server as the signed-in person, fresh for each check.
 
-    Not kept: a key revoked a moment ago is refused at once.
+    Not kept: a key revoked a moment ago is refused at once. Busy while
+    the read is out, as every call igni makes is (``core/activity/http.py``).
     """
 
     def __init__(
@@ -121,8 +123,8 @@ class IgniServerDeviceKeys:
             raise DeviceKeysUnavailable(str(exc)) from exc
         path = DEVICE_KEYS_PATH.format(user_id=person)
         try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout, transport=self._transport
+            async with BusyAsyncClient(
+                timeout=self._timeout, transport=self._transport, busy_holder="igni-server"
             ) as client:
                 response = await client.get(
                     f"{api_url}{path}",
