@@ -161,9 +161,17 @@ class VmCredentialExchange:
             await client.aclose()
 
     async def sign_in(
-        self, session_token: str, organisation: str | None = None, occasion: str | None = None
+        self,
+        session_token: str,
+        organisation: str | None = None,
+        occasion: str | None = None,
+        *,
+        space: str | None = None,
     ) -> TokenGrant:
+        """``space``: the person's further space this VM is, which their session is bought for (§17.7)."""
         form = {"grant_type": self.SIGN_IN_GRANT, "subject_token": session_token}
+        if space:
+            form["space"] = space
         if organisation:
             form["organisation"] = organisation
         if occasion:
@@ -271,6 +279,7 @@ class VmCredentials:
         token_file: Path,
         exchange: VmCredentialExchange,
         producer: str,
+        owner: str | None = None,
         on_state: Callable[[StateChange], None] | None = None,
         on_token: Callable[[], None] | None = None,
         after_wake: Callable[..., Awaitable[None]] | None = None,
@@ -282,6 +291,8 @@ class VmCredentials:
         self._exchange = exchange
         #: ``person:<id>``, ``app:<id>`` or ``space:<id>``.
         self._producer = producer
+        #: A space's owner: its app, or the person whose further space it is.
+        self._owner = owner
         self._on_state = on_state
         #: Told after every token written: the first, and each renewal.
         self._on_token = on_token
@@ -310,9 +321,18 @@ class VmCredentials:
     def is_app(self) -> bool:
         """Nobody signs it in — an app, or an app's space: its credential is re-issued."""
         try:
-            return ProducerRef.parse(self._producer).unattended
+            return ProducerRef.parse(self._producer, owner=self._owner).unattended
         except UnknownProducer:
             return False
+
+    @property
+    def space(self) -> str | None:
+        """The person's further space this VM is, named when it signs in; ``None`` for any other VM."""
+        try:
+            producer = ProducerRef.parse(self._producer, owner=self._owner)
+        except UnknownProducer:
+            return None
+        return producer.id if producer.persons_space else None
 
     @property
     def expires_at(self) -> float:
@@ -410,7 +430,9 @@ class VmCredentials:
             if tries and self._state is CredentialState.READY:
                 return self._change()
             try:
-                grant = await self._exchange.sign_in(session_token, organisation, occasion)
+                grant = await self._exchange.sign_in(
+                    session_token, organisation, occasion, space=self.space
+                )
             except InvalidGrant as exc:
                 self._set(CredentialState.NEEDS_SIGN_IN, f"the sign-in was refused: {exc}")
                 return self._change()

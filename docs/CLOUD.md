@@ -69,7 +69,13 @@ Restore caveats the backend and node agent must handle:
 
 The org admin defines named profiles and assigns one to each app and each
 group; a person, who belongs to exactly one group, gets that group's
-profile — there is never a choice between several. A profile holds:
+profile for their own VM. A person may also have further spaces, one VM
+each, on a profile their group allows (igni server's `service-identity.md`
+§17.7): `space:<id>` owned by `person:<id>`. Each runs as its person —
+their session, group pack, MCP approvals, secrets and git credentials —
+with its own volume, rows and workspace, and says its name on the status
+line (`StatusUpdate.cloud_space`) and in the asks it publishes. A profile
+holds:
 
 | Setting | Example "standard" | Example "browser" |
 |---|---|---|
@@ -718,10 +724,11 @@ igni inside a VM is buggy or compromised:
 plan steps 3 and 5). With the org database's admin URL:
 
 - `igni-cloud db grant-producer --org <org> --producer
-  person:<id>|app:<id>|space:<id> --incarnation <id> [--owner app:<id>]` (the cloud package's
-  command; a **space** is one end user of an app, a producer of its own,
-  the app its owner — `IGNI_PRODUCER_OWNER` in `producer.env`; igni server
-  is still settling its contract. It imports the role
+  person:<id>|app:<id>|space:<id> --incarnation <id> [--owner app:<id>|person:<id>]` (the cloud package's
+  command; a **space** is a producer of its own with an owner —
+  `IGNI_PRODUCER_OWNER` in `producer.env`: one end user of an app, the app
+  its owner, or one of a person's further spaces, the person its owner,
+  whose VM signs in with the person's session naming the space. It imports the role
   code and SQLAlchemy only — 0.16 s for a grant, where `igni db` in the
   full CLI took 0.84 s — since the node agent runs it on a new
   producer's first start)
@@ -867,7 +874,9 @@ the app or the space the token's `kind` says — a space with its `app` and
 database, org and producer alone — automatic provisioning boots a
 producer's VM before the person ever signs in. Its rows are that
 producer's from the start (the tenant is `producer.env`'s; a token, once
-there, must name the same producer). Everything local works — the
+there, must name the same producer — for a person's further space, the
+person who owns it, on their session for that space, whose `space` claim
+is its id; any other token names no space). Everything local works — the
 database, the stores, sessions — and whatever needs igni server or a
 service says it needs sign-in until the credential arrives, which igni
 picks up without a restart.

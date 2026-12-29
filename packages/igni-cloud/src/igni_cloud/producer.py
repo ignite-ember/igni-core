@@ -2,11 +2,14 @@
 
 ``docs/CLOUD.md`` §9. The producer string is the one the token names, the
 node agent writes as ``IGNI_PRODUCER`` and ``igni-cloud db grant-producer``
-is given — compared exactly, never folded. A **space** is one end user of
-an app, a producer of its own; the app it belongs to is its owner
-(``IGNI_PRODUCER_OWNER=app:<id>``, or ``--owner`` when granting). igni
-server is still settling the space's contract; this module is the one
-place the kinds are known.
+is given — compared exactly, never folded. A **space** is a producer of
+its own with an owner (``IGNI_PRODUCER_OWNER``, or ``--owner`` when
+granting): one end user of an app (``app:<id>``), or one of a person's
+further spaces (``person:<id>``, igni server's ``service-identity.md``
+§17.7). A person's space runs as its person: its VM holds their own
+session, naming the space, so their group pack, MCP approvals, secrets and
+git credentials are theirs; only its rows and its volume are the space's.
+This module is the one place the kinds are known.
 
 A producer also has **incarnations** (igni server's
 ``service-identity.md`` §11.3): a person's is their membership of the
@@ -41,12 +44,13 @@ class UnknownProducer(ValueError):
 class ProducerRef(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    #: The variable naming a space's app.
+    #: The variable naming a space's owner.
     OWNER_ENV: ClassVar[str] = "IGNI_PRODUCER_OWNER"
 
     kind: ProducerKind
     id: str
-    #: A space's app (``app:<id>``); ``None`` for a person or an app.
+    #: A space's owner: its app (``app:<id>``), or the person whose further
+    #: space it is (``person:<id>``); ``None`` for a person or an app.
     owner: str | None = None
 
     @classmethod
@@ -62,8 +66,8 @@ class ProducerRef(BaseModel):
             ) from None
         if owner:
             owned = cls.parse(owner)
-            if owned.kind is not ProducerKind.APP:
-                raise UnknownProducer(f"a space's owner is an app, not {owner!r}")
+            if owned.kind is ProducerKind.SPACE:
+                raise UnknownProducer(f"a space's owner is an app or a person, not {owner!r}")
             if known is not ProducerKind.SPACE:
                 raise UnknownProducer(f"only a space has an owner, not {text!r}")
         return cls(kind=known, id=ident, owner=owner or None)
@@ -73,9 +77,28 @@ class ProducerRef(BaseModel):
         return f"{self.kind.value}:{self.id}"
 
     @property
+    def persons_space(self) -> bool:
+        """One of a person's further spaces: a space its person owns (§17.7)."""
+        return (
+            self.kind is ProducerKind.SPACE
+            and self.owner is not None
+            and self.owner.startswith(f"{ProducerKind.PERSON.value}:")
+        )
+
+    @property
+    def signed_in_as(self) -> str:
+        """Whose token its VM holds: the person's, for their further space; else its own."""
+        if self.persons_space and self.owner is not None:
+            return self.owner
+        return self.ref
+
+    @property
     def unattended(self) -> bool:
-        """Nobody signs it in: an app, or an app's space. Its credential is re-issued."""
-        return self.kind is not ProducerKind.PERSON
+        """Nobody signs it in: an app, or an app's space. Its credential is re-issued.
+
+        A person signs in their further space as they sign in their own VM.
+        """
+        return self.kind is not ProducerKind.PERSON and not self.persons_space
 
 
 class ProducerIncarnation(BaseModel):

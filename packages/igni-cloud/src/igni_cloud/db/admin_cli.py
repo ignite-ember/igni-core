@@ -5,7 +5,7 @@ database as its own PostgreSQL role, so row-level security holds even if
 igni inside its VM is compromised (``core/db/rls.py``). The node agent
 or igni server runs these with the admin role's URL:
 
-* ``grant-producer --org O --producer P --incarnation I [--owner app:<id>]``
+* ``grant-producer --org O --producer P --incarnation I [--owner app:<id>|person:<id>]``
   creates the incarnation's role (or rotates its password) and prints, as
   JSON, the credentials and the ``IGNI_DATABASE_URL`` to hand its VM;
 * ``revoke-producer --org O --producer P --incarnation I`` drops the role;
@@ -99,7 +99,11 @@ class Options:
 @db.command("grant-producer")
 @Options.org
 @Options.producer
-@click.option("--owner", default=None, help="A space's app: `app:<id>`")
+@click.option(
+    "--owner",
+    default=None,
+    help="A space's owner: its app, `app:<id>`, or the person whose further space it is, `person:<id>`",
+)
 @Options.database_url
 def grant_producer(
     org: str, producer: str, incarnation: str, owner: str | None, database_url: str | None

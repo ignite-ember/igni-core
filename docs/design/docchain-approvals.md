@@ -42,7 +42,10 @@ and goes when it is back, with backoff (10 s, doubling, at most 15 minutes).
   with `tool`, `summary`, `input`, `action_digest`, `tier`, `nonce`,
   `chat_id` (the igni session), `run_id`, `requirement_id`, `started_by`,
   `policy_etag` and `expires_at`: the ask's own, from its tier rule's
-  `ttl_seconds`, else 24 hours after it was raised (CORE-7).
+  `ttl_seconds`, else 24 hours after it was raised (CORE-7). Raised in one
+  of a person's further spaces, the ask still names the person
+  (`started_by`), and its `summary` (so its title) begins with the space's
+  name, `In <space>: …`, since `agent_action` has no field for it (CORE-10).
 - **The binding is the content.** The version's content is the ask's id,
   tool, the call's digest, its nonce and its expiry as RFC 8785 JSON, which
   the version's hash commits to. igni reads it back before acting on a

@@ -35,6 +35,10 @@ from igni_core.protocol.schemas.enums import PushChannel
 SESSION = "the-persons-session"
 PERSON = ProducerEnv.parse("IGNI_PRODUCER=person:u-ada\nIGNI_ORG=org1")
 APP = ProducerEnv.parse("IGNI_PRODUCER=app:review-bot\nIGNI_ORG=org1")
+#: One of Ada's further spaces (CORE-10): signed in with her session, naming it.
+ADAS_SPACE = ProducerEnv.parse(
+    "IGNI_PRODUCER=space:sp-2\nIGNI_PRODUCER_OWNER=person:u-ada\nIGNI_ORG=org1"
+)
 
 
 class FakeIgni:
@@ -188,6 +192,19 @@ class TestTheHoldFollowsTheCredential:
 
         assert change.state is CredentialState.UNREACHABLE
         assert SchedulerSignals.shared().held == ScheduledRunHold.REASON
+        await vm.guest.stop()
+
+    async def test_a_persons_further_spaces_runs_wait_for_her_sign_in_naming_it(self, monkeypatch):
+        vm = Vm(monkeypatch, ADAS_SPACE)
+        await vm.settle()
+        held = SchedulerSignals.shared().held
+
+        await vm.signed_in()
+
+        assert held == ScheduledRunHold.REASON
+        assert SchedulerSignals.shared().held == ""
+        [sign_in] = [g for g in vm.igni.grants if g["grant_type"].endswith("vm-sign-in")]
+        assert sign_in["space"] == "sp-2"
         await vm.guest.stop()
 
     async def test_an_apps_runs_are_never_held(self, monkeypatch):
@@ -442,6 +459,13 @@ class TestBinding:
         guest = CloudGuest(GuestPaths.from_env(), binding=self._Binding(PERSON))  # type: ignore[arg-type]
 
         assert await guest.bind(None) is True
+
+        assert SchedulerSignals.shared().held == ScheduledRunHold.REASON
+
+    async def test_binding_to_a_persons_further_space_holds_its_runs(self, tmp_path):
+        guest = CloudGuest(GuestPaths.from_env(), binding=self._Binding(ADAS_SPACE))  # type: ignore[arg-type]
+
+        await guest.bind(None)
 
         assert SchedulerSignals.shared().held == ScheduledRunHold.REASON
 

@@ -550,6 +550,14 @@ class StatusUpdate(Message):
             "`cloud_email` meanwhile."
         ),
     )
+    cloud_space: str = Field(
+        default="",
+        description=(
+            "The name of the person's further cloud space this igni runs in, as their "
+            "session was issued with it; empty on a desktop, in the person's own cloud VM "
+            "and in an app's."
+        ),
+    )
     # Producers SHOULD use ``PermissionModeName`` members; kept as
     # ``str`` for forward-compat with any future mode.
     permission_mode: str = Field(

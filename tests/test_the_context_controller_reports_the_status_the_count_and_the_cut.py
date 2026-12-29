@@ -67,7 +67,7 @@ def _session(**over: object) -> SimpleNamespace:
     base: dict[str, object] = {
         "session_id": SESSION,
         "user_id": "u",
-        "cloud_auth": SimpleNamespace(connected=False, org_name=None, email=None),
+        "cloud_auth": SimpleNamespace(connected=False, org_name=None, email=None, space_name=None),
         "context_budget": ContextBudget(window=1000),
         "permission_mode_value": "default",
         "main_team": SimpleNamespace(),
@@ -85,7 +85,9 @@ def test_the_status_reports_the_model_the_cloud_the_tokens_and_the_mode(tmp_path
     budget = ContextBudget(window=1000)
     budget.latch(321)
     session = _session(
-        cloud_auth=SimpleNamespace(connected=True, org_name="Acme", email="ada@acme.io"),
+        cloud_auth=SimpleNamespace(
+            connected=True, org_name="Acme", email="ada@acme.io", space_name=None
+        ),
         context_budget=budget,
         permission_mode_value="plan",
     )
@@ -108,6 +110,21 @@ def test_a_signed_out_status_has_empty_cloud_strings(tmp_path: Path) -> None:
     status = _controller(tmp_path).get_status()
 
     assert (status.cloud_connected, status.cloud_org, status.cloud_email) == (False, "", "")
+    assert status.cloud_space == "", "not in a person's further space"
+
+
+def test_in_a_persons_further_space_the_status_names_the_space(tmp_path: Path) -> None:
+    """The status line says which of the person's spaces this igni is (CORE-10)."""
+    session = _session(
+        cloud_auth=SimpleNamespace(
+            connected=True, org_name="Acme", email="ada@acme.io", space_name="Research"
+        )
+    )
+
+    status = _controller(tmp_path, session=session).get_status()
+
+    assert status.cloud_space == "Research"
+    assert status.cloud_email == "ada@acme.io", "signed in as the person"
 
 
 def test_the_status_carries_the_group_theme_as_the_pack_declares_it(tmp_path: Path) -> None:

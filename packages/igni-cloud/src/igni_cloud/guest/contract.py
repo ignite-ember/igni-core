@@ -187,7 +187,7 @@ class CloudGuest(BackendHooks):
             return False
         logger.info("no producer yet; waiting for %s", self.binding.path)
         bound = await self.binding.bind(transport)
-        if ScheduledRunHold.for_person(bound.producer):
+        if ScheduledRunHold.for_person(bound.producer, owner=bound.owner):
             # Before the scheduler starts: a person's runs wait for the credential.
             self.credential.runs.hold()
         # The first moment this VM is one producer's: it must not share

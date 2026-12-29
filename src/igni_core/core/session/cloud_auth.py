@@ -100,6 +100,14 @@ class SessionCloudAuth:
         return self._creds.org_name
 
     @property
+    def space_name(self) -> str | None:
+        """The name of the person's further cloud space igni runs in, from its session.
+
+        ``None`` on a desktop, in a person's own VM and in an app's.
+        """
+        return self._creds.space_name
+
+    @property
     def access_token(self) -> str | None:
         """The igni server access token (``None`` when logged out)."""
         return self._creds.access_token
