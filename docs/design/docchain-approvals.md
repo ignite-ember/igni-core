@@ -200,13 +200,18 @@ with no window open, whose call the Bypass guard stops, and any session under
 an unattended approvals policy (`sandbox`, `rules`) nobody is connected to,
 whose call its own stricter mode asks about. With the pack's
 `approvals.remote` on (`true`; anything else is off), such an ask waits for
-the person's phone instead, when they have one:
+a phone instead, when one of those who decide it has one:
 
-- "Has a phone": igni server lists an active device key of the person whose
-  run asked (`IgniServerDeviceKeys`, the CORE-11 read). None listed is no
-  phone. When igni server cannot say (not signed in, unreachable, any answer
-  but 200 or 404, a malformed key set), there is taken to be no phone, and
-  the ask is refused: a run never waits on a phone that may not exist.
+- Who decides is who the published ask names: the pack's
+  `approvals.approvers` when it names any, else the person whose run asked
+  (see "Who decides"). With approvers named, the person's own phone is not
+  looked for: they do not decide.
+- "Has a phone": igni server lists an active device key of one of them
+  (`IgniServerDeviceKeys`, the CORE-11 read), read one after another until
+  one is found. None listed is no phone. Whoever igni server cannot say
+  about (not signed in, unreachable, any answer but 200 or 404, a malformed
+  key set) is taken to have none, and when nobody has one the ask is
+  refused: a run never waits on a phone that may not exist.
 - It also needs `docchain_project`, a signed-in person, and this process's
   DocChain approvals (`backend/docchain_approvals.py`, which provides
   `core/approvals/remote.py`'s `RemoteApproval`). A headless `igni -m` has

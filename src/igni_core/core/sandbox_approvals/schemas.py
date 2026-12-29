@@ -139,8 +139,9 @@ class ApprovalsPolicy(BaseModel):
     #: person whose run asked.
     approvers: tuple[str, ...] = ()
     #: An ask nobody here can answer — a scheduled or headless run's, with
-    #: no window open — waits for the person's phone instead of being
-    #: refused, when they have one (CORE-8; ``core/approvals/remote.py``).
+    #: no window open — waits for a phone instead of being refused, when
+    #: one of those who decide it has one: ``approvers``, else the person
+    #: (CORE-8; ``core/approvals/remote.py``).
     #: Needs ``docchain_project``: the phone decides it there.
     remote: bool = False
 

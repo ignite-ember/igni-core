@@ -1,18 +1,20 @@
-"""An ask nobody here can answer waits for the person's phone, when the pack says so (CORE-8).
+"""An ask nobody here can answer waits for a phone, when the pack says so (CORE-8).
 
 A run with nobody to ask — a scheduled run in Auto or Strict with no window
 open, or any run under an unattended approvals policy nobody is connected to
 — used to refuse every ask at once. With the group pack's
-``approvals.remote`` on, and a phone the person can decide on, the ask waits
-instead: it is published to DocChain, the phone decides it there, and the
+``approvals.remote`` on, and a phone someone who decides it has, the ask
+waits instead: it is published to DocChain, a phone decides it there, and the
 decision is read back as any DocChain decision is (CORE-4), which answers
 the ask and lets the run go on. The wait ends at the ask's ``expires_at``
 (CORE-7) like any other.
 
-Off, or no phone: the refusal as before. "A phone" is one of the person's
-active device keys, as igni server lists them; when igni server cannot say
-(not signed in, unreachable, a malformed answer), there is taken to be none
-and the ask is refused, never left waiting on a phone that may not exist.
+Off, or no phone: the refusal as before. Who decides is who the published
+ask names: the pack's ``approvals.approvers`` when it names any, else the
+person whose run asked. "A phone" is an active device key of one of them,
+as igni server lists them; whoever igni server cannot say about (not signed
+in, unreachable, a malformed answer) is taken to have none, so an ask is
+never left waiting on a phone that may not exist.
 
 The core only asks here; the backend process that can publish to DocChain
 and read its decisions back (``backend/docchain_approvals.py``) provides the

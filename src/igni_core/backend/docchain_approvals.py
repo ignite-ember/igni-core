@@ -14,9 +14,9 @@ approve their own run's asks only when this igni writes as someone else
 than them: an app's VM does; a person's VM writes as the person, and needs
 the pack to name approvers (``docs/design/docchain-approvals.md``, "Who decides").
 
-It is also where an ask nobody here can answer goes to wait for the person's
-phone, when the pack turns ``approvals.remote`` on (CORE-8): started, it
-provides ``RemoteApproval`` (``core/approvals/remote.py``).
+It is also where an ask nobody here can answer goes to wait for a phone of
+those who decide it, when the pack turns ``approvals.remote`` on (CORE-8):
+started, it provides ``RemoteApproval`` (``core/approvals/remote.py``).
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from igni_core.core.approvals.remote import RemoteApproval
 from igni_core.core.auth.credentials import CloudCredentials
 from igni_core.core.db.database import Database
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
-from igni_core.core.sandbox_approvals.schemas import DEFAULT_ASK_TTL_SECONDS
+from igni_core.core.sandbox_approvals.schemas import DEFAULT_ASK_TTL_SECONDS, ApprovalsPolicy
 from igni_core.extensions.origin import ExtensionOrigins
 from igni_core.extensions.service_token import AGENT, ServiceTokenExchange
 from igni_core.protocol import messages as msg
@@ -165,7 +165,7 @@ class DocChainApprovals:
         if not person:
             logger.info("ask %s not published: nobody is signed in", requirement_id)
             return False
-        approvers = list(policy.approvers) if policy is not None and policy.approvers else [person]
+        approvers = self._deciders(policy, person)
         ask = AskDocument.of(
             project_id=project,
             requirement_id=requirement_id,
@@ -253,12 +253,14 @@ class DocChainApprovals:
     # ── CORE-8: an ask nobody here can answer waits for the phone ──
 
     async def remote_refusal(self) -> str | None:
-        """Why an ask raised now, with nobody here to answer it, cannot wait for the phone; ``None`` when it can.
+        """Why an ask raised now, with nobody here to answer it, cannot wait for a phone; ``None`` when it can.
 
         It can when the pack turns ``approvals.remote`` on and names the
         DocChain project, somebody is signed in, and igni server lists an
-        active phone key of theirs. When igni server cannot say, there is
-        taken to be no phone.
+        active phone key for one of those who will decide the ask: the
+        pack's ``approvals.approvers`` when it names any, else the person,
+        as the ask is published. Whoever igni server cannot say about is
+        taken to have no phone.
         """
         policy = ApprovalsInEffect.vm()
         if policy is None or not policy.remote:
@@ -270,15 +272,24 @@ class DocChainApprovals:
             return "nobody is signed in to igni"
         if self._keys is None:
             return "this igni cannot read phone keys"
-        try:
-            keys = await self._keys.of(person)
-        except DeviceKeysUnavailable as exc:
-            return (
-                f"igni server cannot say whether the person has a phone, so taken as none ({exc})"
-            )
-        if not keys:
-            return "the person has no active phone"
-        return None
+        whose = "the ask's approvers have" if policy.approvers else "the person has"
+        unknown: DeviceKeysUnavailable | None = None
+        for decider in self._deciders(policy, person):
+            try:
+                if await self._keys.of(decider):
+                    return None
+            except DeviceKeysUnavailable as exc:
+                unknown = exc
+        if unknown is not None:
+            return f"igni server cannot say whether {whose} a phone, so taken as none ({unknown})"
+        if policy.approvers:
+            return "none of the ask's approvers has an active phone"
+        return "the person has no active phone"
+
+    @staticmethod
+    def _deciders(policy: ApprovalsPolicy | None, person: str) -> list[str]:
+        """Who decides an ask: the pack's ``approvals.approvers`` when it names any, else the person."""
+        return list(policy.approvers) if policy is not None and policy.approvers else [person]
 
     async def publish_remote(
         self, session_id: str, requirement_id: str, request: msg.HITLRequest, run_id: str
