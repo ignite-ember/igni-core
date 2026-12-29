@@ -36,6 +36,7 @@ from igni_core.core.hooks.permission.protected_path_stage import ProtectedPathSt
 from igni_core.core.hooks.permission.stage import PermissionStage
 from igni_core.core.hooks.queue.agno_adapter import AgnoCallableAdapter
 from igni_core.core.hooks.schemas import PermissionDecision
+from igni_core.core.hooks.tool_audit_hook import ToolAuditHook
 from igni_core.core.hooks.tool_events import (
     PostToolUseFailurePayload,
     PostToolUsePayload,
@@ -43,6 +44,7 @@ from igni_core.core.hooks.tool_events import (
 )
 from igni_core.core.limits.current_turn import current
 from igni_core.core.limits.tool_gate import ToolLimitGate
+from igni_core.core.utils.tool_audit import ToolAudit
 
 #: The session's Bypass guard, read per call: a reload builds a new one.
 BypassGuardRef = Callable[[], BypassGuard | None]
@@ -83,12 +85,16 @@ class SubAgentToolHook(AgnoCallableAdapter):
         bypass_guard: BypassGuardRef | None = None,
         safety: SafetyLists | None = None,
         unchecked: UncheckedRef | None = None,
+        audit: ToolAudit | None = None,
     ) -> None:
         self._mark_as_coroutine()
         self._firer = HookFirer(executor, session_id) if executor is not None else None
         self._bypass_guard = bypass_guard
         self._safety_stages = _safety_stages(safety)
         self._unchecked = unchecked
+        #: The audit of the hook this one wraps: told when a person allowed a call
+        #: the guard asked about, as that hook sees only that it runs.
+        self._audit = audit
         self._gate = ToolLimitGate()
 
     @classmethod
@@ -102,13 +108,15 @@ class SubAgentToolHook(AgnoCallableAdapter):
         unchecked: UncheckedRef | None = None,
     ) -> list[Any]:
         """``hooks`` with this one first, outermost; unchanged with no
-        executor, no guard and no safety lists."""
+        executor, no guard and no safety lists. The audit is the one
+        ``hooks``' :class:`ToolAuditHook` writes to, when they carry one."""
         existing = list(hooks or [])
         if executor is None and bypass_guard is None and safety is None:
             return existing
         if any(isinstance(h, cls) for h in existing):
             return existing
-        return [cls(executor, session_id, bypass_guard, safety, unchecked), *existing]
+        audit = next((h.audit for h in existing if isinstance(h, ToolAuditHook)), None)
+        return [cls(executor, session_id, bypass_guard, safety, unchecked, audit), *existing]
 
     async def __call__(
         self,
@@ -145,9 +153,11 @@ class SubAgentToolHook(AgnoCallableAdapter):
         guard = self._bypass_guard() if self._bypass_guard is not None and not unchecked else None
         if guard is not None and not hook_allowed:
             caller = getattr(agent, "name", None)
-            refusal = await guard.check(name, call_args, [caller] if caller else [])
-            if refusal is not None:
-                return refusal
+            checked = await guard.review(name, call_args, [caller] if caller else [])
+            if checked.message is not None:
+                return checked.message
+            if checked.person_allowed and self._audit is not None:
+                self._audit.guard_allowed.record(name, call_args)
         try:
             result = func(**call_args) if func is not None else None
             if inspect.isawaitable(result):
