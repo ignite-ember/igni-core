@@ -81,6 +81,7 @@ from igni_cloud.guest.watch import DirectoryWatch
 from igni_cloud.producer import ProducerRef, UnknownProducer
 from igni_core.core.activity import ActivityRegistry, BusyKind, Lease, background
 from igni_core.core.activity.http import BusyAsyncClient
+from igni_core.core.auth.schemas import UserInfo
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +138,11 @@ class VmCredentialExchange:
         self._transport = transport
         self._client: httpx.AsyncClient | None = None
 
+    #: Whose session a token is: the person's address, for the windows to name them.
+    ME_PATH: ClassVar[str] = "/v1/portal/me"
+    #: The address is only for showing: a slow answer holds a sign-in up this long at most.
+    ME_TIMEOUT_SECONDS: ClassVar[float] = 5.0
+
     def client(self) -> httpx.AsyncClient:
         """One client for the VM's life, made at its first exchange.
 
@@ -183,6 +189,33 @@ class VmCredentialExchange:
         if use is not None:
             form["use"] = use.value
         return await self._exchange(form)
+
+    async def email_of(self, access_token: str) -> str:
+        """The address of the person ``access_token`` is a session of; empty when igni server does not say.
+
+        Never raises: a VM igni server could not name signs in all the same,
+        and its windows show nobody until a later token is answered.
+        """
+        api_url = self._api_url()
+        if not api_url:
+            return ""
+        try:
+            response = await self.client().get(
+                f"{api_url.rstrip('/')}{self.ME_PATH}",
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=self.ME_TIMEOUT_SECONDS,
+            )
+        except httpx.HTTPError as exc:
+            logger.info("igni server could not say whose VM this is: %s", exc)
+            return ""
+        if response.status_code != 200:
+            logger.info("igni server answered %s when asked whose VM this is", response.status_code)
+            return ""
+        try:
+            return UserInfo.model_validate_json(response.content).email
+        except ValidationError:
+            logger.info("igni server's answer naming this VM's person is malformed")
+            return ""
 
     async def _exchange(self, form: dict[str, str]) -> TokenGrant:
         api_url = self._api_url()
@@ -312,6 +345,10 @@ class VmCredentials:
         self._sign_in_retry: asyncio.Future[None] | None = None
         #: The session, organisation and occasion the pending retry signs in with.
         self._retrying: tuple[str, str | None, str | None] | None = None
+        #: The person's address, as igni server last said it; empty until then, and on an app's VM.
+        self._email = ""
+        #: Whether to ask for it with the next token: after each sign-in, and until igni server says.
+        self._email_due = True
 
     @property
     def state(self) -> CredentialState:
@@ -337,6 +374,19 @@ class VmCredentials:
     @property
     def expires_at(self) -> float:
         return self._expires_at
+
+    @property
+    def email(self) -> str:
+        """The address of the person this VM signs in as; empty until igni server has said it.
+
+        Fleet sets no ``IGNI_EMAIL``, and the session's token names nobody's
+        address, so igni asks igni server with the first token after each
+        sign-in (and with each later one until it answers) before it says
+        the credential is ready: a window then names the person from the
+        start, and is not shown as signed out. An app's VM, or an app's
+        space, names nobody and never asks.
+        """
+        return self._email
 
     async def start(self) -> None:
         """Renew from the credential on the volume, if there is one; else wait for a sign-in."""
@@ -452,6 +502,8 @@ class VmCredentials:
                         name="vm-sign-in-retry",
                     )
                 return self._change()
+            # A sign-in: whose address it is is asked again, in case it changed.
+            self._email_due = True
             await self._take(grant)
             # The file the watcher waits for is the one just written: it has
             # nothing left to do, and seeing the file would only renew it again.
@@ -509,7 +561,13 @@ class VmCredentials:
     async def _take(self, grant: TokenGrant) -> None:
         # Off the event loop: the credential's fsyncs reach the volume.
         await asyncio.to_thread(self._write, grant)
+        # Its life counts from now, not from after igni server says whose it is.
         self._expires_at = self._clock() + grant.expires_in
+        if self._email_due and not self.is_app:
+            # Before the token is said ready, so the windows name the person from the start.
+            email = await self._exchange.email_of(grant.access_token)
+            if email:
+                self._email, self._email_due = email, False
         self._set(CredentialState.READY, "")
         self._arm(max(1.0, grant.expires_in - self.RENEW_BEFORE_SECONDS))
         if self._on_token is not None:

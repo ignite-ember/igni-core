@@ -785,7 +785,14 @@ part of igni already reads on every credentials load. Every token written
 is told to every session of the pool, as a desktop sign-in is: one that
 started before the credential arrived reads igni server's models and the
 group's pack then, and one holding an earlier token takes the renewed
-one. Renewal (`vm-credential` grant) runs a minute
+one. The token names nobody's address, and the platform sets no
+`IGNI_EMAIL`, so on a person's VM (their own or a further space) igni asks
+igni server whose session it is (`GET /v1/portal/me`) with the first token
+after each sign-in, before it says the credential is ready, and with each
+later token until igni server answers: the status's `cloud_email` names
+the person, and a window, a phone's included, is not shown as signed out.
+An `IGNI_EMAIL` the platform sets wins; an app's VM asks nothing and names
+nobody. Renewal (`vm-credential` grant) runs a minute
 before expiry, after a restore, and one at a time; every exchange rotates
 the credential, and the new one is written before the token is. A crash
 between the exchange and that write leaves the rotated-away credential
