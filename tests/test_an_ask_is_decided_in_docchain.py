@@ -670,6 +670,10 @@ class _Hitl:
     def waits_on(self, requirement_id: str) -> bool:
         return requirement_id in self.waiting
 
+    def waits_in_run(self, requirement_id: str) -> bool:
+        """No live run here waits on a call put to the phone (CORE-8)."""
+        return False
+
     async def resolve_batch(self, decisions: list[msg.HITLDecision]):
         self.resolved.append(decisions)
         yield msg.StreamEnd()

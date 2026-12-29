@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from igni_core.backend.pending_requirements_store import PendingRequirementsStore
@@ -30,6 +30,7 @@ from igni_core.backend.schemas_pause import (
     PendingRequirement,
 )
 from igni_core.core.approvals.ask_stamp import AskStamp
+from igni_core.core.approvals.remote import RemoteApproval
 from igni_core.core.config.permission_eval import PermissionDecision
 from igni_core.core.hitl.editable_call import EditableCall
 from igni_core.core.hooks.bypass_guard import BypassGuard
@@ -62,6 +63,7 @@ class PauseHandler:
         audit: ToolAudit | None = None,
         notices: PermissionNotices | None = None,
         nobody_to_ask: Callable[[], bool] = lambda: False,
+        remote: Callable[[], Awaitable[bool]] = RemoteApproval.available,
     ) -> None:
         """Bind the evaluator + store the handler operates on.
 
@@ -70,7 +72,9 @@ class PauseHandler:
         in that case every req falls through to the user prompt.
         ``audit`` records the calls the policy refuses here: they
         never run, so no tool hook sees them. ``nobody_to_ask`` says the
-        session is unattended and nobody is connected to answer now.
+        session is unattended and nobody is connected to answer now;
+        ``remote`` whether such a pause waits for the person's phone
+        instead (CORE-8), where the ask is published as every ask is.
         """
         self._evaluator = evaluator
         self._store = store
@@ -79,6 +83,7 @@ class PauseHandler:
         #: ``PermissionDenied`` for what the policy refuses here.
         self._notices = notices
         self._nobody_to_ask = nobody_to_ask
+        self._remote = remote
 
     async def handle(self, event: Any) -> PauseHandleResult:
         """Route each requirement through the evaluator, deferring
@@ -99,6 +104,8 @@ class PauseHandler:
         run_id = str(run_id_raw) if run_id_raw else None
         requirements: list[msg.HITLRequest] = []
         auto_resolved: list[Any] = []
+        #: Read once a pause needs it: whether it waits for the phone.
+        for_the_phone: bool | None = None
 
         for req in getattr(event, "active_requirements", []) or []:
             req_id = str(uuid.uuid4())[:8]
@@ -120,12 +127,16 @@ class PauseHandler:
                 # ``req.confirm() / req.reject()`` failure.
 
             if self._nobody_to_ask():
-                # An unattended session nobody is connected to: nothing waits on a person not there.
-                note = self._unasked_note(raw_name, tool_args)
-                if self._auto_reject(req, raw_name, run_id, note, note=note).ok:
-                    self._refused(raw_name, tool_args, note, "mode")
-                    auto_resolved.append(req)
-                    continue
+                # An unattended session nobody is connected to: nothing waits
+                # on a person not there, unless their phone can answer.
+                if for_the_phone is None:
+                    for_the_phone = await self._remote()
+                if not for_the_phone:
+                    note = self._unasked_note(raw_name, tool_args)
+                    if self._auto_reject(req, raw_name, run_id, note, note=note).ok:
+                        self._refused(raw_name, tool_args, note, "mode")
+                        auto_resolved.append(req)
+                        continue
 
             # Defer: ask the user. The stamp is read now, once: the ask
             # keeps the tier and the call it was raised with.

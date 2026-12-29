@@ -138,6 +138,11 @@ class ApprovalsPolicy(BaseModel):
     #: Who decides an ask published to DocChain: igni user ids. None: the
     #: person whose run asked.
     approvers: tuple[str, ...] = ()
+    #: An ask nobody here can answer — a scheduled or headless run's, with
+    #: no window open — waits for the person's phone instead of being
+    #: refused, when they have one (CORE-8; ``core/approvals/remote.py``).
+    #: Needs ``docchain_project``: the phone decides it there.
+    remote: bool = False
 
     @field_validator("tiers", mode="before")
     @classmethod
@@ -163,19 +168,41 @@ class ApprovalsPolicy(BaseModel):
         )
         return None
 
+    @field_validator("remote", mode="before")
+    @classmethod
+    def _on_or_off(cls, value: object) -> bool:
+        """``true`` or ``false``; anything else is logged and read as off: such asks are refused, as before."""
+        if value is None or isinstance(value, bool):
+            return bool(value)
+        logger.warning("group policy: approvals.remote %r is not true or false; off", value)
+        return False
+
+    @model_serializer(mode="wrap")
+    def _without_remote_off(self, handler: SerializerFunctionWrapHandler) -> Any:
+        """The section as the pack wrote it: ``remote`` off is left out.
+
+        So a pack without it hashes as it did before the key existed, and
+        keeps naming its asks alike (``ApprovalsInEffect.policy_etag``).
+        """
+        dumped = handler(self)
+        if isinstance(dumped, dict) and dumped.get("remote") is False:
+            dumped.pop("remote", None)
+        return dumped
+
     @property
     def label(self) -> str:
         """The policy as the audit names it."""
         return f"{self.mode.value}, {self.set_on}" if self.set_on else self.mode.value
 
     def unlabelled(self) -> ApprovalsPolicy:
-        """This policy without what only labels asks: what decides a session's mode."""
+        """This policy without what only labels asks or says where they go: what decides a session's mode."""
         return self.model_copy(
             update={
                 "tiers": (),
                 "require_signed_from_tier": None,
                 "docchain_project": None,
                 "approvers": (),
+                "remote": False,
             }
         )
 

@@ -139,8 +139,12 @@ The `approvals` claim may also name `docchain_project`, the DocChain project
 asks go to, and `approvers`, the igni user ids who decide them. With a
 project, every ask of tier 1 or higher is also published to DocChain, so it
 can be decided from anywhere, and a decision recorded there settles it as a
-window's answer would: `docs/design/docchain-approvals.md`. Neither changes a
-session's mode.
+window's answer would: `docs/design/docchain-approvals.md`. With `remote:
+true` as well, an ask nobody here can answer (a scheduled run with no window
+open, a session under an unattended policy nobody is connected to) waits for
+the person's phone instead of being refused, when igni server lists one of
+theirs (CORE-8). None of them changes a session's mode; `remote` off is left
+out of the section `policy_etag` hashes.
 
 ## Which pack is in effect
 

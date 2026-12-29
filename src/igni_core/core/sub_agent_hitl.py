@@ -72,6 +72,7 @@ from igni_core.core.hitl.relay import RelayCounter
 from igni_core.core.hitl.trace import HitlTrace
 from igni_core.core.hitl.turns import TurnLedger
 from igni_core.core.limits.turn_clock import TurnClock
+from igni_core.core.sandbox_approvals.schemas import DEFAULT_ASK_TTL_SECONDS
 from igni_core.core.tools.spawn_context import SpawnDeadline
 from igni_core.core.utils.audit_schemas import SettledCall
 from igni_core.core.utils.tool_audit import DecidedBy, ToolAudit
@@ -567,17 +568,24 @@ class SubAgentHITLCoordinator:
         """An unattended session with nobody connected: a question is refused, not asked."""
         return self.question_wait() == 0
 
-    async def wait_answered(self, req_ids: list[str]) -> bool:
+    async def wait_answered(self, req_ids: list[str], *, remote: bool = False) -> bool:
         """Wait for every one of ``req_ids``; ``False`` when the bound passed or nobody is there any more.
 
         The bound is the policy's wait, and the soonest any of the questions
         expires (CORE-7), read against the wall clock so a VM that was
         suspended meanwhile ends the wait as soon as it is back.
+
+        ``remote``: the questions were sent to the person's phone because
+        nobody here could answer (CORE-8). Nobody here is what they wait
+        through, so only their expiry ends the wait.
         """
         loop = asyncio.get_running_loop()
-        wait = self.question_wait()
+        wait = None if remote else self.question_wait()
         deadline = None if wait is None else loop.time() + wait
         expires_at = self._soonest_expiry(req_ids)
+        if remote and expires_at is None:
+            # As long as DocChain is told it waits (``ASK_LIFETIME_SECONDS``).
+            expires_at = int(time.time()) + DEFAULT_ASK_TTL_SECONDS
         # Not busy: a question waiting on a person keeps nothing awake.
         answered = BackgroundTasks.shared().daemon(self._every_one(req_ids), name="approval-wait")
         try:
@@ -591,13 +599,24 @@ class SubAgentHITLCoordinator:
                 if done:
                     answered.result()
                     return True
-                if (deadline is not None and loop.time() >= deadline) or self.nobody_to_ask:
+                if deadline is not None and loop.time() >= deadline:
+                    return False
+                if not remote and self.nobody_to_ask:
                     return False
                 if expires_at is not None and time.time() >= expires_at:
                     logger.info("approval request(s) %s expired before anyone answered", req_ids)
                     return False
         finally:
             answered.cancel()
+
+    def waits_on(self, req_id: str) -> bool:
+        """Whether a run in this process waits on the question ``req_id``, still unanswered."""
+        return self.pending.waits_live(req_id)
+
+    @property
+    def session_id(self) -> str:
+        """The session whose questions these are; ``""`` when none is attached."""
+        return self.ledger.session_id()
 
     def _soonest_expiry(self, req_ids: list[str]) -> int | None:
         """When the first of ``req_ids`` expires, in Unix seconds; none when none does."""

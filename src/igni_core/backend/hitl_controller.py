@@ -308,6 +308,14 @@ class HitlController:
         """Whether the main agent's approval ``requirement_id`` waits for an answer here."""
         return self._store.entry(requirement_id) is not None
 
+    def waits_in_run(self, requirement_id: str) -> bool:
+        """Whether a live run here waits on ``requirement_id``: a sub-agent's question, or one call put to the person."""
+        return self._session.sub_agent_hitl.waits_on(requirement_id)
+
+    async def answer_in_run(self, requirement_id: str, action: msg.HITLAction) -> bool:
+        """Answer the question a live run waits on where it waits; the run goes on itself. Whether it waited."""
+        return bool(await self._session.sub_agent_hitl.resolve(requirement_id, action))
+
     def releasable(self) -> bool:
         """True when the permission mode now allows a main-agent approval that waits."""
         return any(
