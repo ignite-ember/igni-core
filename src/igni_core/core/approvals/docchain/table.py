@@ -41,8 +41,9 @@ class DocChainAskModel(ScopedColumns, Base):
     #: Publishing attempts that failed, and when the next may be made.
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     next_attempt_at: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    #: How the ask was settled from DocChain: ``approve`` or ``decline``.
-    #: Set once: the first decision that settles it wins.
+    #: How the ask was settled: ``approve`` or ``decline`` from DocChain, or
+    #: ``expired`` when igni stopped waiting first (CORE-7). Set once: the
+    #: first that settles it wins.
     settled: Mapped[str | None] = mapped_column(String, nullable=True)
     #: Why the last approval read from DocChain was not acted on: its phone signature
     #: did not hold (CORE-11). The ask kept waiting.

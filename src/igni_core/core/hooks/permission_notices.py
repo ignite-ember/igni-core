@@ -34,6 +34,8 @@ class PermissionNotices:
     BY_EVALUATOR = "permission_evaluator"
     #: ``PermissionDenied.reason`` when the person declined in the dialog.
     BY_PERSON = "person"
+    #: ``PermissionDenied.reason`` when nobody answered before the request expired.
+    BY_EXPIRY = "expiry"
 
     def __init__(
         self,

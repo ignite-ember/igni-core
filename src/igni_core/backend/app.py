@@ -13,6 +13,7 @@ import logging
 import os
 
 from igni_core.backend.agent_refresh import AgentRefresh
+from igni_core.backend.ask_expiry import AskExpiry
 from igni_core.backend.backend_notifications import BackendNotifications
 from igni_core.backend.docchain_approvals import (
     DocChainApprovals,
@@ -46,6 +47,7 @@ from igni_core.backend.terminal.terminal_registry import TerminalRegistry
 from igni_core.backend.transport_builder import TransportBuilder
 from igni_core.backend.workspace_access_watch import WorkspaceAccessWatch
 from igni_core.core.approvals.docchain.device_signatures import IgniServerDeviceKeys
+from igni_core.core.approvals.journal import ApprovalJournal
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.config.settings import Settings
 from igni_core.core.db.locator import StorageLocator
@@ -342,6 +344,8 @@ class BackendApp:
                 keys=IgniServerDeviceKeys(access.signed_in_server()),
                 org=signed_in_org(settings.auth.credentials_file),
             ),
+            # A person's asks are declined once they expire (CORE-7).
+            expiry=AskExpiry(journal=ApprovalJournal(producer_db), orchestrator=orchestrator),
         )
         orchestrator.mount(ingress.rpc())
         # Background-process narration goes to the boot session only while

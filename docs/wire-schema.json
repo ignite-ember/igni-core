@@ -78,6 +78,7 @@
       "details_pending",
       "editable",
       "event_seq",
+      "expires_at",
       "friendly_name",
       "id",
       "nonce",

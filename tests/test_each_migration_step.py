@@ -568,3 +568,28 @@ def test_the_docchain_asks_table_downgrades_away(chain: Chain):
     chain.down("e8b3f1c6a2d9")
 
     assert "docchain_asks" not in chain.tables()
+
+
+def test_an_approval_already_waiting_keeps_waiting_when_its_expiry_column_arrives(chain: Chain):
+    chain.up("c6f1d9a2b4e8")
+    _wait_on_an_approval(chain)
+    chain.up("d9e4b2a7c5f1")
+
+    columns = chain.columns("waiting_approvals")
+    assert columns["expires_at"]["nullable"]
+    assert "ix_waiting_approvals_expires" in chain.indexes("waiting_approvals")
+    assert chain.rows("SELECT requirement_id, expires_at FROM waiting_approvals") == [
+        ("q1", None)
+    ], "an ask from before waits until it is answered, as it did"
+    chain.run("UPDATE waiting_approvals SET expires_at = 1767000000")
+    assert chain.rows("SELECT expires_at FROM waiting_approvals") == [(1767000000,)]
+
+
+def test_the_expiry_column_downgrades_away_and_keeps_the_waiting_approval(chain: Chain):
+    chain.up("d9e4b2a7c5f1")
+    _wait_on_an_approval(chain)
+    chain.down("c6f1d9a2b4e8")
+
+    assert "expires_at" not in chain.columns("waiting_approvals")
+    assert "ix_waiting_approvals_expires" not in chain.indexes("waiting_approvals")
+    assert chain.rows("SELECT requirement_id FROM waiting_approvals") == [("q1",)]

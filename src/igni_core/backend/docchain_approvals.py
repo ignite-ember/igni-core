@@ -29,10 +29,11 @@ from igni_core.core.approvals.docchain.device_signatures import DeviceKeys, Sign
 from igni_core.core.approvals.docchain.documents import AskDocument
 from igni_core.core.approvals.docchain.intake import DOCCHAIN_EXTENSION, DecisionIntake
 from igni_core.core.approvals.docchain.publisher import DocChainPublisher
-from igni_core.core.approvals.docchain.store import DocChainAsks
+from igni_core.core.approvals.docchain.store import EXPIRED, DocChainAsks
 from igni_core.core.auth.credentials import CloudCredentials
 from igni_core.core.db.database import Database
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
+from igni_core.core.sandbox_approvals.schemas import DEFAULT_ASK_TTL_SECONDS
 from igni_core.extensions.origin import ExtensionOrigins
 from igni_core.extensions.service_token import AGENT, ServiceTokenExchange
 from igni_core.protocol import messages as msg
@@ -42,8 +43,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: How long an ask published to DocChain may wait for a decision.
-ASK_LIFETIME_SECONDS = 24 * 60 * 60
+#: How long an ask published to DocChain waits for a decision when it was raised with no expiry of its own.
+ASK_LIFETIME_SECONDS = DEFAULT_ASK_TTL_SECONDS
 SUCCEEDED = "succeeded"
 FAILED = "failed"
 
@@ -159,7 +160,13 @@ class DocChainApprovals:
             run_id=entry.run_id or "",
             started_by=person,
             approvers=approvers,
-            expires_at=int(self._clock()) + ASK_LIFETIME_SECONDS,
+            # When igni stops waiting on it: the ask's own expiry, which the
+            # window and the journal show too (CORE-7).
+            expires_at=(
+                request.expires_at
+                if request.expires_at is not None
+                else int(self._clock()) + ASK_LIFETIME_SECONDS
+            ),
         )
         kept = await self.store.record(ask, session_id=session_id, run_id=entry.run_id or "")
         self.publisher.kick()
@@ -185,6 +192,35 @@ class DocChainApprovals:
         controllers.runs.announce_resolved([requirement_id])
         controllers.runs.continue_released(lambda: controllers.hitl.resolve_batch([decision]))
         return True
+
+    # ── CORE-7: an ask that expired ───────────────────────────────
+
+    async def expired(self, requirement_id: str) -> bool:
+        """igni stopped waiting on the ask: nothing DocChain says of it from now on settles it.
+
+        Settled ``expired`` before the run is declined, in the same
+        conditional update a decision takes, so an approval read at the same
+        moment either settled it first or is never acted on. Whether this
+        settled it: ``False`` for an ask not kept for DocChain, or settled
+        before.
+
+        DocChain has no way for igni to withdraw the ask: its ``withdraw`` is
+        an approver's taking back an approval, refused on a pending version
+        and to the version's writer (``docs/design/docchain-approvals.md``,
+        "Gaps"). So the ask stays pending there, and its ``expires_at`` says
+        igni no longer waits on it.
+        """
+        ask = self.store.get(requirement_id)
+        if ask is None:
+            return False
+        settled = await self.store.settle(requirement_id, EXPIRED)
+        if settled:
+            logger.info(
+                "ask %s expired; settled here, left pending in DocChain (%s), which igni cannot withdraw",
+                requirement_id,
+                ask.slug or "not published",
+            )
+        return settled
 
     # ── CORE-5: what came of an approved call ─────────────────────
 

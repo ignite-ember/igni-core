@@ -42,7 +42,7 @@ from igni_core.backend.schemas_pause import PauseHandleResult
 from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.approvals.approved_actions import ActionBinding
 from igni_core.core.approvals.ask_stamp import AskStamp
-from igni_core.core.approvals.declined import declined_note
+from igni_core.core.approvals.declined import declined_note, expired_note
 from igni_core.core.config.permission_eval import PermissionDecision
 from igni_core.core.hitl.editable_call import EditableCall
 from igni_core.core.hooks.permission_notices import PermissionNotices
@@ -347,6 +347,74 @@ class HitlController:
                     entry.req.confirm()
                     await self._store.stash_auto_resolved(run_id, [entry.req])
 
+    # ── Expiry (CORE-7) ──────────────────────────────────────────
+
+    def expirable(self, now: float) -> bool:
+        """Whether an approval waiting here has expired by ``now`` (Unix seconds) and nothing settles it yet."""
+        return any(
+            self._expired(req_id, now)
+            for run_id in self._open_runs()
+            for req_id in self._store.waiting_ids(run_id)
+        ) or bool(self._session.sub_agent_hitl.expired_unawaited(now))
+
+    async def expire_due(self, now: float) -> AsyncIterator[msg.Message]:
+        """Decline every approval waiting here that expired by ``now``, as nobody's answer.
+
+        As :meth:`release_by_policy` settles what a mode allows: every window
+        is told each is resolved; a run whose every waiting approval expired
+        is continued with them refused, the model reading that the request
+        expired; in a run where some still wait on the person, the expired
+        ones wait, refused, for that answer. A sub-agent's approval read back
+        after a restart is refused the same way, and its run continued cold;
+        one a sub-agent's run waits on in this process ends by its own wait
+        (:meth:`SubAgentHITLCoordinator.wait_answered`).
+        """
+        for run_id in self._open_runs():
+            refused: list[RunRequirement] = []
+            for req_id in self._store.waiting_ids(run_id):
+                if not self._expired(req_id, now):
+                    continue
+                entry = await self._store.pop(req_id)
+                if entry is None:
+                    continue
+                entry.req.reject(note=expired_note(RequirementTool.of(entry.req).name))
+                self._record_refusal(entry.req, expired=True)
+                refused.append(entry.req)
+                yield msg.RequirementResolved(requirement_id=req_id)
+            if not refused:
+                continue
+            _HITL_LLM_LOGGER.info("Expired %d approval(s) of run %s", len(refused), run_id)
+            if self._store.waiting_ids(run_id):
+                await self._store.stash_auto_resolved(run_id, refused)
+                continue
+            batch = ResolvedBatch(
+                run_id=run_id,
+                requirements=list(refused),
+                expired=[RequirementTool.of(req) for req in refused],
+            )
+            batch.requirements.extend(await self._store.drain_auto_resolved(run_id))
+            self._continuing.add(run_id)
+            try:
+                async for proto in self._continue(batch):
+                    yield proto
+            finally:
+                self._continuing.discard(run_id)
+        sub_agents = self._session.sub_agent_hitl
+        for req_id in sub_agents.expired_unawaited(now):
+            if await sub_agents.resolve(req_id, msg.HITLAction.REJECT, expired=True):
+                yield msg.RequirementResolved(requirement_id=req_id)
+        for ready in sub_agents.take_ready_restored():
+            async for proto in ColdSpawnResume(self._session, self._stream_factory).resume(ready):
+                yield proto
+
+    def _expired(self, req_id: str, now: float) -> bool:
+        entry = self._store.entry(req_id)
+        return (
+            entry is not None
+            and entry.request is not None
+            and AskStamp.of_request(entry.request).expired(now)
+        )
+
     def _open_runs(self) -> list[str]:
         """The runs with approvals waiting that no answer is continuing."""
         return [run_id for run_id in self._store.waiting_runs() if run_id not in self._continuing]
@@ -367,13 +435,18 @@ class HitlController:
             return False
         return outcome.decision is PermissionDecision.ALLOW
 
-    def _record_refusal(self, req: RunRequirement) -> None:
-        """Audit a paused call the person refused, and fire
-        ``PermissionDenied`` for it, and count it in the telemetry: it never
-        runs, so no tool hook sees it (``core/utils/tool_audit.py``)."""
+    def _record_refusal(self, req: RunRequirement, *, expired: bool = False) -> None:
+        """Audit a paused call the person refused, or nobody answered before
+        its request ``expired``, and fire ``PermissionDenied`` for it, and
+        count it in the telemetry: it never runs, so no tool hook sees it
+        (``core/utils/tool_audit.py``)."""
         tool = RequirementTool.of(req)
         OtelRuntime.note_refused(tool.name)
-        self._notices.denied_later(tool.name, tool.args, PermissionNotices.BY_PERSON)
+        self._notices.denied_later(
+            tool.name,
+            tool.args,
+            PermissionNotices.BY_EXPIRY if expired else PermissionNotices.BY_PERSON,
+        )
         audit = getattr(self._session, "tool_audit", None)
         if audit is None:
             return
@@ -383,7 +456,7 @@ class HitlController:
             agent=MAIN_AGENT_NAME,
             tool=tool.name,
             args=tool.args,
-            decided_by=DecidedBy.PERSON,
+            decided_by=DecidedBy.EXPIRY if expired else DecidedBy.PERSON,
             mode=str(mode) if mode is not None else None,
         )
 
@@ -496,6 +569,7 @@ class HitlController:
         run_id = batch.run_id or ""
         refused = [(tool, declined_note(tool.name)) for tool in batch.declined]
         refused += [(tool, ActionBinding.blocked_note(tool.name)) for tool in batch.unbound]
+        refused += [(tool, expired_note(tool.name)) for tool in batch.expired]
         for tool, note in refused:
             name = tool.name or "tool"
             cards.append(

@@ -53,4 +53,12 @@ class StoredApproval(BaseModel):
     agent_path: list[str] = Field(default_factory=list)
 
 
-__all__ = ["ApprovalOrigin", "SpawnLink", "StoredApproval"]
+class ExpiredAsk(BaseModel):
+    """An ask waiting on a person past its ``expires_at``, as the journal names it (CORE-7)."""
+
+    session_id: str
+    requirement_id: str
+    origin: ApprovalOrigin
+
+
+__all__ = ["ApprovalOrigin", "ExpiredAsk", "SpawnLink", "StoredApproval"]

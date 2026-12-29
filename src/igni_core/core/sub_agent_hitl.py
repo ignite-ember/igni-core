@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from collections.abc import Callable
 from typing import Any, ClassVar
@@ -52,7 +53,7 @@ from agno.run.requirement import RunRequirement
 from igni_core.core.activity.background import BackgroundTasks
 from igni_core.core.approvals.approved_actions import ActionBinding
 from igni_core.core.approvals.ask_stamp import AskStamp
-from igni_core.core.approvals.declined import declined_note
+from igni_core.core.approvals.declined import declined_note, expired_note
 from igni_core.core.approvals.journal import ApprovalJournal
 from igni_core.core.approvals.records import SpawnLink
 from igni_core.core.config.permission_eval import PermissionDecision, PermissionEvaluator
@@ -79,6 +80,7 @@ from igni_core.protocol import messages as msg
 #: Where the coordinator's own pushes are recorded, whatever the layer
 #: keeps in its logs.
 _LLM_LOGGER = logging.getLogger("igni_core.llm_calls")
+logger = logging.getLogger(__name__)
 
 
 class SubAgentHITLCoordinator:
@@ -463,12 +465,16 @@ class SubAgentHITLCoordinator:
         req_id: str,
         action: msg.HITLAction | str,
         edit: Callable[[Any], None] | None = None,
+        *,
+        expired: bool = False,
     ) -> bool:
         """Called from :meth:`HitlController.resolve_batch`. Returns
         True if handled here.
 
         ``edit``, for a confirmed call the person edited, puts their
         arguments into the requirement before it is confirmed.
+        ``expired``, with ``reject``: nobody answered before the question
+        expired (CORE-7), and the model and the audit say so.
 
         ``action`` is the person's decision — ``confirm`` or ``reject``.
         It travels on the wire as a plain string, so it is read as
@@ -493,10 +499,13 @@ class SubAgentHITLCoordinator:
                 entry.requirement.confirm()
         else:
             tool_execution = getattr(entry.requirement, "tool_execution", None)
-            entry.requirement.reject(
-                note=declined_note(str(getattr(tool_execution, "tool_name", "") or ""))
-            )
-            self._record_refusal(entry)
+            tool_name = str(getattr(tool_execution, "tool_name", "") or "")
+            if expired:
+                entry.requirement.reject(note=expired_note(tool_name))
+                self._record_refusal(entry, DecidedBy.EXPIRY)
+            else:
+                entry.requirement.reject(note=declined_note(tool_name))
+                self._record_refusal(entry)
         entry.event.set()
         # Answered: a restart from here on must not ask again. A
         # restored request stays until its run is continued
@@ -559,10 +568,16 @@ class SubAgentHITLCoordinator:
         return self.question_wait() == 0
 
     async def wait_answered(self, req_ids: list[str]) -> bool:
-        """Wait for every one of ``req_ids``; ``False`` when the bound passed or nobody is there any more."""
+        """Wait for every one of ``req_ids``; ``False`` when the bound passed or nobody is there any more.
+
+        The bound is the policy's wait, and the soonest any of the questions
+        expires (CORE-7), read against the wall clock so a VM that was
+        suspended meanwhile ends the wait as soon as it is back.
+        """
         loop = asyncio.get_running_loop()
         wait = self.question_wait()
         deadline = None if wait is None else loop.time() + wait
+        expires_at = self._soonest_expiry(req_ids)
         # Not busy: a question waiting on a person keeps nothing awake.
         answered = BackgroundTasks.shared().daemon(self._every_one(req_ids), name="approval-wait")
         try:
@@ -570,14 +585,37 @@ class SubAgentHITLCoordinator:
                 look = self.ATTENDANCE_POLL_SECONDS
                 if deadline is not None:
                     look = min(look, deadline - loop.time())
+                if expires_at is not None:
+                    look = min(look, expires_at - time.time())
                 done, _ = await asyncio.wait({answered}, timeout=max(0.0, look))
                 if done:
                     answered.result()
                     return True
                 if (deadline is not None and loop.time() >= deadline) or self.nobody_to_ask:
                     return False
+                if expires_at is not None and time.time() >= expires_at:
+                    logger.info("approval request(s) %s expired before anyone answered", req_ids)
+                    return False
         finally:
             answered.cancel()
+
+    def _soonest_expiry(self, req_ids: list[str]) -> int | None:
+        """When the first of ``req_ids`` expires, in Unix seconds; none when none does."""
+        expiries = [
+            entry.raised_with.expires_at
+            for req_id in req_ids
+            if (entry := self.pending.entry(req_id)) is not None
+            and entry.raised_with.expires_at is not None
+        ]
+        return min(expiries) if expiries else None
+
+    def expired_unawaited(self, now: float) -> list[str]:
+        """The questions read back after a restart that expired by ``now``: nothing here waits on them to end."""
+        return [
+            req_id
+            for req_id in self.pending.restored_ids()
+            if (entry := self.pending.entry(req_id)) is not None and entry.raised_with.expired(now)
+        ]
 
     async def _every_one(self, req_ids: list[str]) -> None:
         for req_id in req_ids:
@@ -590,7 +628,8 @@ class SubAgentHITLCoordinator:
             raise KeyError(req_id)
         self.pending.mark_awaited(req_id, True)
         try:
-            # However long the person takes: approvals do not expire.
+            # However long the person takes: only the question's own expiry,
+            # which :meth:`wait_answered` and the backend's expiry loop keep, ends it.
             with SpawnDeadline.waiting_on_person(), TurnClock.waiting_on_person():
                 await entry.event.wait()
         finally:

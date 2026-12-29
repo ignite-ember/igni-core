@@ -22,6 +22,7 @@ class WaitingApprovalModel(ScopedColumns, Base):
             "org", "producer", "project", "requirement_id", name="pk_waiting_approvals"
         ),
         Index("ix_waiting_approvals_session", "org", "producer", "project", "session_id"),
+        Index("ix_waiting_approvals_expires", "org", "producer", "project", "expires_at"),
     )
 
     requirement_id: Mapped[str] = mapped_column(String, nullable=False)
@@ -44,6 +45,9 @@ class WaitingApprovalModel(ScopedColumns, Base):
     #: From which tier the pack wanted a decision signed on the person's
     #: phone, as the ask was raised; null where no tier needed one.
     signed_from_tier: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: When igni stops waiting on the person and declines the ask, in Unix
+    #: seconds (CORE-7); null where it waits until it is answered.
+    expires_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class WaitingSpawnModel(ScopedColumns, Base):

@@ -1132,9 +1132,11 @@ a reference into a readable file (a large object written out chunk by
 chunk the first time) before the mentions, the vision models' media and
 the agent's tools read it, and the file preview reads it the same way.
 
-**Approvals do not expire** and resume their run however late, whoever
-answers (a window, or an app through the host object model, which tells
-a subscriber of each one with `chat.approvals.changed`):
+**Approvals wait until they are answered or expire** (an ask's
+`expires_at`, from its tier rule's `ttl_seconds` or, for an ask sent to
+DocChain, 24 hours; `design/sandbox-approvals.md`), and resume their run
+however late, whoever answers (a window, or an app through the host object
+model, which tells a subscriber of each one with `chat.approvals.changed`):
 
 - a run waiting only on a person — the main agent paused, or
   `spawn_agent` calls whose sub-agents are all paused — counts as
