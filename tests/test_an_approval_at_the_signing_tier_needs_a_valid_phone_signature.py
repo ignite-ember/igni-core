@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
 from igni_core.backend.docchain_approvals import DocChainApprovals
 from igni_core.backend.schemas_pause import PendingRequirement
+from igni_core.core.activity.registry import ActivityRegistry
 from igni_core.core.approvals.docchain.client import DocChainClient
 from igni_core.core.approvals.docchain.device_signatures import (
     DeviceKey,
@@ -680,6 +681,25 @@ async def test_the_reader_is_unavailable_when_igni_server_is_down():
 
     with pytest.raises(DeviceKeysUnavailable, match="could not be reached"):
         await _reader(server).of(PERSON)
+
+
+async def test_the_reader_is_busy_while_it_asks_and_not_after():
+    """igni is not suspended mid-read: the read holds a busy lease until it is answered."""
+    server = IgniServer()
+    server.phones[PERSON] = [Phone()]
+    held: list[str] = []
+    answer = server.handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        held.extend(lease.holder for lease in ActivityRegistry.shared().busy())
+        return answer(request)
+
+    server.handler = handler  # type: ignore[method-assign]
+
+    await _reader(server).of(PERSON)
+
+    assert "igni-server" in held
+    assert "igni-server" not in [lease.holder for lease in ActivityRegistry.shared().busy()]
 
 
 async def test_the_reader_is_unavailable_when_nobody_is_signed_in():
