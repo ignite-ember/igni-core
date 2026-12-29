@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
+from igni_core.backend.docchain_approvals import DocChainApprovals
 from igni_core.backend.pool_replier import PoolReplier
 from igni_core.backend.pool_rpcs.base import PoolRefusal, PoolRpc
 from igni_core.backend.rpc_binding import Correlation, rpc
@@ -20,8 +22,15 @@ logger = logging.getLogger(__name__)
 class AttachSessionRpc(PoolRpc):
     """Answers ``{session_id, project_dir}`` so the view can adopt the binding."""
 
-    def __init__(self, sessions: SessionRouter) -> None:
+    def __init__(
+        self,
+        sessions: SessionRouter,
+        attached: Callable[[str], None] = DocChainApprovals.attached,
+    ) -> None:
         self._sessions = sessions
+        #: Told the session each attach bound, to read what DocChain decided
+        #: on its asks while no window was here (CORE-4).
+        self._attached = attached
 
     @rpc(
         RpcMethod.ATTACH_SESSION,
@@ -50,7 +59,9 @@ class AttachSessionRpc(PoolRpc):
         envelope. Right after the answer, every approval the session is
         waiting on is shown again (a ``run_paused`` carrying its
         ``hitl_request`` items), since a client that reloaded lost its
-        dialog; a run igni was continuing when it stopped is reported with
+        dialog, and what was decided in DocChain on its asks meanwhile is
+        read, which settles an ask that was decided as if a window had
+        answered it; a run igni was continuing when it stopped is reported with
         an ``info``, and a sub-agent's interrupted run is continued, which
         streams as any run does. Each of those messages carries this
         request's ``id``, and a ``stream_end`` of that ``id`` ends them.
@@ -65,7 +76,8 @@ class AttachSessionRpc(PoolRpc):
 
     async def handle(self, request: msg.RPCRequest, replier: PoolReplier) -> None:
         """Answered first; then the session's waiting approvals are shown again,
-        since after a reload or a restart the window has lost its dialog."""
+        since after a reload or a restart the window has lost its dialog, and
+        what DocChain decided on its asks meanwhile is read."""
         answer = await self.answer(request)
         await replier.reply(request, answer)
         if isinstance(answer.result, AttachSessionResult):
@@ -77,3 +89,6 @@ class AttachSessionRpc(PoolRpc):
                 # extra, and its failure is no reason to tell every window
                 # routing broke.
                 logger.error("replaying approvals after attach failed: %s", exc, exc_info=True)
+            # A decision whose ``approval_decided`` item was lost, or came
+            # while DocChain could not be read, is caught up here.
+            self._attached(answer.result.session_id)
