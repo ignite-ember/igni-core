@@ -63,6 +63,8 @@ from tests.test_an_approval_at_the_signing_tier_needs_a_valid_phone_signature im
 from tests.test_an_ask_is_decided_in_docchain import AGENT_TOKEN, FakeDocChain
 
 PERSON = "u-ada"
+#: Who the pack names to decide the person's asks.
+APPROVERS = ("u-bea", "u-cy")
 PROJECT = "p-remote"
 CLEARED = "Cleared the old scratch."
 
@@ -99,18 +101,21 @@ def pack(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 class Keys:
-    """igni server's list of the person's active phone keys."""
+    """igni server's lists of active phone keys: ``listed`` for anyone, unless ``of_person`` says otherwise."""
 
     def __init__(self) -> None:
         self.listed: list[DeviceKey] = [Phone().listed()]
         self.unavailable = False
+        #: One person's keys, or ``None`` where igni server cannot say.
+        self.of_person: dict[str, list[DeviceKey] | None] = {}
         self.asked: list[str] = []
 
     async def of(self, person: str) -> list[DeviceKey]:
         self.asked.append(person)
-        if self.unavailable:
+        listed = self.of_person.get(person, self.listed)
+        if listed is None or (self.unavailable and person not in self.of_person):
             raise DeviceKeysUnavailable("igni server could not be reached")
-        return self.listed
+        return listed
 
 
 class Cleaner(Brain):
@@ -340,6 +345,76 @@ async def test_when_igni_server_cannot_say_there_is_taken_to_be_no_phone(
     await _refused_at_once(rig, remote, scratch)
 
     assert "cannot say whether the person has a phone" in caplog.text
+
+
+# ── With approvers named, their phones are looked for ──
+
+
+async def _waits(rig: Rig, remote: Remote, scratch: Path) -> list[str]:
+    """The ask is published and the run waits on it; whom the published ask names to decide."""
+    task = await _clear(rig)
+    waiting = await rig.run_of(task, RunOutcome.WAITING)
+    (asked,) = rig.waiting(waiting.session_id)
+    await remote.published(asked)
+    kept = remote.approvals.store.get(asked)
+    assert kept is not None
+    assert scratch.exists(), "nothing runs before a phone decides"
+    return [a["id"] for a in kept.document.approvers]
+
+
+async def test_with_approvers_named_the_ask_waits_when_one_of_them_has_a_phone(
+    scheduled: tuple[Rig, Remote], scratch: Path, pack: Any, keys: Keys
+) -> None:
+    rig, remote = scheduled
+    pack(remote=True, approvers=list(APPROVERS))
+    keys.of_person = {PERSON: [], "u-bea": []}
+
+    deciders = await _waits(rig, remote, scratch)
+
+    assert deciders == list(APPROVERS)
+    assert keys.asked == list(APPROVERS), "the approvers' phones were read, not the person's"
+
+
+async def test_with_approvers_named_and_none_with_a_phone_the_ask_is_refused_though_the_person_has_one(
+    scheduled: tuple[Rig, Remote], scratch: Path, pack: Any, keys: Keys
+) -> None:
+    rig, remote = scheduled
+    pack(remote=True, approvers=list(APPROVERS))
+    keys.of_person = {"u-bea": [], "u-cy": []}
+
+    await _refused_at_once(rig, remote, scratch)
+
+    assert keys.asked == list(APPROVERS), (
+        "the person does not decide, so their phone is not looked for"
+    )
+
+
+async def test_an_approver_igni_server_cannot_say_about_is_passed_over_for_one_it_can(
+    scheduled: tuple[Rig, Remote], scratch: Path, pack: Any, keys: Keys
+) -> None:
+    rig, remote = scheduled
+    pack(remote=True, approvers=list(APPROVERS))
+    keys.of_person = {"u-bea": None}
+
+    assert await _waits(rig, remote, scratch) == list(APPROVERS)
+    assert keys.asked == list(APPROVERS)
+
+
+async def test_when_igni_server_cannot_say_for_any_approver_there_is_taken_to_be_no_phone(
+    scheduled: tuple[Rig, Remote],
+    scratch: Path,
+    pack: Any,
+    keys: Keys,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    rig, remote = scheduled
+    pack(remote=True, approvers=list(APPROVERS))
+    keys.of_person = {"u-bea": None, "u-cy": []}
+
+    await _refused_at_once(rig, remote, scratch)
+
+    assert "cannot say whether the ask's approvers have a phone" in caplog.text
 
 
 async def test_without_a_docchain_project_remote_sends_nothing_and_refuses(
