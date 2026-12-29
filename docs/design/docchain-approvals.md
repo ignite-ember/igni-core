@@ -1,7 +1,7 @@
 # Asks decided in DocChain
 
-**Status:** built (CORE-3, CORE-4, CORE-5, CORE-6, CORE-11), with the gaps
-below. From an ask's signing tier, igni checks the phone signature on
+**Status:** built (CORE-3, CORE-4, CORE-5, CORE-6, CORE-7, CORE-11), with the
+gaps below. From an ask's signing tier, igni checks the phone signature on
 DocChain's approval itself (CORE-11) before the call runs.
 
 An agent's call the person must approve waits on a window today: a run
@@ -41,7 +41,8 @@ and goes when it is back, with backoff (10 s, doubling, at most 15 minutes).
 - **Type and fields.** `agent_action` (DocChain's `clients/types/agent_action.json`),
   with `tool`, `summary`, `input`, `action_digest`, `tier`, `nonce`,
   `chat_id` (the igni session), `run_id`, `requirement_id`, `started_by`,
-  `policy_etag` and `expires_at` (24 hours after it was raised).
+  `policy_etag` and `expires_at`: the ask's own, from its tier rule's
+  `ttl_seconds`, else 24 hours after it was raised (CORE-7).
 - **The binding is the content.** The version's content is the ask's id,
   tool, the call's digest, its nonce and its expiry as RFC 8785 JSON, which
   the version's hash commits to. igni reads it back before acting on a
@@ -173,6 +174,25 @@ reader refuses every approval at that tier. Rejections, withdrawals and
 expiry are taken as before, since they run nothing. Below the tier, and with
 none, no keys are read and nothing changes.
 
+## An ask expires (CORE-7)
+
+Every ask carries `expires_at` from when it is raised (`sandbox-approvals.md`,
+"When an ask expires"), and the published ask carries the same: its field, and
+the binding the approval commits to. Once it passes, the backend's expiry loop
+(`backend/ask_expiry.py`) declines the ask, and first settles its
+`docchain_asks` row `expired`, in the conditional update a decision takes
+(`DocChainApprovals.expired`): a decision read at the same moment either settled
+it first or is never acted on, and a later approval in DocChain reads "settled
+before". An ask that expired before DocChain had it is not published at all.
+The intake still declines an approval recorded after `expires_at` on its own.
+
+**DocChain keeps the ask pending.** igni cannot withdraw it there: DocChain's
+`POST …/versions/{n}/withdraw` is an approver's taking back an approval they
+gave, refused on a version that is not approved ("Only an approved version can
+be withdrawn") and to the version's writer, which igni is. The type's
+`expires_at` is kept and not acted on. So an expired ask stays in the
+approvers' lists, and its withdrawal is not in the ledger; see "Gaps".
+
 ## What came of the call (CORE-5)
 
 The tool hook tells `ApprovedActions` when an approved call has run, with
@@ -210,3 +230,9 @@ again.
 - An `approval_decided` item taken while DocChain cannot be read is not
   retried by itself: the next window attach reads it.
 - The output itself is not linked (`output_ref` is left empty).
+- An expired ask is not withdrawn in DocChain (CORE-7): there is no call by
+  which the writer of a pending version retracts it, and DocChain does not act
+  on `expires_at`. Either would do: a writer's (or an agent's) `withdraw` of a
+  pending version, recorded in the ledger and taking it out of the approvers'
+  lists, which igni would call from `DocChainApprovals.expired`; or DocChain
+  treating a pending `agent_action` past its `expires_at` as `expired`.

@@ -3,8 +3,17 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    ValidationError,
+    field_validator,
+    model_serializer,
+)
 
 from igni_core.core.config.permission_eval.schemas import PermissionRule
 from igni_core.core.sandbox_approvals.enums import ApprovalsMode
@@ -18,6 +27,12 @@ DEFAULT_GUARD_WAIT_SECONDS = 300.0
 #: that says 0 labels its asks 1 (``ApprovalTiers``).
 TIER_MIN, TIER_MAX = 0, 3
 
+#: How long an ask waits for a person when its tier rule gives no
+#: ``ttl_seconds`` and the pack sends asks to DocChain: what an ask published
+#: there always had (``backend/docchain_approvals.py``). Without a DocChain
+#: project such an ask waits until it is answered, as it always did.
+DEFAULT_ASK_TTL_SECONDS = 24 * 60 * 60
+
 
 class TierRule(BaseModel):
     """One entry of the pack's ``approvals.tiers``: the asks it matches get its tier.
@@ -26,12 +41,18 @@ class TierRule(BaseModel):
     ``git_destructive``, … — the keys of
     ``PermissionsConfig.CATEGORY_FUNCTIONS``) or a ``Tool`` /
     ``Tool(pattern)`` rule written as the permission rules are.
+
+    ``ttl_seconds`` is how long an ask the rule matches waits for a person
+    before it is declined (CORE-7); none takes the default
+    (:data:`DEFAULT_ASK_TTL_SECONDS` in a pack that names a DocChain project,
+    otherwise no expiry).
     """
 
     model_config = ConfigDict(frozen=True)
 
     match: str
     tier: int = Field(ge=TIER_MIN, le=TIER_MAX, strict=True)
+    ttl_seconds: int | None = None
 
     @field_validator("match")
     @classmethod
@@ -40,6 +61,35 @@ class TierRule(BaseModel):
         if PermissionRule.parse(value) is None:
             raise ValueError("expected a permission category, 'Tool' or 'Tool(pattern)'")
         return value
+
+    @field_validator("ttl_seconds", mode="before")
+    @classmethod
+    def _a_lifetime(cls, value: object) -> int | None:
+        """A whole number of seconds, at least 1, or absent; anything else is logged and read as absent.
+
+        Absent, not a refused rule: a rule left out would take its tier with
+        it, and with the tier the phone signature it may need.
+        """
+        if value is None:
+            return None
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+            return value
+        logger.warning(
+            "group policy: approvals.tiers ttl_seconds %r is not 1 or more; ignored", value
+        )
+        return None
+
+    @model_serializer(mode="wrap")
+    def _without_an_absent_lifetime(self, handler: SerializerFunctionWrapHandler) -> Any:
+        """The rule as the pack wrote it: an absent ``ttl_seconds`` is left out.
+
+        So a pack without one hashes as it did before the field existed, and
+        keeps naming its asks alike (``ApprovalsInEffect.policy_etag``).
+        """
+        dumped = handler(self)
+        if isinstance(dumped, dict) and dumped.get("ttl_seconds") is None:
+            dumped.pop("ttl_seconds", None)
+        return dumped
 
     @classmethod
     def read_many(cls, value: object) -> tuple[TierRule, ...]:
@@ -158,6 +208,7 @@ class RunApprovals(BaseModel):
 
 
 __all__ = [
+    "DEFAULT_ASK_TTL_SECONDS",
     "DEFAULT_GUARD_WAIT_SECONDS",
     "TIER_MAX",
     "TIER_MIN",

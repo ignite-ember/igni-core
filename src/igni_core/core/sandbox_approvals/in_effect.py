@@ -191,8 +191,9 @@ class ApprovalsInEffect:
         """Whether a question waits bounded here, and for how many seconds.
 
         ``(False, None)`` outside an unattended policy: a person's
-        approvals do not expire. Inside one, ``(True, seconds)``, or
-        ``(False, None)`` when the policy waits for ever.
+        approvals wait for them, until the ask's own ``expires_at``
+        (CORE-7). Inside one, ``(True, seconds)``, or ``(False, None)``
+        when the policy waits for ever.
         """
         run = _RUN.get()
         if run is not None and run.mode.is_unattended:

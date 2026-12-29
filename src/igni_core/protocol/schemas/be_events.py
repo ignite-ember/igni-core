@@ -331,6 +331,17 @@ class HITLRequest(Message):
             "Null: no tier needs a signature."
         ),
     )
+    expires_at: int | None = Field(
+        default=None,
+        description=(
+            "When igni stops waiting for an answer, in Unix seconds: when the request was raised "
+            "plus the `ttl_seconds` of the organisation's tier rule that matched it "
+            "(`approvals.tiers`), or 24 hours where the group pack sends requests to DocChain and "
+            "the rule gives none. Then the request is declined as if nobody answered: the call "
+            "does not run, and every window is told it is resolved. Fixed when the request is "
+            "raised. Null: it waits until it is answered."
+        ),
+    )
 
     @classmethod
     def from_agno_requirement(

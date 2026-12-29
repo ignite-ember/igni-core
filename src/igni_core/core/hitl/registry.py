@@ -61,6 +61,14 @@ class PendingRegistry:
         """This question was read back after a restart."""
         self._restored.add(requirement_id)
 
+    def restored_ids(self) -> list[str]:
+        """The questions read back after a restart that still wait: nothing in this process waits on them."""
+        return [
+            requirement_id
+            for requirement_id, entry in self._entries.items()
+            if requirement_id in self._restored and not entry.event.is_set()
+        ]
+
     def mark_awaited(self, requirement_id: str, waiting: bool) -> None:
         """Whether a stream handler is blocked on this question."""
         if waiting:

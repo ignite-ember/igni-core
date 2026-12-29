@@ -12,6 +12,10 @@ or names a permission category, which matches whatever that category
 governs (``PermissionsConfig.CATEGORY_FUNCTIONS``). An ask no rule
 matches is tier 1, and so is an ask whose rule says 0: an ask is never
 tier 0.
+
+The rule that gives an ask its tier may also give it a lifetime,
+``ttl_seconds``: how long the ask waits for a person before it is declined
+(CORE-7, :class:`~igni_core.core.approvals.ask_stamp.AskStamp`).
 """
 
 from __future__ import annotations
@@ -41,23 +45,34 @@ class ApprovalTiers:
         """The tiers ``policy`` sets; none without one."""
         return cls(policy.tiers if policy is not None else ())
 
-    def tier_of(self, tool_name: str, tool_args: Mapping[str, Any]) -> int:
-        """The tier of an ask about calling ``tool_name`` with ``tool_args``."""
+    def rule_for(self, tool_name: str, tool_args: Mapping[str, Any]) -> TierRule | None:
+        """The first rule that matches an ask about calling ``tool_name`` with ``tool_args``; none when none does."""
         args = dict(tool_args)
         for rule, matchers in self._rules:
-            if not any(matcher.matches(tool_name, args) for matcher in matchers):
-                continue
-            if rule.tier < self.DEFAULT:
-                logger.debug(
-                    "approvals tier rule %r says %d for %s; an ask is tier %d at least",
-                    rule.match,
-                    rule.tier,
-                    tool_name,
-                    self.DEFAULT,
-                )
-                return self.DEFAULT
-            return rule.tier
-        return self.DEFAULT
+            if any(matcher.matches(tool_name, args) for matcher in matchers):
+                return rule
+        return None
+
+    def tier_of(self, tool_name: str, tool_args: Mapping[str, Any]) -> int:
+        """The tier of an ask about calling ``tool_name`` with ``tool_args``."""
+        rule = self.rule_for(tool_name, tool_args)
+        if rule is None:
+            return self.DEFAULT
+        if rule.tier < self.DEFAULT:
+            logger.debug(
+                "approvals tier rule %r says %d for %s; an ask is tier %d at least",
+                rule.match,
+                rule.tier,
+                tool_name,
+                self.DEFAULT,
+            )
+            return self.DEFAULT
+        return rule.tier
+
+    def ttl_of(self, tool_name: str, tool_args: Mapping[str, Any]) -> int | None:
+        """How long the ask waits for a person, as the rule that gives its tier says; none when it says nothing."""
+        rule = self.rule_for(tool_name, tool_args)
+        return rule.ttl_seconds if rule is not None else None
 
     @staticmethod
     def _permission_rules(match: str) -> list[PermissionRule]:

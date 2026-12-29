@@ -17,9 +17,12 @@ from igni_core.core.db.database import Database
 #: The first retry waits this long, each next twice as long, at most :data:`MAX_BACKOFF`.
 FIRST_BACKOFF = 10
 MAX_BACKOFF = 15 * 60
-#: Results still unpublished after this long are given up on.
+#: How an ask was settled (``docchain_asks.settled``): a decision read from
+#: DocChain approved or declined it, or igni stopped waiting because it
+#: expired first (CORE-7).
 APPROVE = "approve"
 DECLINE = "decline"
+EXPIRED = "expired"
 
 
 class DocChainAsk(BaseModel):
@@ -128,10 +131,11 @@ class DocChainAsks(JournalTable):
         return found[0] if found else None
 
     def unpublished(self) -> list[DocChainAsk]:
-        """Asks to publish now: never published, and not waiting out a backoff."""
+        """Asks to publish now: never published, not settled (one that expired first is not sent), and not waiting out a backoff."""
         return self._rows(
             "read asks to publish",
             DocChainAskModel.version_n.is_(None),
+            DocChainAskModel.settled.is_(None),
             DocChainAskModel.next_attempt_at <= self._now(),
         )
 
@@ -237,4 +241,4 @@ class DocChainAsks(JournalTable):
         await self._write_async(f"{what} for {requirement_id}", change)
 
 
-__all__ = ["APPROVE", "DECLINE", "DocChainAsk", "DocChainAsks", "backoff"]
+__all__ = ["APPROVE", "DECLINE", "EXPIRED", "DocChainAsk", "DocChainAsks", "backoff"]

@@ -123,6 +123,9 @@ class ResolvedBatch(BaseModel):
     #: The calls the person approved that were refused all the same: their
     #: arguments were no longer the ones approved. Carded like ``declined``.
     unbound: list[RequirementTool] = []
+    #: The calls whose approval request expired before anyone answered it
+    #: (CORE-7). Carded like ``declined``.
+    expired: list[RequirementTool] = []
 
     def claim(self, run_id: str | None) -> bool:
         """Whether a requirement of ``run_id`` can join this batch.

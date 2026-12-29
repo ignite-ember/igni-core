@@ -67,6 +67,9 @@ class DecidedBy(StrEnum):
     #: The person's approval, which named other arguments than the call
     #: was about to run with (``core/approvals/approved_actions.py``).
     APPROVAL_BINDING = "approval_binding"
+    #: Nobody answered the approval request before it expired: its tier
+    #: rule's ``ttl_seconds`` (``core/approvals/ask_stamp.py``, CORE-7).
+    EXPIRY = "expiry"
 
     @classmethod
     def of_policy(cls, source: str) -> DecidedBy:
