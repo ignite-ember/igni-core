@@ -19,7 +19,12 @@ from igni_core.backend.server import BackendServer
 
 
 def test_an_auto_name_that_says_nothing_is_a_failure():
-    assert AutoNameResult().model_dump() == {"ok": False, "name": "", "reason": "error"}
+    assert AutoNameResult().model_dump() == {
+        "ok": False,
+        "name": "",
+        "reason": "error",
+        "session_id": "",
+    }
 
 
 @pytest.mark.parametrize("reason", ["generated", "already_named", "no_name_produced", "error"])

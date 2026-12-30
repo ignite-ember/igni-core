@@ -139,10 +139,10 @@ class SessionPersistence:
 
     # ── Session name ───────────────────────────────────────────
 
-    async def auto_name(self, model: Any, *, model_busy: bool = False) -> str:
+    async def auto_name(self, model: Any, *, model_busy: bool = False, session_id: str = "") -> str:
         """Title the session from its first message(s) — see
         :meth:`SessionNamer.auto_name`. Returns the title, or ``""``."""
-        return await self._namer.auto_name(model, model_busy=model_busy)
+        return await self._namer.auto_name(model, model_busy=model_busy, session_id=session_id)
 
     async def rename(self, new_name: str) -> PersistResult:
         """Manually rename the current session.
@@ -155,13 +155,17 @@ class SessionPersistence:
         """
         return await self._namer.rename(new_name)
 
+    def held_name(self) -> str:
+        """A name given before this chat had a row, waiting for its first run's end."""
+        return self._namer.held_name()
+
     async def title(self, name: str) -> PersistResult:
         """Name the session, creating its row if it has none yet."""
         return await self._namer.title(name)
 
-    async def get_name(self) -> str:
-        """Get the current session's name from the database."""
-        return await self._namer.get_name()
+    async def get_name(self, session_id: str = "") -> str:
+        """Get the current session's name from the database; ``session_id``'s when given."""
+        return await self._namer.get_name(session_id)
 
     async def tag_scheduled_run(self, tag: ScheduledRunTag) -> PersistResult:
         """Record on the session that a scheduled task's run is what it holds."""

@@ -202,6 +202,10 @@ class MessageDispatcher:
         """
         if files:
             logger.debug("message carries %d file(s) of text", len(files))
+        # The chat this turn runs in, read before it starts: a window can
+        # ``/clear`` the moment it sees the run end, before the title below
+        # is begun, and the title is this chat's.
+        session_id = self._backend.session_id
         outcome = await self._stream(
             self._backend.run_message(agent_text, media=None), req_id, run_id
         )
@@ -210,7 +214,7 @@ class MessageDispatcher:
 
         # First completed run: name the session in the background so
         # a queued follow-up isn't blocked on the naming model call.
-        self._spawn_auto_name()
+        self._spawn_auto_name(session_id)
         if outcome is _RunOutcome.ENDED:
             await self._run_queued()
 
@@ -335,7 +339,7 @@ class MessageDispatcher:
             return text
         return PlanResearchHint.wrap(text)
 
-    def _spawn_auto_name(self) -> None:
+    def _spawn_auto_name(self, session_id: str = "") -> None:
         """Fire-and-forget: name the session after the first
         completed run. The task handle is parked on the
         :class:`SessionRuntime` so the loop doesn't GC it mid-flight.
@@ -345,7 +349,7 @@ class MessageDispatcher:
         an orchestrator) — the coroutine finishes quickly and the
         transport.send is idempotent-safe.
         """
-        coro = self._auto_name_coro()
+        coro = self._auto_name_coro(session_id)
         runtime = self._backend.runtime
         if runtime is not None:
             runtime.spawn_auto_name(coro)
@@ -354,18 +358,19 @@ class MessageDispatcher:
                 coro, holder="auto-name", reason="naming the session", kind=BusyKind.POST_RUN
             )
 
-    async def _auto_name_coro(self) -> None:
+    async def _auto_name_coro(self, session_id: str = "") -> None:
         # ``maybe_auto_name_session`` now returns an ``AutoNameResult``
         # envelope; the FE push fires only when a fresh name was
         # generated (``ok=True``), matching the pre-refactor
         # truthy-string check byte-for-byte.
-        result = await self._backend.maybe_auto_name_session()
+        result = await self._backend.maybe_auto_name_session(session_id)
         if not result.ok or not result.name:
             return
+        # The chat the title was made for: after a ``/clear``, the
+        # backend's own id is already the new chat's.
+        named = result.session_id or session_id or self._backend.session_id
         await self._transport.send(
-            msg.push_session_named(
-                SessionNamedPayload(session_id=self._backend.session_id, name=result.name)
-            )
+            msg.push_session_named(SessionNamedPayload(session_id=named, name=result.name))
         )
 
     def _spawn_sentiment(self, text: str) -> asyncio.Future[str | None] | None:

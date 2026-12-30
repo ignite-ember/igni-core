@@ -145,7 +145,7 @@ class _Backend:
         self.cancelled += 1
         return True
 
-    async def maybe_auto_name_session(self) -> AutoNameResult:
+    async def maybe_auto_name_session(self, session_id: str = "") -> AutoNameResult:
         if self.auto_name:
             return AutoNameResult(ok=True, name=self.auto_name)
         return AutoNameResult(ok=False, reason="already_named")

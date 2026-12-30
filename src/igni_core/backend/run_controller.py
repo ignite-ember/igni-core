@@ -507,10 +507,11 @@ class RunController:
                 return
             await asyncio.sleep(0.05)
 
-    async def _close_abandoned_pause(self) -> None:
+    async def _close_abandoned_pause(self) -> bool:
         """A new message while a run stands paused: the person moved on from
         that run, so its message is closed as completed, as it was before a
-        pause kept it open.
+        pause kept it open. ``True`` when a paused run was closed or an
+        approval dropped.
 
         Its approvals go too, as a cancel drops them (:meth:`_end_pause`):
         left waiting, answering one continued the abandoned run and ran
@@ -532,11 +533,12 @@ class RunController:
             logger.info("A new message dropped %d waiting approval(s)", dropped)
         pending_id = self._paused_pending_id
         if pending_id is None:
-            return
+            return bool(dropped)
         self._paused_pending_id = None
         if self._pending_id_for_cancel == pending_id:
             self._pending_id_for_cancel = None
         await self._pending_journal.mark_completed(pending_id)
+        return True
 
     async def _withdraw(self, requirement_ids: list[str]) -> None:
         """Tell every window of the paused run's chat that these approvals are gone."""
@@ -585,11 +587,34 @@ class RunController:
 
     async def end_paused_turn(self) -> None:
         """The session moves off its chat (``/clear``, ``/fork``): a turn paused
-        on the person ends there as a new message ends it; a working turn goes on."""
+        on the person ends there as a new message ends it; a working turn goes on.
+
+        Its stream ends there too (:meth:`_end_left_stream`), before the
+        command answers and the session is in the new chat."""
         if self._run_lock.locked() and not self._stream_ended_paused:
             return
         async with self._run_lock:
-            await self._close_abandoned_pause()
+            if await self._close_abandoned_pause():
+                await self._end_left_stream()
+
+    async def _end_left_stream(self) -> None:
+        """The stream of a turn ended by leaving its chat ends: a ``StreamEnd``
+        to every window of that chat, as a cancelled pause's ends
+        (:meth:`_end_cancelled_pause`), without its ``info``: nobody cancelled.
+
+        Withdrawn approvals read as approvals answered somewhere else, so
+        each window followed the run as streaming on, as one a mode change
+        releases does (:meth:`continue_released`), waiting for the end of a
+        stream that nothing sent: the window that left the chat carried
+        "igni is working" and a Stop button into the new one, and the
+        others stayed so. After a new message no end is sent: its own run
+        follows, and ends.
+        """
+        send = self._send
+        if send is None:
+            return
+        with run_session(self._run_session_id or self._session.session_id):
+            await send(msg.StreamEnd())
 
     async def run_unstreamed(self, work: Callable[[], Awaitable[_T]]) -> _T:
         """Work on the session's team outside a streamed turn — a scheduled
