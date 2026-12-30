@@ -35,6 +35,8 @@ from igni_core.protocol import messages as msg
 from tests.host_model_helpers import HostRig
 
 SESSION = "the-persons-session"
+#: What igni server's ``/v1/portal/me`` says of the person.
+ADA = "ada@acme.example"
 
 
 class FakeIgni:
@@ -51,6 +53,8 @@ class FakeIgni:
         self.down = False
         #: The busy holders at each exchange, as the node agent would see them.
         self.busy_seen: list[list[str]] = []
+        #: The tokens ``/v1/portal/me`` was asked with, apart from the exchanges.
+        self.asked_whose: list[str] = []
 
     def _issue(self) -> httpx.Response:
         self.generation += 1
@@ -72,9 +76,12 @@ class FakeIgni:
         return httpx.Response(400, json={"error": "invalid_grant", "error_description": why})
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
-        self.busy_seen.append(holders())
         if self.down:
             raise httpx.ConnectError("no route", request=request)
+        if request.url.path == VmCredentialExchange.ME_PATH:
+            self.asked_whose.append(request.headers["authorization"])
+            return httpx.Response(200, json={"user_id": "u-ada", "email": ADA})
+        self.busy_seen.append(holders())
         self.in_flight += 1
         self.most_at_once = max(self.most_at_once, self.in_flight)
         try:

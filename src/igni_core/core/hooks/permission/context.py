@@ -8,6 +8,8 @@ from typing import Any
 from agno.tools.function import Function
 from agno.tools.toolkit import Toolkit
 
+from igni_core.core.approvals.approved_actions import ApprovedAction
+
 
 @dataclass(frozen=True)
 class ToolCallContext:
@@ -23,6 +25,9 @@ class ToolCallContext:
     args: dict[str, Any]
     agent: Any = None
     team: Any = None
+    #: The person's yes this call is, when it is a paused call they approved:
+    #: it runs only with the arguments approved (``ApprovedActionStage``).
+    approved: ApprovedAction | None = None
 
     @classmethod
     def for_check(cls, name: str, args: dict[str, Any]) -> ToolCallContext:

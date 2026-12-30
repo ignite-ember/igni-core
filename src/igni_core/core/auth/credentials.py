@@ -412,6 +412,22 @@ class CloudCredentials:
             return None
         return self._claims.group
 
+    @property
+    def space(self) -> str | None:
+        """The id of the person's further space this session is for, on a space VM's session."""
+        self._load()
+        if self._claims is None:
+            return None
+        return self._claims.space
+
+    @property
+    def space_name(self) -> str | None:
+        """That space's name when the session was issued; ``None`` outside a person's further space."""
+        self._load()
+        if self._claims is None or self._claims.space is None:
+            return None
+        return self._claims.space_name or None
+
 
 class EmptyCloudCredentials(CloudCredentials):
     """A :class:`CloudCredentials` that is always logged-out.

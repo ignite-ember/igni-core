@@ -27,6 +27,7 @@ from pathlib import Path
 
 from igni_core.backend import standing_policy
 from igni_core.backend.activity import ActivityState
+from igni_core.backend.docchain_approvals import DocChainApprovals
 from igni_core.backend.in_flight_tasks import InFlightTasks
 from igni_core.backend.message_admission import MessageAdmission
 from igni_core.backend.message_dispatcher import MessageDispatcher
@@ -155,7 +156,11 @@ class SessionOrchestrator:
     ) -> AttachSessionResult | AttachRefused:
         """The check a window's attach passes, in one place, so that the host
         model's ``host.sessions`` is refused exactly where a window would be."""
-        return await self._sessions.attach(session_id, project_dir)
+        attached = await self._sessions.attach(session_id, project_dir)
+        if isinstance(attached, AttachSessionResult):
+            # What DocChain decided on its asks while no window was here.
+            DocChainApprovals.attached(attached.session_id)
+        return attached
 
     def mount(self, rpc: PoolRpc) -> None:
         """``rpc`` answers its pool-level methods from now on."""

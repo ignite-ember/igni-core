@@ -78,6 +78,8 @@ class TestJwtClaimsDecode:
                     "org": "o1",
                     "org_name": "Org Ü",
                     "group": "g1",
+                    "space": "sp-2",
+                    "space_name": "Research",
                     "surprise": [1],
                 }
             )
@@ -93,6 +95,8 @@ class TestJwtClaimsDecode:
             "org": "o1",
             "org_name": "Org Ü",
             "group": "g1",
+            "space": "sp-2",
+            "space_name": "Research",
         }
 
     def test_an_empty_object_is_all_none(self):

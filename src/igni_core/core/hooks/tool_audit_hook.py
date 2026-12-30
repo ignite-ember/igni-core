@@ -81,10 +81,15 @@ class ToolAuditHook(AgnoCallableAdapter):
         return result
 
     def _decided_by(self, ctx: ToolCallContext) -> tuple[DecidedBy, str | None]:
-        """Who let the call run, and in which mode: a paused call is the person's unless the policy confirmed it."""
-        if not ctx.built_with_pause():
+        """Who let the call run, and in which mode: a paused call is the person's unless the policy
+        confirmed it, and any call a person allowed when Bypass mode's last check asked is theirs."""
+        paused = ctx.built_with_pause()
+        # Taken whoever decided, so a confirmation is not left for a later, identical call.
+        settled = self.audit.settled.take(ctx.name, ctx.args) if paused else None
+        if self.audit.guard_allowed.take(ctx.name, ctx.args):
+            return DecidedBy.PERSON, None
+        if not paused:
             return DecidedBy.POLICY, None
-        settled = self.audit.settled.take(ctx.name, ctx.args)
         if settled is None:
             return DecidedBy.PERSON, None
         return DecidedBy.of_policy(settled.source), settled.mode

@@ -432,9 +432,9 @@ to standard output as the `audit` section of a JSON log record on the
 | `tool` | The tool's function name (`run_shell_command`, `edit_file`, an MCP or extension tool's name) |
 | `status` | `success` — ran and returned; `error` — ran and failed; `blocked` — refused before it ran |
 | `details.decision` | `allow` or `deny` |
-| `details.decided_by` | What decided: `rule` (a `permissions.allow` / `ask` / `deny` rule), `mode` (the permission mode, `--read-only` included), `policy` (nothing more specific — the tool's configured level), `hook` (a `PreToolUse` hook), `extension` (an extension's `PreToolUse` hook), `person` (an approval prompt answered), `protected_path`, `blocked_command`, `bypass_guard`, `vision_disabled` (a model reading a media file its turn named that it cannot see: a text-only model, or a vision model the file could not be attached for) |
+| `details.decided_by` | What decided: `rule` (a `permissions.allow` / `ask` / `deny` rule), `mode` (the permission mode, `--read-only` included), `policy` (nothing more specific — the tool's configured level), `hook` (a `PreToolUse` hook), `extension` (an extension's `PreToolUse` hook), `person` (an approval prompt answered, Bypass mode's last check's included), `protected_path`, `blocked_command`, `bypass_guard`, `vision_disabled` (a model reading a media file its turn named that it cannot see: a text-only model, or a vision model the file could not be attached for), `approval_binding` (a call the person approved whose arguments were no longer the ones they approved), `expiry` (an approval request nobody answered before it expired: its tier rule's `ttl_seconds`) |
 | `details.mode` | The permission mode the call was decided in, when igni's permission evaluator was asked; on a sub-agent's call, only when its paused call was confirmed by the policy |
-| `details.reason` | The permission evaluator's own reason — which rule or mode decided, or why the person was asked. Only when the evaluator was consulted |
+| `details.reason` | The permission evaluator's own reason — which rule or mode decided, or why the person was asked. Only when the evaluator was consulted, or when Bypass mode's last check asked the person: then only that it asked, never what it flagged |
 | `details.arg_names` | The names of the call's arguments, sorted |
 | `details.duration_ms` | How long the tool ran; absent when it never ran |
 | `details.error_type` | The exception's type when it ran and failed; `McpUnanswered` for an MCP call its server never answered; `CancelledError` for a call stopped mid-run |
@@ -442,12 +442,30 @@ to standard output as the `audit` section of a JSON log record on the
 
 A call paused for approval is written once, when it is settled: by the tool
 hook when the person approved it and it runs (`decided_by: person`), or as
-`blocked` by `person` when they refused it. A paused call the policy settles
-without asking (a deny rule, plan mode) is written as `blocked` by `rule` or
-`mode`. A sub-agent's paused call that the policy confirms (an allow rule,
-or Auto mode, including a switch to Auto while the call waits) runs with
+`blocked` by `person` when they refused it. A call Bypass mode's last check
+put to a person, in igni's window or on an approver's phone
+(`approvals.remote`), runs as decided by `person` when they allow it, not by
+`mode`: Bypass only let it reach the check. Its `details.reason` says the
+check asked, and the path or command it flagged stays out of the line like
+every other argument. A paused call the policy settles without asking (a
+deny rule, plan mode) is written as `blocked` by `rule` or `mode`. A
+sub-agent's paused call that the policy confirms (an allow rule, or Auto
+mode, including a switch to Auto while the call waits) runs with
 `decided_by` `rule`, `mode` or `policy` and the mode it was confirmed in,
-never `person`.
+never `person`, unless Bypass mode's last check then put it to a person who
+allowed it.
+
+A person's approval is bound to the exact call it approves. Every approval
+request carries `action_digest`, the lowercase hex SHA-256 of the RFC 8785
+canonical JSON of `{"tool": <tool name>, "input": <arguments>}`; when the
+person edits the arguments while approving, the approved call is the edited
+one. A call whose arguments are not the approved ones is refused and written
+as `blocked` by `approval_binding`: when the answer is accepted, if the
+waiting call changed (in memory, or in the journal a restart read it back
+from), and, for the main agent, just before the tool runs, if anything
+rewrote it on the way (an extension's or a configured `PreToolUse` hook).
+The model reads `Blocked: the arguments of '<tool>' changed after the person
+approved it, so it was not run.`
 
 **The window's terminal.** Opening an interactive terminal in igni's window
 (`terminal_open`) and its end — closed, its shell exited, its chat deleted,

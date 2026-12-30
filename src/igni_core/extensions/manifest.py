@@ -57,6 +57,9 @@ EGRESS = re.compile(r"^[a-z0-9.-]+(:\d{1,5})?$")
 #: A lowercase, hyphenated name.
 SLUG = re.compile(r"^[a-z][a-z0-9-]*$")
 
+#: A page's icon: an SVG by a relative path under ``ui/``, never out of it.
+PAGE_ICON = re.compile(r"^(?!/)(?!.*(^|/)\.\.(/|$))[A-Za-z0-9._/-]+\.svg$")
+
 #: A prompt an extension can reach: ``main``, ``plan_mode``, or an agent
 #: by the name igni knows it by — ``agent:explorer``, a plugin's
 #: ``agent:acme.notes:archivist``. Every one igni ships is in
@@ -279,6 +282,12 @@ class PageContribution(Strict):
     label: str
     sidebar: bool = False
     entry: str = "index.html"
+    #: The page's picture where igni lists it (igni mobile's dock and
+    #: section tiles): an SVG in the bundle's ``ui/`` directory. igni draws
+    #: its shape in the colour around it, as it draws its own icons, so it
+    #: follows the theme and the selected state; the file's own colours are
+    #: not used. Without one, igni shows the label's initials. Contract 1.1.
+    icon: str | None = None
 
     @model_validator(mode="after")
     def _namespaced(self) -> PageContribution:
@@ -287,6 +296,15 @@ class PageContribution(Strict):
                 f"page kind {self.kind!r} is not namespaced; "
                 "it must be reverse-DNS so it cannot collide with a "
                 "base page or another extension's"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _icon_in_the_bundle(self) -> PageContribution:
+        if self.icon is not None and not PAGE_ICON.match(self.icon):
+            raise ValueError(
+                f"page icon {self.icon!r} is not an SVG in the bundle's ui/ directory: "
+                "give a relative path ending in .svg, such as icon.svg, with no '..'"
             )
         return self
 

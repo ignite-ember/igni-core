@@ -36,6 +36,7 @@ from typing import Any
 
 from agno.tools.function import ToolResult
 
+from igni_core.core.approvals.approved_actions import ApprovedActions
 from igni_core.core.config.permission_eval import PermissionEvaluator
 from igni_core.core.hooks.agno_coroutine_marker import AgnoCoroutineMarker
 from igni_core.core.hooks.bypass_guard import BypassGuard
@@ -93,6 +94,7 @@ class ToolEventHook:
         ask_person: AskPerson | None = None,
         audit: ToolAudit | None = None,
         media_guard: TextOnlyMediaGuard | None = None,
+        approved_actions: ApprovedActions | None = None,
     ):
         # Agno's ``aexecute`` checks ``inspect.iscoroutinefunction``
         # — mark this callable-instance so the async path is used.
@@ -101,6 +103,8 @@ class ToolEventHook:
         self._session_id = session_id
         self._evaluator = permission_evaluator
         self.audit = audit
+        #: The person's accepted yeses whose calls have not run yet.
+        self._approved = approved_actions
         firer = HookFirer(executor, session_id)
         self._pipeline = PermissionPipeline.build(
             firer=firer,
@@ -144,6 +148,12 @@ class ToolEventHook:
             args=args or {},
             agent=agent,
             team=team,
+            # Claimed with the arguments Agno hands over — the approved ones —
+            # before anything below may change them; the pipeline's last
+            # stage holds the call to them.
+            approved=(
+                self._approved.claim(name, args or {}) if self._approved is not None else None
+            ),
         )
         # Extensions' PreToolUse hooks are asked first, with the real
         # arguments, so igni's own checks — the configured PreToolUse
@@ -172,11 +182,13 @@ class ToolEventHook:
             return verdict.message
         OtelRuntime.note_permission("allow")
         started = time.perf_counter()
+        started_at = time.time()
         try:
             with SpawnOutcome.watching() as spawn:
                 result = await self._invoker.run(ctx)
         except BaseException as exc:
             self._ran(ctx, verdict, started, type(exc).__name__)
+            await self._approved_ran(ctx, started_at, ok=False)
             if isinstance(exc, Exception):
                 # An MCP tool that reported an error of its own answered
                 # (``core/mcp/tool_errors``); only one that did not is a fault.
@@ -186,11 +198,17 @@ class ToolEventHook:
         not_answered = self._unanswered(result)
         error_type = UNANSWERED if not_answered else spawn.error_type
         self._ran(ctx, verdict, started, error_type)
+        await self._approved_ran(ctx, started_at, ok=error_type is None)
         extension_hook_gate.tool_called(
             name, answered=not_answered is None, detail=not_answered or ""
         )
         result = await self._after(ctx, result)
         return await self._suffixer.enrich(ctx, result)
+
+    async def _approved_ran(self, ctx: ToolCallContext, started_at: float, *, ok: bool) -> None:
+        """Tell what came of a call the person approved (``ApprovedActions.ran``)."""
+        if ctx.approved is not None and self._approved is not None:
+            await self._approved.ran(ctx.approved, started_at, time.time(), ok)
 
     def _mode(self) -> str | None:
         """The permission mode the call is decided in, when there is an evaluator."""

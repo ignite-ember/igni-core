@@ -21,3 +21,14 @@ def declined_note(tool_name: str) -> str:
     if not tool_name:
         return "Blocked: the person declined this call."
     return f"Blocked: the person declined '{tool_name}'."
+
+
+def expired_note(tool_name: str) -> str:
+    """The tool result for a call whose approval request expired before anyone answered it (CORE-7).
+
+    Nobody declined it, so it does not say the person did: the model would
+    tell them they refused something they never saw.
+    """
+    if not tool_name:
+        return "Blocked: the approval request for this call expired before anyone answered it."
+    return f"Blocked: the approval request for '{tool_name}' expired before anyone answered it."

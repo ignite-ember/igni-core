@@ -7,10 +7,13 @@ anything else into its thread's chat, or the extension's own
 
 from __future__ import annotations
 
+from igni_core.backend.ask_expiry import AskExpiry
+from igni_core.backend.docchain_approvals import DocChainApprovals
 from igni_core.backend.pool_rpcs import ServiceEventRpc
 from igni_core.backend.service_event_delivery import ExtensionEventHandler
 from igni_core.backend.service_item_desk import HeldPostFlusher, PoolChatDesk
 from igni_core.backend.session_orchestrator import SessionOrchestrator
+from igni_core.core.approvals.docchain.intake import DocChainDecisionEvents
 from igni_core.core.db.database import Database
 from igni_core.extensions.event_pull import PersonEventPull
 from igni_core.extensions.host.hooks import ExtensionHooks
@@ -30,10 +33,14 @@ class ServiceEventIngress:
         inbox: ServiceEventInbox,
         held_posts: HeldPostFlusher,
         event_pull: PersonEventPull | None,
+        docchain: DocChainApprovals | None = None,
+        expiry: AskExpiry | None = None,
     ) -> None:
         self._inbox = inbox
         self._held_posts = held_posts
         self._event_pull = event_pull
+        self._docchain = docchain
+        self._expiry = expiry
 
     @classmethod
     def build(
@@ -44,6 +51,8 @@ class ServiceEventIngress:
         orchestrator: SessionOrchestrator,
         hooks: ExtensionHooks,
         fetches_own_events: bool,
+        docchain: DocChainApprovals | None = None,
+        expiry: AskExpiry | None = None,
     ) -> ServiceEventIngress:
         """``fetches_own_events``: igni pulls the person's events itself while
         online (the desktop); a layer may leave that to its platform (the
@@ -58,7 +67,11 @@ class ServiceEventIngress:
                 held=held,
                 files=ServerAttachments(signed_in),
             ),
-            hand_event=ExtensionEventHandler(hooks),
+            # DocChain's ``approval_decided`` settles an ask here (CORE-4);
+            # every other event goes to its extension.
+            hand_event=DocChainDecisionEvents(
+                DocChainApprovals.current_intake, ExtensionEventHandler(hooks)
+            ),
         )
         return cls(
             inbox=inbox,
@@ -66,12 +79,18 @@ class ServiceEventIngress:
             event_pull=(
                 PersonEventPull(server=signed_in, inbox=inbox) if fetches_own_events else None
             ),
+            docchain=docchain,
+            expiry=expiry,
         )
 
     def rpc(self) -> ServiceEventRpc:
         return ServiceEventRpc(self._inbox)
 
     def start(self) -> None:
+        if self._docchain is not None:
+            self._docchain.start()
+        if self._expiry is not None:
+            self._expiry.start()
         if self._event_pull is not None:
             self._event_pull.start()
         self._held_posts.start()
@@ -80,3 +99,7 @@ class ServiceEventIngress:
         if self._event_pull is not None:
             await self._event_pull.stop()
         await self._held_posts.stop()
+        if self._expiry is not None:
+            await self._expiry.stop()
+        if self._docchain is not None:
+            await self._docchain.stop()

@@ -839,6 +839,15 @@ An extension's page and process talk to **their own service** directly; the host
 
 Tested in `tests/test_a_page_reaches_its_own_service.py` and the bridge's `service.test.ts`.
 
+### A page's icon
+
+A page may name an `icon`: an SVG in the bundle's `ui/` directory, relative to it (`"icon": "icon.svg"`). Where igni lists the page (igni mobile's tab bar and its section tiles), it draws the SVG's shape in the colour around it, as it draws its own icons, so draw it as a monochrome outline on a 16 × 16 grid with a 1.6 stroke. A page without one shows its label's initials.
+
+- **igni sends the picture, not a link.** The page's origin serves its files `Cross-Origin-Resource-Policy: same-origin`, and that rule stays. The backend reads `ui/<icon>` and puts it in `list_extensions` as a `data:image/svg+xml` URL (`page_icons.icon_data_url`): an SVG only, from inside `ui/`, at most 32 KiB, or nothing. The app draws it as a CSS mask, so it runs no script and loads nothing.
+- **It needs contract 1.1.** The manifest refuses fields it does not know, so an igni at contract 1.0 refuses a manifest with an icon whole. An extension that names one declares `">=1.1 <2"`; `igni ext doctor` says so when the range lets in 1.0, and when the file is not in the bundle.
+
+Tested in `tests/test_a_page_icon_reaches_the_app_as_its_svg.py`, `tests/test_the_doctor_checks_the_manifest_against_its_bundle.py` and the app's `sidebarLinks.test.tsx`.
+
 ### The agent is an attack surface
 
 Tool descriptions, prompt fragments and tool results all land in a model's context, so a careless capability can steer the agent rather than merely misbehave.

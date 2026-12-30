@@ -280,6 +280,68 @@ class HITLRequest(Message):
             "argument schema and the permission rules when it is sent."
         ),
     )
+    tier: int = Field(
+        default=1,
+        ge=1,
+        le=3,
+        description=(
+            "How much the call matters, 1 (least) to 3, from the organisation's group pack "
+            "(`approvals.tiers`, the first rule that matches). A label only: it never changes "
+            "whether a call is asked. Fixed when the request is raised; a later pack does not "
+            "move it."
+        ),
+    )
+    policy_etag: str | None = Field(
+        default=None,
+        description=(
+            "Which group pack the request was raised under: the pack's ETag, or when it came "
+            "without one the SHA-256 hex of its `approvals` section as RFC 8785 canonical JSON. "
+            "Null without a pack."
+        ),
+    )
+    action_digest: str = Field(
+        default="",
+        description=(
+            "The exact call this request approves: lowercase hex SHA-256 of the RFC 8785 "
+            'canonical JSON of `{"tool": tool_name, "input": tool_args}`. The call is refused '
+            "if it would run with other arguments than the ones approved (an answer's "
+            "`edited_args` are the ones approved). Empty on a request raised by an igni from "
+            "before it."
+        ),
+    )
+    nonce: str = Field(
+        default="",
+        description=(
+            "16 random bytes, base64url without padding, new for every request. Empty on a "
+            "request raised by an igni from before it."
+        ),
+    )
+    signed_from_tier: int | None = Field(
+        default=None,
+        ge=1,
+        le=3,
+        description=(
+            "From which tier the organisation's group pack wants a decision signed on the "
+            "person's phone (`approvals.require_signed_from_tier`). Fixed when the request is "
+            "raised, as `tier` is. A request published to DocChain carries it, and DocChain "
+            "refuses an unsigned decision on it from that tier up. From that tier up igni allows "
+            "the call only on a decision signed on the phone, read from DocChain: a window's "
+            "`confirm` is refused with `signature_required`, and its `reject` still stops the "
+            "call, so a window shows the person their phone in place of its approve button. "
+            "Null: no tier needs a signature."
+        ),
+    )
+    expires_at: int | None = Field(
+        default=None,
+        description=(
+            "When igni stops waiting for an answer, in Unix seconds: when the request was raised "
+            "plus the `ttl_seconds` of the organisation's tier rule that matched it "
+            "(`approvals.tiers`), or 24 hours where the group pack sends requests to DocChain and "
+            "the rule gives none. Then the request is declined as if nobody answered: the call "
+            "does not run, and every window is told it is resolved. Fixed when the request is "
+            "raised. Null: it waits until it is answered."
+        ),
+    )
 
     @classmethod
     def from_agno_requirement(
@@ -488,6 +550,14 @@ class StatusUpdate(Message):
             "`cloud_email` meanwhile."
         ),
     )
+    cloud_space: str = Field(
+        default="",
+        description=(
+            "The name of the person's further cloud space this igni runs in, as their "
+            "session was issued with it; empty on a desktop, in the person's own cloud VM "
+            "and in an app's."
+        ),
+    )
     # Producers SHOULD use ``PermissionModeName`` members; kept as
     # ``str`` for forward-compat with any future mode.
     permission_mode: str = Field(
@@ -620,8 +690,11 @@ class Error(Message):
             "ended, or another client answered it first; nothing ran); `edit_refused` when an "
             "answer's `edited_args` were refused (the request is not editable, the arguments do "
             "not fit the tool, or the rules refuse the edited call; nothing was answered and the "
-            "request keeps waiting). Empty for every other error; other values may appear, "
-            "treat them as unknown."
+            "request keeps waiting); `signature_required` when an answer allowed a request at or "
+            "above its `signed_from_tier`, which only a decision signed on the person's phone "
+            "allows (a window may still reject it; nothing was answered and the request keeps "
+            "waiting). Empty for every other error; other values may appear, treat them as "
+            "unknown."
         ),
     )
 

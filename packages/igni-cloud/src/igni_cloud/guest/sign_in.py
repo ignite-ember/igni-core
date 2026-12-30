@@ -103,12 +103,13 @@ class GuestCredential:
             token_file=paths.token,
             exchange=VmCredentialExchange(api_url),
             producer=bound.producer,
+            owner=bound.owner,
             on_state=self._state_moved,
             on_token=self._renewed,
             after_wake=self._after_wake,
             in_use=lambda: transport.client_count > 0,
         )
-        self._holds = ScheduledRunHold.for_person(bound.producer)
+        self._holds = ScheduledRunHold.for_person(bound.producer, owner=bound.owner)
         if self._holds:
             self.runs.follow(self.keeper.state)
             self.runs.listen(reported=self._runs_moved, ran=self._ran)

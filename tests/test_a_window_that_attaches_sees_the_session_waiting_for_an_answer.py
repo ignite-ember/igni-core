@@ -19,21 +19,29 @@ What we pin:
 * a session with nothing waiting shows no card;
 * an approval that was answered is not shown again;
 * another session's approval is not shown to the window that attached;
-* a sub-agent's approval is shown too.
+* a sub-agent's approval is shown too;
+* the attach reads what DocChain decided on the session's asks while no
+  window was here (CORE-4), through igni's DocChain approvals unless told
+  otherwise, and a refused attach reads nothing.
 """
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from agno.models.response import ToolExecution
 from agno.run.requirement import RunRequirement
 
+from igni_core.backend.docchain_approvals import DocChainApprovals
 from igni_core.backend.pending_requirements_store import PendingRequirementsStore
 from igni_core.backend.pool_replier import PoolReplier
 from igni_core.backend.pool_rpcs import AttachSessionRpc, PoolRpcRouter
 from igni_core.backend.schemas_pause import PendingRequirement
+from igni_core.backend.schemas_pool import AttachRefused
 from igni_core.backend.schemas_rpc import AttachSessionResult
 from igni_core.backend.session_pool import SessionRuntime
 from igni_core.core.hitl.models import PendingEntry
@@ -149,8 +157,19 @@ class _Sessions:
         return AttachSessionResult(session_id=self.session_id, project_dir="/project")
 
 
+class _RefusingSessions(_Sessions):
+    """The session router refusing the attach: another project's session."""
+
+    async def attach(self, session_id: str, project_dir: str | None) -> Any:
+        return AttachRefused(reason="that session belongs to another project folder")
+
+
 async def _attach(
-    runtimes: dict[str, SessionRuntime], session_id: str = "s1"
+    runtimes: dict[str, SessionRuntime],
+    session_id: str = "s1",
+    *,
+    attached: Callable[[str], None] | None = None,
+    refused: bool = False,
 ) -> tuple[list[msg.Message], list[msg.Message]]:
     """Attach to ``session_id``.
 
@@ -160,8 +179,13 @@ async def _attach(
     """
     connection = _Transport()
     router = PoolRpcRouter(PoolReplier(connection))  # type: ignore[arg-type]
-    sessions = _Sessions(_Pool(runtimes))
-    router.mount(AttachSessionRpc(sessions))  # type: ignore[arg-type]
+    sessions = (_RefusingSessions if refused else _Sessions)(_Pool(runtimes))
+    rpc = (
+        AttachSessionRpc(sessions)  # type: ignore[arg-type]
+        if attached is None
+        else AttachSessionRpc(sessions, attached)  # type: ignore[arg-type]
+    )
+    router.mount(rpc)
     request = msg.RPCRequest(
         id="req-attach",
         method=RpcMethod.ATTACH_SESSION.value,
@@ -259,3 +283,52 @@ async def test_a_sub_agents_approval_is_shown_too() -> None:
     assert len(paused) == 1
     assert paused[0].run_id == "run-sub"
     assert [r.tool_name for r in paused[0].requirements] == ["write_file"]
+
+
+# ── CORE-4: what DocChain decided while no window was here ────────────
+
+
+async def test_a_windows_attach_reads_what_docchain_decided_meanwhile() -> None:
+    """An ask decided while nobody looked is read when a window attaches to its session."""
+    runtime, _ = _runtime("s1", PendingRequirementsStore(), SubAgentHITLCoordinator())
+    read: list[str] = []
+
+    await _attach({"s1": runtime}, attached=read.append)
+
+    assert read == ["s1"]
+
+
+async def test_a_refused_attach_reads_nothing() -> None:
+    """No session was bound: there is nothing of its to read."""
+    runtime, _ = _runtime("s1", PendingRequirementsStore(), SubAgentHITLCoordinator())
+    read: list[str] = []
+
+    answered, _ = await _attach({"s1": runtime}, attached=read.append, refused=True)
+
+    assert read == []
+    assert isinstance(answered[0], msg.RPCResponse)
+    assert answered[0].error
+
+
+async def test_unless_told_otherwise_the_attach_reads_through_igni_s_docchain_approvals(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """As the backend mounts it: the attach is the one igni's DocChain approvals read on."""
+    runtime, _ = _runtime("s1", PendingRequirementsStore(), SubAgentHITLCoordinator())
+    read: list[str] = []
+
+    async def on_attach(session_id: str) -> int:
+        read.append(session_id)
+        return 1
+
+    monkeypatch.setattr(
+        DocChainApprovals, "_current", SimpleNamespace(intake=SimpleNamespace(on_attach=on_attach))
+    )
+
+    await _attach({"s1": runtime})
+    for _ in range(100):
+        if read:
+            break
+        await asyncio.sleep(0.01)
+
+    assert read == ["s1"]

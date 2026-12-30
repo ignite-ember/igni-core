@@ -178,10 +178,16 @@ class ErrorCode(StrEnum):
     * ``edit_refused``: an answer's ``edited_args`` were refused — the request
       is not editable, the arguments do not fit the tool, or the rules refuse
       the edited call. Nothing was answered: the request keeps waiting.
+    * ``signature_required``: an answer allowed a request at or above the tier
+      from which the group pack wants a decision signed on the person's phone
+      (the request's ``signed_from_tier``). Only a decision signed there, read
+      from DocChain, allows it; a window may still reject it. Nothing was
+      answered: the request keeps waiting.
     """
 
     UNKNOWN_REQUIREMENT = "unknown_requirement"
     EDIT_REFUSED = "edit_refused"
+    SIGNATURE_REQUIRED = "signature_required"
 
 
 class HITLChoice(StrEnum):

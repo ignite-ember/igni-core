@@ -69,7 +69,13 @@ Restore caveats the backend and node agent must handle:
 
 The org admin defines named profiles and assigns one to each app and each
 group; a person, who belongs to exactly one group, gets that group's
-profile — there is never a choice between several. A profile holds:
+profile for their own VM. A person may also have further spaces, one VM
+each, on a profile their group allows (igni server's `service-identity.md`
+§17.7): `space:<id>` owned by `person:<id>`. Each runs as its person —
+their session, group pack, MCP approvals, secrets and git credentials —
+with its own volume, rows and workspace, and says its name on the status
+line (`StatusUpdate.cloud_space`) and in the asks it publishes. A profile
+holds:
 
 | Setting | Example "standard" | Example "browser" |
 |---|---|---|
@@ -718,10 +724,11 @@ igni inside a VM is buggy or compromised:
 plan steps 3 and 5). With the org database's admin URL:
 
 - `igni-cloud db grant-producer --org <org> --producer
-  person:<id>|app:<id>|space:<id> --incarnation <id> [--owner app:<id>]` (the cloud package's
-  command; a **space** is one end user of an app, a producer of its own,
-  the app its owner — `IGNI_PRODUCER_OWNER` in `producer.env`; igni server
-  is still settling its contract. It imports the role
+  person:<id>|app:<id>|space:<id> --incarnation <id> [--owner app:<id>|person:<id>]` (the cloud package's
+  command; a **space** is a producer of its own with an owner —
+  `IGNI_PRODUCER_OWNER` in `producer.env`: one end user of an app, the app
+  its owner, or one of a person's further spaces, the person its owner,
+  whose VM signs in with the person's session naming the space. It imports the role
   code and SQLAlchemy only — 0.16 s for a grant, where `igni db` in the
   full CLI took 0.84 s — since the node agent runs it on a new
   producer's first start)
@@ -778,7 +785,14 @@ part of igni already reads on every credentials load. Every token written
 is told to every session of the pool, as a desktop sign-in is: one that
 started before the credential arrived reads igni server's models and the
 group's pack then, and one holding an earlier token takes the renewed
-one. Renewal (`vm-credential` grant) runs a minute
+one. The token names nobody's address, and the platform sets no
+`IGNI_EMAIL`, so on a person's VM (their own or a further space) igni asks
+igni server whose session it is (`GET /v1/portal/me`) with the first token
+after each sign-in, before it says the credential is ready, and with each
+later token until igni server answers: the status's `cloud_email` names
+the person, and a window, a phone's included, is not shown as signed out.
+An `IGNI_EMAIL` the platform sets wins; an app's VM asks nothing and names
+nobody. Renewal (`vm-credential` grant) runs a minute
 before expiry, after a restore, and one at a time; every exchange rotates
 the credential, and the new one is written before the token is. A crash
 between the exchange and that write leaves the rotated-away credential
@@ -867,7 +881,9 @@ the app or the space the token's `kind` says — a space with its `app` and
 database, org and producer alone — automatic provisioning boots a
 producer's VM before the person ever signs in. Its rows are that
 producer's from the start (the tenant is `producer.env`'s; a token, once
-there, must name the same producer). Everything local works — the
+there, must name the same producer — for a person's further space, the
+person who owns it, on their session for that space, whose `space` claim
+is its id; any other token names no space). Everything local works — the
 database, the stores, sessions — and whatever needs igni server or a
 service says it needs sign-in until the credential arrives, which igni
 picks up without a restart.
@@ -1132,9 +1148,11 @@ a reference into a readable file (a large object written out chunk by
 chunk the first time) before the mentions, the vision models' media and
 the agent's tools read it, and the file preview reads it the same way.
 
-**Approvals do not expire** and resume their run however late, whoever
-answers (a window, or an app through the host object model, which tells
-a subscriber of each one with `chat.approvals.changed`):
+**Approvals wait until they are answered or expire** (an ask's
+`expires_at`, from its tier rule's `ttl_seconds` or, for an ask sent to
+DocChain, 24 hours; `design/sandbox-approvals.md`), and resume their run
+however late, whoever answers (a window, or an app through the host object
+model, which tells a subscriber of each one with `chat.approvals.changed`):
 
 - a run waiting only on a person — the main agent paused, or
   `spawn_agent` calls whose sub-agents are all paused — counts as

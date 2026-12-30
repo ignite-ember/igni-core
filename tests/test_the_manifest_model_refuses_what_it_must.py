@@ -352,3 +352,30 @@ def test_with_no_plugin_the_override_path_is_not_checked(plugin):
 def test_an_enum_setting_without_options_is_refused():
     setting = {"key": "mode", "type": "enum", "label": "Mode"}
     assert "is an enum with no options" in _refusal(contributes={"settings": [setting]})
+
+
+# ── a page's icon ─────────────────────────────────────────────────
+
+
+def test_a_page_icon_is_an_svg_in_the_bundle_s_ui():
+    made = _make(
+        contract=">=1.1 <2",
+        contributes={
+            "pages": [{"kind": "acme.tickets.board", "label": "B", "icon": "img/board.svg"}]
+        },
+    )
+    assert made.contributes.pages[0].icon == "img/board.svg"
+
+
+@pytest.mark.parametrize(
+    "icon",
+    ["../board.svg", "/board.svg", "img/../../board.svg", "board.png", "https://x.test/b.svg", ""],
+)
+def test_a_page_icon_out_of_the_bundle_or_not_an_svg_is_refused(icon):
+    page = {"kind": "acme.tickets.board", "label": "B", "icon": icon}
+    assert "is not an SVG in the bundle's ui/ directory" in _refusal(contributes={"pages": [page]})
+
+
+def test_a_page_with_no_icon_names_none():
+    made = _make(contributes={"pages": [{"kind": "acme.tickets.board", "label": "B"}]})
+    assert made.contributes.pages[0].icon is None

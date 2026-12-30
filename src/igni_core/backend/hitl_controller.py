@@ -22,7 +22,9 @@ from collections.abc import AsyncIterator, Callable
 from typing import TYPE_CHECKING, Any
 
 from igni_core.backend.agno_decision_applier import AgnoDecisionApplier
+from igni_core.backend.approval_binder import ApprovalBinder
 from igni_core.backend.cold_spawn_resume import ColdSpawnResume
+from igni_core.backend.docchain_approvals import DocChainApprovals
 from igni_core.backend.hitl_permissions import HitlPermissions
 from igni_core.backend.hitl_stream_mux import HITLStreamMultiplexer
 from igni_core.backend.hitl_tracer import HITLTracer
@@ -38,7 +40,9 @@ from igni_core.backend.schemas_hitl import (
 )
 from igni_core.backend.schemas_pause import PauseHandleResult
 from igni_core.core.activity.background import BackgroundTasks
-from igni_core.core.approvals.declined import declined_note
+from igni_core.core.approvals.approved_actions import ActionBinding
+from igni_core.core.approvals.ask_stamp import AskStamp
+from igni_core.core.approvals.declined import declined_note, expired_note
 from igni_core.core.config.permission_eval import PermissionDecision
 from igni_core.core.hitl.editable_call import EditableCall
 from igni_core.core.hooks.permission_notices import PermissionNotices
@@ -104,6 +108,8 @@ class HitlController:
         self._tracer = tracer or HITLTracer(enabled=False)
         #: The runs an answer is continuing: a mode change leaves their approvals alone.
         self._continuing: set[str] = set()
+        #: Holds each confirmed call to the call the person approved.
+        self._binder = ApprovalBinder(session)
 
     def _nobody_to_ask(self) -> bool:
         """An unattended session nobody is connected to: a pause is refused, not put to a person."""
@@ -119,13 +125,24 @@ class HitlController:
     # ── Resolution ──────────────────────────────────────────────
 
     def check_answers(self, decisions: list[msg.HITLDecision]) -> HitlAnswerCheck:
-        """Refuse a batch whose edits do not hold, or say how each request is answered.
+        """Refuse a batch a window may not answer, or say how each request is answered.
 
-        A refused edit refuses the whole batch, so the person can answer again:
-        nothing is resolved and every request keeps waiting.
+        A window may not allow a request at or above the tier from which the
+        group pack wants a decision signed on the person's phone: only that
+        decision, read from DocChain, allows it (CORE-6), and it never comes
+        through here. A window may still reject one. An edit must hold.
+
+        A refused answer refuses the whole batch, so the person can answer
+        again: nothing is resolved and every request keeps waiting.
         """
         check = HitlAnswerCheck()
         for d in decisions:
+            unsigned = self._signature_refusal(d)
+            if unsigned:
+                check.errors.append(
+                    msg.Error(text=unsigned, code=msg.ErrorCode.SIGNATURE_REQUIRED.value)
+                )
+                continue
             if d.edited_args is None:
                 check.resolved.append(msg.RequirementResolved(requirement_id=d.requirement_id))
                 continue
@@ -164,6 +181,48 @@ class HitlController:
         if sub is not None and not sub.event.is_set():
             return sub.requirement
         return None
+
+    def _signature_refusal(self, d: msg.HITLDecision) -> str:
+        """Why a window may not allow ``d``'s request, or ``""``."""
+        if not msg.HITLAction(d.action).is_confirm():
+            return ""
+        raised = self._raised_with(d.requirement_id)
+        if raised is None:
+            return ""
+        stamp, tool = raised
+        if not stamp.needs_a_signature:
+            return ""
+        needs = (
+            f"Allowing {tool} needs a decision signed on a phone: it is tier {stamp.tier}, and the "
+            f"group pack wants tier {stamp.signed_from_tier} and up signed there"
+        )
+        if self._in_docchain(d.requirement_id):
+            return f"{needs}. Approve it in igni on your phone, or reject it here."
+        return (
+            f"{needs}, and this ask is not in DocChain, where a phone could sign it, "
+            "so it can only be rejected."
+        )
+
+    def _raised_with(self, req_id: str) -> tuple[AskStamp, str] | None:
+        """The stamp and tool of the request ``req_id`` names while it waits."""
+        entry = self._store.entry(req_id)
+        if entry is not None:
+            execution = getattr(entry.req, "tool_execution", None)
+            tool = str(getattr(execution, "tool_name", "") or "")
+            if entry.request is not None:
+                return AskStamp.of_request(entry.request), entry.request.tool_name or tool
+            args = dict(getattr(execution, "tool_args", None) or {})
+            return AskStamp.raise_for(tool, args), tool
+        sub = self._session.sub_agent_hitl.pending.entry(req_id)
+        if sub is not None and not sub.event.is_set():
+            return sub.raised_with, sub.tool_name
+        return None
+
+    @staticmethod
+    def _in_docchain(req_id: str) -> bool:
+        """Whether the ask is kept to publish to DocChain, where the person's phone can sign it."""
+        approvals = DocChainApprovals.current()
+        return approvals is not None and approvals.store.get(req_id) is not None
 
     def _edit_refusal(self, d: msg.HITLDecision, requirement: Any) -> str:
         """Why ``d``'s edit may not run, or ``""``."""
@@ -245,6 +304,18 @@ class HitlController:
         async for proto in self.resolve_batch([decision]):
             yield proto
 
+    def waits_on(self, requirement_id: str) -> bool:
+        """Whether the main agent's approval ``requirement_id`` waits for an answer here."""
+        return self._store.entry(requirement_id) is not None
+
+    def waits_in_run(self, requirement_id: str) -> bool:
+        """Whether a live run here waits on ``requirement_id``: a sub-agent's question, or one call put to the person."""
+        return self._session.sub_agent_hitl.waits_on(requirement_id)
+
+    async def answer_in_run(self, requirement_id: str, action: msg.HITLAction) -> bool:
+        """Answer the question a live run waits on where it waits; the run goes on itself. Whether it waited."""
+        return bool(await self._session.sub_agent_hitl.resolve(requirement_id, action))
+
     def releasable(self) -> bool:
         """True when the permission mode now allows a main-agent approval that waits."""
         return any(
@@ -284,6 +355,74 @@ class HitlController:
                     entry.req.confirm()
                     await self._store.stash_auto_resolved(run_id, [entry.req])
 
+    # ── Expiry (CORE-7) ──────────────────────────────────────────
+
+    def expirable(self, now: float) -> bool:
+        """Whether an approval waiting here has expired by ``now`` (Unix seconds) and nothing settles it yet."""
+        return any(
+            self._expired(req_id, now)
+            for run_id in self._open_runs()
+            for req_id in self._store.waiting_ids(run_id)
+        ) or bool(self._session.sub_agent_hitl.expired_unawaited(now))
+
+    async def expire_due(self, now: float) -> AsyncIterator[msg.Message]:
+        """Decline every approval waiting here that expired by ``now``, as nobody's answer.
+
+        As :meth:`release_by_policy` settles what a mode allows: every window
+        is told each is resolved; a run whose every waiting approval expired
+        is continued with them refused, the model reading that the request
+        expired; in a run where some still wait on the person, the expired
+        ones wait, refused, for that answer. A sub-agent's approval read back
+        after a restart is refused the same way, and its run continued cold;
+        one a sub-agent's run waits on in this process ends by its own wait
+        (:meth:`SubAgentHITLCoordinator.wait_answered`).
+        """
+        for run_id in self._open_runs():
+            refused: list[RunRequirement] = []
+            for req_id in self._store.waiting_ids(run_id):
+                if not self._expired(req_id, now):
+                    continue
+                entry = await self._store.pop(req_id)
+                if entry is None:
+                    continue
+                entry.req.reject(note=expired_note(RequirementTool.of(entry.req).name))
+                self._record_refusal(entry.req, expired=True)
+                refused.append(entry.req)
+                yield msg.RequirementResolved(requirement_id=req_id)
+            if not refused:
+                continue
+            _HITL_LLM_LOGGER.info("Expired %d approval(s) of run %s", len(refused), run_id)
+            if self._store.waiting_ids(run_id):
+                await self._store.stash_auto_resolved(run_id, refused)
+                continue
+            batch = ResolvedBatch(
+                run_id=run_id,
+                requirements=list(refused),
+                expired=[RequirementTool.of(req) for req in refused],
+            )
+            batch.requirements.extend(await self._store.drain_auto_resolved(run_id))
+            self._continuing.add(run_id)
+            try:
+                async for proto in self._continue(batch):
+                    yield proto
+            finally:
+                self._continuing.discard(run_id)
+        sub_agents = self._session.sub_agent_hitl
+        for req_id in sub_agents.expired_unawaited(now):
+            if await sub_agents.resolve(req_id, msg.HITLAction.REJECT, expired=True):
+                yield msg.RequirementResolved(requirement_id=req_id)
+        for ready in sub_agents.take_ready_restored():
+            async for proto in ColdSpawnResume(self._session, self._stream_factory).resume(ready):
+                yield proto
+
+    def _expired(self, req_id: str, now: float) -> bool:
+        entry = self._store.entry(req_id)
+        return (
+            entry is not None
+            and entry.request is not None
+            and AskStamp.of_request(entry.request).expired(now)
+        )
+
     def _open_runs(self) -> list[str]:
         """The runs with approvals waiting that no answer is continuing."""
         return [run_id for run_id in self._store.waiting_runs() if run_id not in self._continuing]
@@ -304,13 +443,18 @@ class HitlController:
             return False
         return outcome.decision is PermissionDecision.ALLOW
 
-    def _record_refusal(self, req: RunRequirement) -> None:
-        """Audit a paused call the person refused, and fire
-        ``PermissionDenied`` for it, and count it in the telemetry: it never
-        runs, so no tool hook sees it (``core/utils/tool_audit.py``)."""
+    def _record_refusal(self, req: RunRequirement, *, expired: bool = False) -> None:
+        """Audit a paused call the person refused, or nobody answered before
+        its request ``expired``, and fire ``PermissionDenied`` for it, and
+        count it in the telemetry: it never runs, so no tool hook sees it
+        (``core/utils/tool_audit.py``)."""
         tool = RequirementTool.of(req)
         OtelRuntime.note_refused(tool.name)
-        self._notices.denied_later(tool.name, tool.args, PermissionNotices.BY_PERSON)
+        self._notices.denied_later(
+            tool.name,
+            tool.args,
+            PermissionNotices.BY_EXPIRY if expired else PermissionNotices.BY_PERSON,
+        )
         audit = getattr(self._session, "tool_audit", None)
         if audit is None:
             return
@@ -320,7 +464,7 @@ class HitlController:
             agent=MAIN_AGENT_NAME,
             tool=tool.name,
             args=tool.args,
-            decided_by=DecidedBy.PERSON,
+            decided_by=DecidedBy.EXPIRY if expired else DecidedBy.PERSON,
             mode=str(mode) if mode is not None else None,
         )
 
@@ -364,10 +508,18 @@ class HitlController:
                 continue
             if d.edited_args is not None:
                 self._apply_edit(d, entry.req, MAIN_AGENT_NAME)
+            bound = self._binder.bind(d, entry)
+            if bound.refusal:
+                # Approved, but not this call: it is refused, not run.
+                entry.req.reject(note=bound.refusal)
+                batch.requirements.append(entry.req)
+                batch.unbound.append(RequirementTool.of(entry.req))
+                continue
             applied = _DECISION_APPLIER.apply(d, entry.req)
             if not applied.ok:
                 batch.errors.append(msg.Error(text=applied.reason))
                 continue
+            self._binder.keep(bound)
             if not msg.HITLAction(d.action).is_confirm():
                 self._record_refusal(entry.req)
             batch.requirements.append(entry.req)
@@ -423,7 +575,10 @@ class HitlController:
         """
         cards: list[msg.Message] = []
         run_id = batch.run_id or ""
-        for tool in batch.declined:
+        refused = [(tool, declined_note(tool.name)) for tool in batch.declined]
+        refused += [(tool, ActionBinding.blocked_note(tool.name)) for tool in batch.unbound]
+        refused += [(tool, expired_note(tool.name)) for tool in batch.expired]
+        for tool, note in refused:
             name = tool.name or "tool"
             cards.append(
                 msg.ToolStarted(
@@ -433,7 +588,6 @@ class HitlController:
                     run_id=run_id,
                 )
             )
-            note = declined_note(tool.name)
             cards.append(
                 msg.ToolCompleted(summary=note, full_result=note, run_id=run_id, is_rejected=True)
             )
@@ -466,6 +620,7 @@ class HitlController:
         finally:
             if run_id:
                 await self._store.end_continuing(run_id)
+                self._binder.forget_run(run_id)
 
     # ── Pause / stream lifecycle ────────────────────────────────
 

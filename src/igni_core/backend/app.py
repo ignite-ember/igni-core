@@ -13,7 +13,16 @@ import logging
 import os
 
 from igni_core.backend.agent_refresh import AgentRefresh
+from igni_core.backend.ask_expiry import AskExpiry
 from igni_core.backend.backend_notifications import BackendNotifications
+from igni_core.backend.docchain_approvals import (
+    DocChainApprovals,
+    docchain_access,
+    signed_in_org,
+    signed_in_person,
+    signed_in_space,
+    signed_in_space_id,
+)
 from igni_core.backend.extension_startup import ExtensionStartup, ExtensionStartupContext
 from igni_core.backend.extensions_runtime import ExtensionsRuntime
 from igni_core.backend.host_model_runtime import HostModelRuntime
@@ -39,6 +48,9 @@ from igni_core.backend.supervisor import BackendSupervisor
 from igni_core.backend.terminal.terminal_registry import TerminalRegistry
 from igni_core.backend.transport_builder import TransportBuilder
 from igni_core.backend.workspace_access_watch import WorkspaceAccessWatch
+from igni_core.core.approvals.docchain.ask_spaces import IgniServerAskSpaces
+from igni_core.core.approvals.docchain.device_signatures import IgniServerDeviceKeys
+from igni_core.core.approvals.journal import ApprovalJournal
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.config.settings import Settings
 from igni_core.core.db.locator import StorageLocator
@@ -320,12 +332,28 @@ class BackendApp:
             notices=notifications.notices,
             reads=SessionReadStore.from_locator(StorageLocator.from_settings(settings)),
         )
+        producer_db = StorageLocator.from_settings(settings).project_database(launch.project_dir)
         ingress = ServiceEventIngress.build(
-            producer_db=StorageLocator.from_settings(settings).project_database(launch.project_dir),
+            producer_db=producer_db,
             signed_in=access.signed_in_server(),
             orchestrator=orchestrator,
             hooks=extensions.hooks,
             fetches_own_events=layers.current().fetches_own_events(),
+            docchain=DocChainApprovals(
+                db=producer_db,
+                access=docchain_access(access.token_exchange(), extensions.origins),
+                orchestrator=orchestrator,
+                person=signed_in_person(settings.auth.credentials_file),
+                keys=IgniServerDeviceKeys(access.signed_in_server()),
+                org=signed_in_org(settings.auth.credentials_file),
+                space=signed_in_space(settings.auth.credentials_file),
+                # A decision on an ask from a further space wakes the space (SRV-6).
+                ask_spaces=IgniServerAskSpaces(
+                    access.signed_in_server(), signed_in_space_id(settings.auth.credentials_file)
+                ),
+            ),
+            # A person's asks are declined once they expire (CORE-7).
+            expiry=AskExpiry(journal=ApprovalJournal(producer_db), orchestrator=orchestrator),
         )
         orchestrator.mount(ingress.rpc())
         # Background-process narration goes to the boot session only while

@@ -45,6 +45,9 @@ def _exchange(
     seen: list[httpx.Request] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == VmCredentialExchange.ME_PATH:
+            # Whose VM it is, asked with a sign-in's first token: not a grant.
+            return httpx.Response(200, json={"user_id": "u-ada", "email": "ada@acme.example"})
         seen.append(request)
         return answer(request) if callable(answer) else answer
 

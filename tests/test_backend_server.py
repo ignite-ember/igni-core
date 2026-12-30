@@ -53,6 +53,8 @@ class TestBackendServerCommands:
         # The header names the account, not just the org, so the
         # status push carries the address too.
         session.cloud_auth.email = "maya@acme.test"
+        # Not in a person's further cloud space.
+        session.cloud_auth.space_name = None
         session.context_budget.last_input_tokens = 1234
         # ``Session.permission_mode_value`` is the wire-safe string
         # StatusUpdate needs — MagicMock returns another MagicMock

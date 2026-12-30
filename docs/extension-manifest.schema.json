@@ -685,6 +685,14 @@
                 "type": "string",
                 "default": "index.html",
                 "description": "The page igni frames, relative to the bundle's `ui/` directory."
+              },
+              "icon": {
+                "type": "string",
+                "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[A-Za-z0-9._/-]+\\.svg$",
+                "description": "The page's picture where igni lists it (igni mobile's dock and section tiles): an SVG relative to the bundle's `ui/` directory, such as `icon.svg`. igni draws its shape in the colour around it, as it draws its own icons, so the file's own colours are not used; a square viewBox drawn on a 24-unit grid reads best. Without one, igni shows the label's initials. Contract 1.1.",
+                "examples": [
+                  "icon.svg"
+                ]
               }
             }
           }

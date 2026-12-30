@@ -73,10 +73,81 @@ A client that is connected sees the request as usual and its answer counts:
 under a policy it waits **five minutes**, or the pack claim's own wait
 (`guard_wait_seconds`: seconds, `0` declines at once, `null` waits for the
 client), and is declined as soon as the last client leaves. igni server does
-not set a wait. In Ask nothing changes: a person's approvals never expire.
+not set a wait. In Ask a person's approvals wait until they are answered, or
+until they expire (below).
 
 An approvals claim igni cannot read (an unknown mode, a newer shape), or a
 pack without one, means `ask`: today's behaviour.
+
+## The tier of an ask
+
+The `approvals` claim may also carry `tiers`, an ordered list of
+`{match, tier}`, and `require_signed_from_tier` (1 to 3). `match` is a
+permission category (`shell_execute`, `git_destructive`, … — the keys of
+`PermissionsConfig.CATEGORY_FUNCTIONS`) or a rule written as the permission
+rules are (`Bash(rm *)`, `edit_file`), matched as they are; the first rule
+that matches an ask gives its `tier`, 0 to 3. An ask no rule matches is tier
+1, and so is an ask whose rule says 0 (logged at debug). A tier is a label:
+it never changes whether a call is asked, allowed or refused, and a change to
+the tiers alone does not move a session's mode. A rule igni cannot read is
+logged and left out, and a `require_signed_from_tier` it cannot read is read
+as absent; neither takes the policy down. Every ask keeps the pack's
+`require_signed_from_tier` as it was raised (`signed_from_tier` on its
+request and in its journal row), and an ask published to DocChain carries it
+in its fields: DocChain then refuses an unsigned approval or rejection on it
+from that tier up. igni's own windows hold to it too (CORE-6): from that
+tier up a window's `confirm` (once, always, similar, or with an edit) is
+refused with `signature_required` and the ask keeps waiting for the decision
+signed on the phone, which igni reads from DocChain
+(`docchain-approvals.md`, "From the signing tier, only the phone allows it").
+A window's `reject` still stops the call.
+
+## When an ask expires
+
+A tier rule may also carry `ttl_seconds` (a whole number, 1 or more): how
+long an ask the rule matches waits for a person (CORE-7). Every ask carries
+`expires_at`, in Unix seconds, on its request and in its journal row, fixed
+when it is raised: then plus the matching rule's `ttl_seconds`. A rule without
+one, and an ask no rule matches, takes the default: 24 hours in a pack that
+names a `docchain_project` (what an ask published there always had), and
+otherwise no expiry, so the ask waits until it is answered as before. A
+`ttl_seconds` igni cannot read is logged and read as absent; the rule keeps its
+tier. An absent `ttl_seconds` is left out of the section `policy_etag` hashes,
+so a pack without one names its asks as it did before.
+
+Once an ask's `expires_at` passes it is declined as a guard ask is when its
+wait runs out: the call does not run, every window is told the ask is resolved,
+and the model reads `Blocked: the approval request for '<tool>' expired before
+anyone answered it.` The audit writes it `blocked` by `expiry`. The main agent's
+asks, and a sub-agent's read back after a restart, are declined by a loop over
+the project's journal (`backend/ask_expiry.py`), which tells the platform when
+the next one expires so a suspended VM is woken for it; in a paused run where
+other asks still wait, the expired one waits refused for their answer. A
+question a run waits on in this process (a sub-agent's, the Bypass guard's) ends
+by its own wait, which `expires_at` bounds. An ask kept for DocChain is settled
+there first (`docchain-approvals.md`, "An ask expires").
+
+Every approval request carries its `tier` and `policy_etag`: the pack's ETag,
+or, for a pack that came without one, the SHA-256 hex of its `approvals`
+section as RFC 8785 canonical JSON. Both are fixed when the ask is raised and
+kept in its journal row, so a waiting ask keeps them when the pack changes:
+on every window it is shown to, and after a restart.
+
+## Asks decided in DocChain
+
+The `approvals` claim may also name `docchain_project`, the DocChain project
+asks go to, and `approvers`, the igni user ids who decide them. With a
+project, every ask of tier 1 or higher is also published to DocChain, so it
+can be decided from anywhere, and a decision recorded there settles it as a
+window's answer would: `docs/design/docchain-approvals.md`. With `remote:
+true` as well, an ask nobody here can answer (a scheduled run with no window
+open, a session under an unattended policy nobody is connected to) waits for
+a phone instead of being refused, when igni server lists one for someone who
+decides it: the named `approvers`, else the person (CORE-8). A call allowed
+this way is written to the audit as decided by a person
+(`decided_by: person`), Bypass mode's last check's asks included. None of
+them changes a session's mode; `remote` off is left out of the section
+`policy_etag` hashes.
 
 ## Which pack is in effect
 

@@ -17,7 +17,7 @@ resumes from Agno's own copy of it (``acontinue_run`` by ``run_id``).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from agno.run.requirement import RunRequirement
 
@@ -27,6 +27,9 @@ from igni_core.core.approvals.records import ApprovalOrigin
 from igni_core.protocol import messages as msg
 
 logger = logging.getLogger(__name__)
+
+#: ``(session_id, requirement_id, entry)``: an ask was put to the person.
+AskObserver = Callable[[str, str, PendingRequirement], Awaitable[None]]
 
 
 class PendingRequirementsStore:
@@ -62,6 +65,12 @@ class PendingRequirementsStore:
         self._session_id = session_id
         #: Main-agent runs a previous backend was continuing when it died.
         self._interrupted_runs: list[str] = []
+        #: Told of each ask put to the person (``backend/docchain_approvals.py``).
+        self._asked: list[AskObserver] = []
+
+    def observe_asks(self, observer: AskObserver) -> None:
+        """Tell ``observer`` of every ask registered from now on, after its journal row."""
+        self._asked.append(observer)
 
     # ── Durability ────────────────────────────────────────────────
 
@@ -129,6 +138,11 @@ class PendingRequirementsStore:
                 requirement=entry.req,
                 request=entry.request,
             )
+        for observer in self._asked:
+            try:
+                await observer(self._current_session(), req_id, entry)
+            except Exception:  # noqa: BLE001 — an observer never stops an ask being asked
+                logger.exception("an ask observer failed for %s", req_id)
 
     async def pop(self, req_id: str) -> PendingRequirement | None:
         """Remove and return the pending requirement, or ``None`` if

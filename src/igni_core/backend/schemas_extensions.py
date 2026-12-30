@@ -13,6 +13,7 @@ it is in, where its UI lives, and what it contributes.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -24,6 +25,7 @@ from igni_core.extensions.manifest import (
     PageContribution,
     Setting,
 )
+from igni_core.extensions.page_icons import icon_data_url
 from igni_core.extensions.registry import InstalledExtension
 from igni_core.protocol.json_value import WireJson
 
@@ -40,6 +42,12 @@ class ExtensionPage(BaseModel):
     entry: str = Field(
         default="index.html",
         description="The file, relative to the extension's `origin`, the page loads.",
+    )
+    icon: str = Field(
+        default="",
+        description="The page's picture where igni lists it: the manifest's SVG as a "
+        "`data:image/svg+xml` URL, to be drawn as an image only (its shape, in the colour "
+        "around it). Empty when the manifest names none or the file cannot be used.",
     )
 
 
@@ -200,6 +208,7 @@ class ExtensionSummary(BaseModel):
         values: dict[str, Any] | None = None,
         web_url: str | None = None,
         service_url: str | None = None,
+        bundle: Path | None = None,
     ) -> ExtensionSummary:
         manifest = entry.manifest
         return cls(
@@ -210,7 +219,7 @@ class ExtensionSummary(BaseModel):
             reason=entry.reason,
             origin=origin or "",
             allow=list(manifest.permissions.rpc),
-            pages=[_page(p) for p in manifest.contributes.pages],
+            pages=[_page(p, bundle) for p in manifest.contributes.pages],
             menu=[_menu(m) for m in manifest.contributes.menu],
             indicators=[_indicator(i) for i in manifest.contributes.indicators],
             settings=[_setting(s) for s in manifest.contributes.settings],
@@ -235,8 +244,14 @@ class ExtensionSummary(BaseModel):
         )
 
 
-def _page(page: PageContribution) -> ExtensionPage:
-    return ExtensionPage(kind=page.kind, label=page.label, sidebar=page.sidebar, entry=page.entry)
+def _page(page: PageContribution, bundle: Path | None) -> ExtensionPage:
+    return ExtensionPage(
+        kind=page.kind,
+        label=page.label,
+        sidebar=page.sidebar,
+        entry=page.entry,
+        icon=icon_data_url(bundle, page.icon),
+    )
 
 
 def _menu(entry: MenuContribution) -> ExtensionMenuEntry:

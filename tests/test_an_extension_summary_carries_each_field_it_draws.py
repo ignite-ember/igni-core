@@ -8,6 +8,8 @@ what each field holds, including the fallbacks for what is absent.
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 from pydantic import ValidationError
 
@@ -62,7 +64,13 @@ def manifest(**contributes) -> ExtensionManifest:
 def rich() -> ExtensionManifest:
     return manifest(
         pages=[
-            {"kind": "acme.notes.home", "label": "Notes", "sidebar": True, "entry": "app.html"},
+            {
+                "kind": "acme.notes.home",
+                "label": "Notes",
+                "sidebar": True,
+                "entry": "app.html",
+                "icon": "notes.svg",
+            },
             {"kind": "acme.notes.side", "label": "Side"},
         ],
         menu=[{"label": "Review", "command": "/review", "desc": "Review the notes"}],
@@ -112,9 +120,35 @@ class TestWhatIsCopiedFromTheManifest:
         summary = ExtensionSummary.of(InstalledExtension(manifest=rich()), None)
 
         assert [p.model_dump() for p in summary.pages] == [
-            {"kind": "acme.notes.home", "label": "Notes", "sidebar": True, "entry": "app.html"},
-            {"kind": "acme.notes.side", "label": "Side", "sidebar": False, "entry": "index.html"},
+            # No bundle to read the icon from: none is sent.
+            {
+                "kind": "acme.notes.home",
+                "label": "Notes",
+                "sidebar": True,
+                "entry": "app.html",
+                "icon": "",
+            },
+            {
+                "kind": "acme.notes.side",
+                "label": "Side",
+                "sidebar": False,
+                "entry": "index.html",
+                "icon": "",
+            },
         ]
+
+    def test_a_page_s_icon_is_sent_as_the_svg_itself(self, tmp_path):
+        """The extension's origin keeps its files to itself (same-origin), so the app gets the picture, not a link."""
+        svg = b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 4h16v16H4z'/></svg>"
+        (tmp_path / "ui").mkdir()
+        (tmp_path / "ui" / "notes.svg").write_bytes(svg)
+
+        summary = ExtensionSummary.of(InstalledExtension(manifest=rich()), None, bundle=tmp_path)
+
+        icon = summary.pages[0].icon
+        assert icon.startswith("data:image/svg+xml;base64,")
+        assert base64.b64decode(icon.split(",", 1)[1]) == svg
+        assert summary.pages[1].icon == ""
         assert [m.model_dump() for m in summary.menu] == [
             {"label": "Review", "command": "/review", "desc": "Review the notes"}
         ]

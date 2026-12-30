@@ -36,12 +36,13 @@ from pathlib import Path
 from agno.models.response import ToolExecution
 from agno.run.requirement import RunRequirement
 from pydantic import ValidationError
-from sqlalchemy import ColumnElement, delete, select, update
+from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.orm import Session
 
+from igni_core.core.approvals.ask_stamp import AskStamp
 from igni_core.core.approvals.events import ApprovalChange, ApprovalState, approval_events
 from igni_core.core.approvals.journal_table import JournalTable, JournalWrite
-from igni_core.core.approvals.records import ApprovalOrigin, StoredApproval
+from igni_core.core.approvals.records import ApprovalOrigin, ExpiredAsk, StoredApproval
 from igni_core.core.approvals.spawn_links import SpawnLinks
 from igni_core.core.approvals.tables import WaitingApprovalModel
 from igni_core.core.approvals.turn_results import TurnResults
@@ -77,6 +78,7 @@ class ApprovalJournal(JournalTable):
         request: msg.HITLRequest | None = None,
     ) -> JournalWrite:
         serialised = json.dumps(requirement.to_dict(), default=str)
+        stamp = AskStamp.of_request(request) if request is not None else None
 
         def change(session: Session) -> None:
             session.execute(
@@ -95,6 +97,12 @@ class ApprovalJournal(JournalTable):
                     requirement=serialised,
                     request=request.model_dump_json() if request is not None else "",
                     created_at=int(time.time()),
+                    tier=stamp.tier if stamp is not None else None,
+                    policy_etag=stamp.policy_etag if stamp is not None else None,
+                    action_digest=(stamp.action_digest or None) if stamp is not None else None,
+                    nonce=(stamp.nonce or None) if stamp is not None else None,
+                    signed_from_tier=stamp.signed_from_tier if stamp is not None else None,
+                    expires_at=stamp.expires_at if stamp is not None else None,
                 )
             )
 
@@ -138,7 +146,11 @@ class ApprovalJournal(JournalTable):
         )
 
     async def update_request(self, requirement_id: str, request: msg.HITLRequest) -> JournalWrite:
-        """What the window is shown changed (a better explanation)."""
+        """What the window is shown changed (a better explanation).
+
+        The row's stamp stays as the ask was raised: read back, it is laid
+        over whatever the new request says (:meth:`_stamped`).
+        """
         return await self._write_async(
             f"update {requirement_id}",
             lambda session: session.execute(
@@ -214,6 +226,51 @@ class ApprovalJournal(JournalTable):
         )
         return set(rows)
 
+    def expired(self, now: int) -> list[ExpiredAsk]:
+        """Every ask waiting on a person whose ``expires_at`` is ``now`` or before, in any session, oldest first."""
+        origins = [origin.value for origin in ApprovalOrigin if origin.asks_a_person]
+        rows: list[tuple[str, str, str]] = self._read(
+            "read the expired asks",
+            lambda session: [
+                (row.session_id, row.requirement_id, row.origin)
+                for row in session.execute(
+                    select(
+                        WaitingApprovalModel.session_id,
+                        WaitingApprovalModel.requirement_id,
+                        WaitingApprovalModel.origin,
+                    )
+                    .where(
+                        self._db.scope.where(WaitingApprovalModel),
+                        WaitingApprovalModel.origin.in_(origins),
+                        WaitingApprovalModel.expires_at.is_not(None),
+                        WaitingApprovalModel.expires_at <= now,
+                    )
+                    .order_by(WaitingApprovalModel.expires_at, WaitingApprovalModel.requirement_id)
+                ).all()
+            ],
+            [],
+        )
+        return [
+            ExpiredAsk(session_id=session_id, requirement_id=requirement_id, origin=origin)
+            for session_id, requirement_id, origin in rows
+        ]
+
+    def next_expiry(self, after: int) -> int | None:
+        """The soonest ``expires_at`` later than ``after`` of an ask waiting on a person; none without one."""
+        origins = [origin.value for origin in ApprovalOrigin if origin.asks_a_person]
+        found: int | None = self._read(
+            "read the next expiry",
+            lambda session: session.scalar(
+                select(func.min(WaitingApprovalModel.expires_at)).where(
+                    self._db.scope.where(WaitingApprovalModel),
+                    WaitingApprovalModel.origin.in_(origins),
+                    WaitingApprovalModel.expires_at > after,
+                )
+            ),
+            None,
+        )
+        return int(found) if found is not None else None
+
     async def _delete(self, *conditions: ColumnElement[bool]) -> JournalWrite:
         mine = (self._db.scope.where(WaitingApprovalModel), *conditions)
         gone: list[tuple[str, str, str, str]] = []
@@ -250,10 +307,34 @@ class ApprovalJournal(JournalTable):
         return written
 
     @staticmethod
+    def _stamped(row: WaitingApprovalModel, request: msg.HITLRequest) -> msg.HITLRequest:
+        """``request`` carrying the stamp ``row`` kept, where it kept one.
+
+        The columns are what the ask was raised with; a row from before them
+        leaves the request as its JSON says.
+        """
+        return AskStamp(
+            tier=row.tier if row.tier is not None else request.tier,
+            policy_etag=row.policy_etag if row.policy_etag is not None else request.policy_etag,
+            action_digest=row.action_digest or request.action_digest,
+            nonce=row.nonce or request.nonce,
+            signed_from_tier=(
+                row.signed_from_tier
+                if row.signed_from_tier is not None
+                else request.signed_from_tier
+            ),
+            expires_at=row.expires_at if row.expires_at is not None else request.expires_at,
+        ).on(request)
+
+    @staticmethod
     def _stored(row: WaitingApprovalModel) -> StoredApproval | None:
         try:
             requirement = RunRequirement.from_dict(json.loads(row.requirement))
-            request = msg.HITLRequest.model_validate_json(row.request) if row.request else None
+            request = (
+                ApprovalJournal._stamped(row, msg.HITLRequest.model_validate_json(row.request))
+                if row.request
+                else None
+            )
             origin = ApprovalOrigin(row.origin)
         except (ValueError, KeyError, TypeError, AttributeError, ValidationError) as exc:
             logger.warning("approval journal: unreadable row %s: %s", row.requirement_id, exc)

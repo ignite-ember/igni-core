@@ -31,6 +31,7 @@ from typing import Any
 
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.utils.audit import AuditEntry, AuditLogger, GuardJudgment, ToolCallDetails
+from igni_core.core.utils.guard_allowed_calls import GuardAllowedCalls
 from igni_core.core.utils.person_edited_calls import PersonEditedCalls
 from igni_core.core.utils.policy_settled_calls import PolicySettledCalls
 
@@ -64,6 +65,12 @@ class DecidedBy(StrEnum):
     VISION_DISABLED = "vision_disabled"
     #: The turn's budget: the call would cross one of the turn's limits.
     LIMIT = "limit"
+    #: The person's approval, which named other arguments than the call
+    #: was about to run with (``core/approvals/approved_actions.py``).
+    APPROVAL_BINDING = "approval_binding"
+    #: Nobody answered the approval request before it expired: its tier
+    #: rule's ``ttl_seconds`` (``core/approvals/ask_stamp.py``, CORE-7).
+    EXPIRY = "expiry"
 
     @classmethod
     def of_policy(cls, source: str) -> DecidedBy:
@@ -92,6 +99,8 @@ class ToolAudit:
         self.settled = PolicySettledCalls()
         #: Paused calls the person approved with arguments of their own.
         self.edited = PersonEditedCalls()
+        #: Sub-agents' calls a person allowed when Bypass mode's last check asked.
+        self.guard_allowed = GuardAllowedCalls()
 
     @property
     def failed(self) -> int:

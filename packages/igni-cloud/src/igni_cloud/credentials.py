@@ -39,6 +39,11 @@ class TokenKeeper(Protocol):
         """Until the token in the file may be sent: a renewal under way, or one now."""
         ...
 
+    @property
+    def email(self) -> str:
+        """The address of the person the token is a session of; empty when not known."""
+        ...
+
 
 class EnvironmentCredentials(CredentialSource):
     """The token in the environment, never a ``credentials.json``. The first set wins:
@@ -50,7 +55,10 @@ class EnvironmentCredentials(CredentialSource):
     * ``IGNI_ACCESS_TOKEN`` — the token itself, fixed for the process's
       life.
 
-    ``IGNI_ACCESS_TOKEN_EXPIRES_AT`` and ``IGNI_EMAIL`` are optional.
+    ``IGNI_ACCESS_TOKEN_EXPIRES_AT`` and ``IGNI_EMAIL`` are optional. Without
+    ``IGNI_EMAIL`` (Fleet sets none), the address is the one the keeper had
+    igni server say, so a person's windows name them and are not shown as
+    signed out.
 
     The cloud layer holds the process's one instance and hands it to the
     guest contract, which tells it who keeps the file's token while it serves.
@@ -91,6 +99,10 @@ class EnvironmentCredentials(CredentialSource):
         if keeper is not None:
             await keeper.ready()
 
+    def _kept_email(self) -> str:
+        keeper = self._keeper
+        return keeper.email if keeper is not None else ""
+
     def load(self) -> LoadCredentialsResult:
         token = self.token()
         if not token:
@@ -99,7 +111,7 @@ class EnvironmentCredentials(CredentialSource):
             ok=True,
             creds=Credentials(
                 access_token=token,
-                email=os.environ.get(self.EMAIL_ENV, ""),
+                email=os.environ.get(self.EMAIL_ENV, "") or self._kept_email(),
                 expires_at=os.environ.get(self.EXPIRES_ENV, ""),
             ),
         )

@@ -30,10 +30,10 @@ class ScheduledRunHold:
         self._ran: Callable[[bool], None] | None = None
 
     @classmethod
-    def for_person(cls, producer: str) -> bool:
-        """Whether ``producer`` is somebody who signs in: a person, not an app or a space."""
+    def for_person(cls, producer: str, *, owner: str | None = None) -> bool:
+        """Whether ``producer`` is signed in by somebody: a person or their further space, not an app or its space."""
         try:
-            return not ProducerRef.parse(producer).unattended
+            return not ProducerRef.parse(producer, owner=owner).unattended
         except UnknownProducer:
             return False
 

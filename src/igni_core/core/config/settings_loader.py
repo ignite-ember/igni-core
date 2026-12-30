@@ -100,7 +100,7 @@ class SettingsLoader:
         approvals = organisation.approvals_policy()
         if organisation.group_policy_fetcher is not None:
             # A load that never read the pack says nothing about it, so it publishes nothing.
-            ApprovalsInEffect.publish(approvals, policy)
+            ApprovalsInEffect.publish(approvals, policy, etag=organisation.pack_etag())
         perms = settings.permissions
         perms.set_configured_mode(PermissionMode(perms.mode))
         ApprovalsInEffect.start(perms, approvals, policy)

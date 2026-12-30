@@ -54,6 +54,13 @@ the host keeps it and fetches a new one in the last minute, so an
 extension asking on every request costs igni one exchange per ten
 minutes. The cache is keyed by the session as well as the service, so
 signing in as somebody else never serves the last person's token.
+
+**The person's agent, for what igni itself writes.** An extension always
+gets the person's token. igni's own asks to DocChain go as the person's
+agent instead (igni server's §9.3): ``token_for(url, actor=AGENT)`` asks
+for the agent's token, an app's kind for ``agent-<user id>``, so the
+person can decide on what their igni asked. It is cached apart from the
+person's token for the same service.
 """
 
 from __future__ import annotations
@@ -97,6 +104,9 @@ REFRESH_HEADER = "X-Igni-Token-Refresh"  # noqa: S105 — a header's name, not a
 #: RFC 8693, as igni server's token endpoint names them.
 TOKEN_EXCHANGE_GRANT = "urn:ietf:params:oauth:grant-type:token-exchange"  # noqa: S105 — an OAuth grant type URN, not a secret
 ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"  # noqa: S105 — an OAuth token type URN, not a secret
+
+#: ``actor`` asking igni server for the person's agent's token instead of the person's (§9.3).
+AGENT = "agent"
 
 #: Fetch a new token when the cached one has less than this left.
 RENEW_BEFORE_SECONDS = 60.0
@@ -184,15 +194,20 @@ class ServiceTokenExchange:
         self.clock = clock if clock is not None else time.time
         self._transport = transport
         self._timeout = timeout
-        self._cache: dict[tuple[str, str], CachedToken] = {}
-        self._locks: dict[tuple[str, str], asyncio.Lock] = {}
+        #: ``(service URL, the session's hash, actor)``.
+        self._cache: dict[tuple[str, str, str], CachedToken] = {}
+        self._locks: dict[tuple[str, str, str], asyncio.Lock] = {}
 
-    async def token_for(self, service_url: str, *, refresh: bool = False) -> CachedToken:
+    async def token_for(
+        self, service_url: str, *, refresh: bool = False, actor: str = ""
+    ) -> CachedToken:
         """A token for ``service_url``, from the cache while it is fresh.
 
         ``refresh`` exchanges a new one even so: the service refused the
         one it was sent (revoked, a rotated key, a wrong audience), and the
-        same token again would be refused again.
+        same token again would be refused again. ``actor`` of ``AGENT`` is
+        the person's agent's token rather than theirs; an igni server
+        without agents answers with the person's.
 
         Raises:
             NotSignedIn: no igni session, or no igni server configured.
@@ -211,7 +226,7 @@ class ServiceTokenExchange:
             raise NotSignedIn("no igni server is configured")
         assert api_url is not None
 
-        key = (service_url, hashlib.sha256(session.access_token.encode()).hexdigest())
+        key = (service_url, hashlib.sha256(session.access_token.encode()).hexdigest(), actor)
         if refresh:
             self._cache.pop(key, None)
         fresh = self._fresh(key)
@@ -223,7 +238,7 @@ class ServiceTokenExchange:
             fresh = self._fresh(key)
             if fresh is not None:
                 return fresh
-            issued = await self._exchange(api_url.rstrip("/"), session, service_url)
+            issued = await self._exchange(api_url.rstrip("/"), session, service_url, actor)
             token = CachedToken(
                 access_token=issued.access_token,
                 service_url=service_url,
@@ -241,19 +256,23 @@ class ServiceTokenExchange:
     def forget(self) -> None:
         self._cache.clear()
 
-    def _fresh(self, key: tuple[str, str]) -> CachedToken | None:
+    def _fresh(self, key: tuple[str, str, str]) -> CachedToken | None:
         cached = self._cache.get(key)
         if cached is None or cached.expires_at - self.clock() <= self._renew_before:
             return None
         return cached
 
-    async def _exchange(self, api_url: str, session: IgniSession, service_url: str) -> IssuedToken:
+    async def _exchange(
+        self, api_url: str, session: IgniSession, service_url: str, actor: str
+    ) -> IssuedToken:
         form = {
             "grant_type": TOKEN_EXCHANGE_GRANT,
             "subject_token": session.access_token,
             "subject_token_type": ACCESS_TOKEN_TYPE,
             "audience": service_url,
         }
+        if actor:
+            form["actor"] = actor
         if session.org_id:
             form["organisation"] = session.org_id
         try:

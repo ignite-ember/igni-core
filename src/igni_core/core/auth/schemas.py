@@ -182,6 +182,11 @@ class JwtClaims(BaseModel):
     #: The one group the person belongs to in ``org`` when the token was
     #: issued — a snapshot; the extension listing carries it as it is now.
     group: str | None = None
+    #: On the session a person's further space's VM buys (igni server's
+    #: service-identity §17.7): the space's id, and its name when the token
+    #: was issued — a snapshot. ``None`` on any other token.
+    space: str | None = None
+    space_name: str | None = None
 
     @classmethod
     def decode(cls, token: str) -> JwtClaims | None:

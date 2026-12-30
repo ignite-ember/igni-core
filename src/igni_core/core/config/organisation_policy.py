@@ -44,7 +44,9 @@ class OrganisationPolicy:
             )
             expects_pack = PackTrust.from_settings(settings).expects_pack
             ApprovalsInEffect.publish(
-                organisation.approvals_policy(), organisation.mode_policy(expects_pack=expects_pack)
+                organisation.approvals_policy(),
+                organisation.mode_policy(expects_pack=expects_pack),
+                etag=organisation.pack_etag(),
             )
             UserModes.set(organisation.user_modes())
             WorkspaceAccessInEffect.grant(cls._workspace_access(settings))
@@ -57,7 +59,9 @@ class OrganisationPolicy:
             if limits is not None:
                 # What cannot be read allows nothing new: unchecked closes.
                 limits = limits.model_copy(update={"allow_unchecked": False})
-            ApprovalsInEffect.publish(ApprovalsInEffect.vm(), limits)
+            ApprovalsInEffect.publish(
+                ApprovalsInEffect.vm(), limits, etag=ApprovalsInEffect.pack_etag()
+            )
 
     @classmethod
     def _workspace_access(cls, settings: Settings) -> WorkspaceAccess | None:

@@ -8,6 +8,7 @@ and a database that fails gives ``ok=False`` or nothing, never an exception.
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from types import SimpleNamespace
@@ -232,6 +233,64 @@ async def test_update_request_changes_only_the_shown_request(journal):
     assert by_id["b"].request.friendly_name == "Shell"
 
 
+def _stamped(rid: str) -> msg.HITLRequest:
+    return _request(rid).model_copy(
+        update={"tier": 3, "policy_etag": 'W/"p1"', "action_digest": "ab" * 32, "nonce": "n1"}
+    )
+
+
+def _stamp_of(db: Database, rid: str) -> tuple[object, ...]:
+    with db.sync_session() as session:
+        row = session.get(WaitingApprovalModel, {"requirement_id": rid, **db.scope.stamp()})
+        assert row is not None
+        return (row.tier, row.policy_etag, row.action_digest, row.nonce)
+
+
+async def test_a_waiting_approval_keeps_the_stamp_it_was_raised_with_in_its_row(journal, db):
+    await _record(journal, "a", request=_stamped("a"))
+    await _record(journal, "auto", origin=ApprovalOrigin.AUTO_RESOLVED, request=None)
+
+    assert _stamp_of(db, "a") == (3, 'W/"p1"', "ab" * 32, "n1")
+    assert _stamp_of(db, "auto") == (None, None, None, None)
+    [stored, auto] = sorted(journal.waiting("s1"), key=lambda s: s.requirement_id)
+    assert stored.request == _stamped("a")
+    assert auto.request is None
+
+
+async def test_a_better_explanation_leaves_the_stamp_as_it_was_raised(journal, db):
+    await _record(journal, "a", request=_stamped("a"))
+    better = _request("a").model_copy(update={"details": "Writes the lock file", "tier": 1})
+
+    assert (await journal.update_request("a", better)).ok
+
+    assert _stamp_of(db, "a") == (3, 'W/"p1"', "ab" * 32, "n1")
+    [stored] = journal.waiting("s1")
+    assert stored.request is not None and stored.request.details == "Writes the lock file"
+    assert (stored.request.tier, stored.request.nonce) == (3, "n1")
+
+
+async def test_a_row_from_before_asks_had_a_stamp_reads_back_with_the_defaults(journal, db):
+    with db.sync_session() as session, session.begin():
+        session.execute(
+            insert(WaitingApprovalModel).values(
+                **db.scope.stamp(),
+                requirement_id="old",
+                session_id="s1",
+                run_id="r",
+                origin="main",
+                requirement=json.dumps(_requirement("old").to_dict()),
+                request='{"type": "hitl_request", "requirement_id": "old", "tool_name": "x"}',
+                created_at=1,
+            )
+        )
+
+    [stored] = journal.waiting("s1")
+
+    assert stored.request is not None
+    assert (stored.request.tier, stored.request.policy_etag) == (1, None)
+    assert (stored.request.action_digest, stored.request.nonce) == ("", "")
+
+
 async def test_the_continuing_marker_is_written_and_forgotten_without_telling_an_app(
     journal, changes
 ):
@@ -347,8 +406,6 @@ async def test_another_producers_or_projects_approvals_are_invisible(db):
 def _bad_rows(db: Database) -> None:
     base = {"org": "", "producer": "", "project": "", "session_id": "s1", "run_id": "r"}
     good = _requirement("g").to_dict()
-    import json
-
     rows = [
         ("bad-json", "main", "{not json", ""),
         ("bad-request", "main", json.dumps(good), "{not json"),

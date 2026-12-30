@@ -114,6 +114,12 @@ dependencies = [
     # resolver dependency, and the async resolver matters: a blocking
     # lookup here would hold the sign-in screen.
     "dnspython~=2.9.0",
+    # RFC 8785 (JCS) canonical JSON, for the digest that binds an approval
+    # to the exact call it approves (``core/approvals/action_digest.py``).
+    # A digest another party recomputes has to agree byte for byte, and
+    # JCS's number formatting (ECMAScript's) is not ``json.dumps``'s.
+    # Pure Python, no dependencies of its own.
+    "rfc8785~=0.1.4",
 ]
 
 [project.urls]
