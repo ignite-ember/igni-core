@@ -119,7 +119,7 @@ pipe); there is no terminal chat UI any more — run it bare and it says so.
 The interactive chat is the desktop app and the web client.
 
 **What the published package holds today.** `igni-core` on PyPI is
-**v1.0.31**, and it is this repository's build: the `igni_core` module,
+**v1.0.32**, and it is this repository's build: the `igni_core` module,
 the `igni` command and the decisions service. The old name,
 `ignite-ember`, is retired: its releases are yanked from PyPI and there
 is no command by it.
@@ -328,6 +328,12 @@ Every release from 1.0.4 on has its notes in [docs/releases/](docs/releases/)
 (`v<version>.md`); what is merged but not yet released is in
 [docs/releases/unreleased.md](docs/releases/unreleased.md). The notes below
 are the highlights an upgrade has to know about.
+
+### v1.0.32
+
+- **An ask can be decided on a person's phone** (1.0.32), and above a tier the group sets, only by a decision signed there. See [v1.0.32.md](docs/releases/v1.0.32.md).
+- **An ask can expire** (1.0.32): it is declined once its tier's time has passed.
+- **A person's further space runs as its person** (1.0.32) and says its name.
 
 ### v1.0.31
 
