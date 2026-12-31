@@ -408,28 +408,24 @@ async def test_agent_request_bridges_to_team(tmp_path: Path) -> None:
         "result": "agent result text",
         "error": None,
         "retryable": False,
+        "timed_out": False,
     }
 
 
 async def test_agent_timeout_of_zero_means_no_timeout() -> None:
     """``workflow_runtime.mjs`` reads ``timeoutSeconds <= 0`` as no limit;
-    the bridge passed 0 to ``wait_for``, which timed the call out at once."""
+    a limit of 0 seconds would time the call out at once."""
     session = MagicMock()
-    session.main_team.arun = AsyncMock(return_value="done")
-    seen: list[object] = []
-    real_wait_for = asyncio.wait_for
 
-    async def spy_wait_for(coro, timeout):  # type: ignore[no-untyped-def]
-        seen.append(timeout)
-        return await real_wait_for(coro, timeout=timeout)
+    async def works_a_while(*_: object, **__: object) -> str:
+        await asyncio.sleep(0.05)
+        return "done"
 
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(asyncio, "wait_for", spy_wait_for)
-        reply = await WorkflowAgentBridge(session, RunGate()).answer(
-            _agent_request({"id": "req_0", "prompt": "p", "timeout_seconds": 0})
-        )
+    session.main_team.arun = works_a_while
+    reply = await WorkflowAgentBridge(session, RunGate()).answer(
+        _agent_request({"id": "req_0", "prompt": "p", "timeout_seconds": 0})
+    )
 
-    assert seen == [None]
     assert reply.ok is True
     assert reply.result == "done"
 
@@ -648,7 +644,7 @@ async def test_agent_bridge_timeout_fires_agent_response_error(
             "prompt": "slow",
             "label": "slow",
             "phase": "S",
-            "timeout_seconds": 1,
+            "timeout_seconds": 0.05,
         },
         run_id="wf_t",
     )
@@ -668,19 +664,7 @@ async def test_agent_bridge_timeout_fires_agent_response_error(
     proc.stdin = _Stream()  # type: ignore[assignment]
     run = _run(proc, session, MagicMock(), run_id="wf_t")
 
-    real_wait_for = asyncio.wait_for
-
-    async def fast_wait_for(coro, timeout):
-        # Don't actually wait the full timeout — force the timeout
-        # path. We do this by setting the timeout to a tiny value
-        # and letting ``wait_for`` raise TimeoutError naturally.
-        if timeout > 1:
-            return await real_wait_for(coro, timeout=0.05)
-        return await real_wait_for(coro, timeout=timeout)
-
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(asyncio, "wait_for", fast_wait_for)
-        await run._answer(ev)
+    await run._answer(ev)
 
     # The bridge wrote an agent_response with ok=False and an error.
     assert len(written) == 1

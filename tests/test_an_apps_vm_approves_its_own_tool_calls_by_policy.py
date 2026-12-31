@@ -479,12 +479,16 @@ async def test_a_run_without_its_own_policy_asks_as_the_session_does(tmp_path: P
     rig = Rig(tmp_path, PermissionMode.DEFAULT, [("deploy", {"target": "staging"})])
     transport = Transport()
 
-    reply = await rig.bridge(transport).answer(_call(timeout_seconds=1))
-
-    assert reply.ok is False
-    assert "timed out" in str(reply.error)
+    call = asyncio.create_task(rig.bridge(transport).answer(_call(timeout_seconds=1)))
+    await asyncio.sleep(1.5)
+    assert not call.done(), "the time a person takes is not the call's"
     assert rig.ran == []
-    assert len(transport.asked()) == 1
+    [paused] = transport.asked()
+    await rig.hitl.resolve(paused.requirements[0].requirement_id, msg.HITLAction("confirm"))
+
+    reply = await asyncio.wait_for(call, timeout=5)
+    assert reply.ok is True, reply.error
+    assert rig.ran == ["deploy staging"]
 
 
 @pytest.mark.parametrize(

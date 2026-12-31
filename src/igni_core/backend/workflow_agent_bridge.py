@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import logging
 from contextlib import asynccontextmanager
@@ -24,6 +23,7 @@ from igni_core.core.session.message_outcome import OutcomeKind, TurnOutcome
 from igni_core.core.session.message_pause_policy import PausePolicyResolver
 from igni_core.core.shell_secrets.scope import SecretScope
 from igni_core.core.tools.orchestrate_spawn_types import AgentBuildResult
+from igni_core.core.tools.spawn_context import SpawnDeadline
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -111,17 +111,15 @@ class WorkflowAgentBridge:
             runnable = runnable if payload.agent else copy.copy(runnable)
             runnable.output_schema = response_format
         prompt = target.task if payload.agent else payload.prompt
+        deadline: SpawnDeadline | None = None
         try:
             with ApprovalsInEffect.for_run(self._approvals), SecretScope.for_run(self._secrets):
-                async with self._relaying():
-                    response, stopped = await asyncio.wait_for(
-                        self._run(runnable, prompt, request), timeout=payload.timeout
-                    )
-        except asyncio.TimeoutError:
-            return AgentResponseMessage.failure(
-                payload.id, f"agent call timed out after {payload.timeout_seconds}s"
-            )
+                # The call's own work is limited, not the time a person takes to answer it.
+                async with self._relaying(), SpawnDeadline.running(payload.timeout) as deadline:
+                    response, stopped = await self._run(runnable, prompt, request)
         except Exception as exc:  # any agent failure is an ok=false reply: that is the protocol
+            if deadline is not None and deadline.expired:
+                return AgentResponseMessage.timeout(payload.id, payload.timeout_seconds)
             logger.exception("agent bridge failed for %s", request.run_id)
             return AgentResponseMessage.failure(payload.id, f"agent call failed: {exc}")
         finally:

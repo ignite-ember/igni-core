@@ -212,6 +212,7 @@ def test_a_success_reply_carries_the_result_and_no_error():
         "result": {"k": [1]},
         "error": None,
         "retryable": False,
+        "timed_out": False,
     }
 
 
@@ -224,6 +225,7 @@ def test_a_refusal_reply_carries_the_error_and_no_result():
         "result": None,
         "error": "no",
         "retryable": False,
+        "timed_out": False,
     }
 
 

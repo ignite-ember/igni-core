@@ -159,7 +159,7 @@ if (discovery) {
 
 const cancelRequested = { value: false }
 // The agent calls the script is still waiting for:
-// id → { resolve, reject, label, started_at_ms, timer }.
+// id → { resolve, reject, label, started_at_ms }.
 const pending = new Map()
 let stdinBuf = ""
 
@@ -193,6 +193,7 @@ stdin.on("data", (chunk) => {
       } else {
         const err = new Error(msg.error || "agent call failed")
         err.retryable = msg.retryable === true
+        err.timedOut = msg.timed_out === true
         reject(err)
       }
     }
@@ -364,30 +365,12 @@ function agentOnce(prompt, opts = {}) {
       prompt_preview: typeof prompt === "string" ? prompt.slice(0, PROMPT_PREVIEW_CHARS) : "",
       schema_keys: schema && typeof schema === "object" ? Object.keys(schema) : null,
     })
-    let timer
-    if (timeoutSeconds > 0) {
-      timer = setTimeout(() => {
-        if (pending.has(id)) {
-          pending.delete(id)
-          emit("agent_completed", {
-            id,
-            label,
-            status: "timeout",
-            duration_ms: Date.now() - started_at_ms,
-            error: `agent timed out after ${timeoutSeconds}s`,
-          })
-          const err = new Error(`agent '${label}' timed out after ${timeoutSeconds}s`)
-          err.retryable = true
-          reject(err)
-        }
-      }, timeoutSeconds * 1000)
-    }
+    // The backend keeps the call's time limit: only it knows when a
+    // person is being asked, which does not count towards it.
     pending.set(id, {
       label,
       started_at_ms,
-      timer,
       resolve: (result) => {
-        clearTimeout(timer)
         pending.delete(id)
         emit("agent_completed", {
           id,
@@ -399,14 +382,14 @@ function agentOnce(prompt, opts = {}) {
         resolve(result)
       },
       reject: (err) => {
-        clearTimeout(timer)
         pending.delete(id)
+        if (err.timedOut) err.message = `agent '${label}' timed out after ${timeoutSeconds}s`
         emit("agent_completed", {
           id,
           label,
-          status: "failed",
+          status: err.timedOut ? "timeout" : "failed",
           duration_ms: Date.now() - started_at_ms,
-          error: err.message,
+          error: err.timedOut ? `agent timed out after ${timeoutSeconds}s` : err.message,
         })
         reject(err)
       },
@@ -451,7 +434,6 @@ function tool(name, args = {}, opts = {}) {
     pending.set(id, {
       label,
       started_at_ms,
-      timer: undefined,
       resolve: (result) => {
         pending.delete(id)
         settle("completed", resultPreview(result))

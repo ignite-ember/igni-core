@@ -605,7 +605,7 @@ approvals policy.
 |---|---|---|
 | `label` | `"agent"` | The name the workflow view shows for the call |
 | `phase` | the current phase | The phase the call is shown under |
-| `timeoutSeconds` | `600` | The call fails after this long; `0` means no limit |
+| `timeoutSeconds` | `600` | The call fails after working this long; `0` means no limit. The time a person takes to answer an approval does not count: an approval ends by its own expiry |
 | `agent` | none | Runs that agent from the pool directly, built as `spawn_agent` builds it (its own prompt, tools, model and hooks), with the prompt as its task. The prompt must then be text. An unknown name fails with the list of agents there are |
 | `schema` | none | A JSON Schema the answer must follow. It goes to the provider as native structured output, unchanged, the answer is checked against it, and the call returns the parsed object. A model connection with no native structured output fails the call before the model is asked: igni adds no JSON instructions to the prompt. A schema the provider's structured output does not take fails before the call too (see below). An answer that does not match fails with where it broke |
 | `context` | `"fresh"` when `agent` is set, else `"shared"` | `"shared"`: the call continues the conversation every shared call of this workflow run has; `"fresh"`: the call starts a conversation of its own |

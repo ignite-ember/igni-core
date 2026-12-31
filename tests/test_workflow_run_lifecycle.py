@@ -287,6 +287,7 @@ async def test_an_agent_request_is_answered_from_the_team_and_never_published_as
             "result": "done",
             "error": None,
             "retryable": False,
+            "timed_out": False,
         }
     ]
     assert session.appended == []

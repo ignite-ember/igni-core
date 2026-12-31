@@ -97,8 +97,7 @@ class AgentRequestPayload(_RuntimePayload):
 
     @property
     def timeout(self) -> float | None:
-        """The ``asyncio.wait_for`` timeout: ``None`` (no limit) when the
-        script asked for ``<= 0``, as ``workflow_runtime.mjs`` reads it."""
+        """How long the call may work: ``None`` (no limit) when the script asked for ``<= 0``."""
         return self.timeout_seconds if self.timeout_seconds > 0 else None
 
     @property
@@ -295,6 +294,8 @@ class AgentResponseMessage(BaseModel):
     error: str | None = None
     #: Whether trying the call again could answer it: a timeout or a failure, not a refusal.
     retryable: bool = False
+    #: Whether the call ran past its ``timeoutSeconds``; the script's runtime keeps no clock of its own.
+    timed_out: bool = False
 
     @classmethod
     def success(cls, request_id: str, result: Any) -> AgentResponseMessage:
@@ -308,6 +309,17 @@ class AgentResponseMessage(BaseModel):
     def failure(cls, request_id: str, error: str) -> AgentResponseMessage:
         """A call that failed or timed out, which a call made with ``retries`` tries again."""
         return cls(id=request_id, ok=False, error=error, retryable=True)
+
+    @classmethod
+    def timeout(cls, request_id: str, seconds: float) -> AgentResponseMessage:
+        """A call that worked for longer than the ``seconds`` it was given."""
+        return cls(
+            id=request_id,
+            ok=False,
+            error=f"agent call timed out after {seconds}s",
+            retryable=True,
+            timed_out=True,
+        )
 
 
 # ── Session log and push ───────────────────────────────────────────

@@ -196,7 +196,8 @@ class SpawnDeadline:
     """A spawn's timeout, stopped while the agent waits on a person.
 
     :meth:`running` bounds a spawn by ``orchestration.sub_team_timeout``
-    of its own work; :meth:`waiting_on_person` takes the time a person
+    of its own work, and a workflow's ``agent()`` call by its
+    ``timeoutSeconds`` (``None`` for no limit); :meth:`waiting_on_person` takes the time a person
     spends deciding out of every enclosing spawn's budget — a nested
     spawn's wait pauses its parents' clocks too. Overlapping waits stop
     the clock once, until the last of them ends.
@@ -214,7 +215,7 @@ class SpawnDeadline:
 
     @classmethod
     @contextlib.asynccontextmanager
-    async def running(cls, seconds: float) -> AsyncIterator[SpawnDeadline]:
+    async def running(cls, seconds: float | None) -> AsyncIterator[SpawnDeadline]:
         async with asyncio.timeout(seconds) as timeout:
             deadline = cls(timeout)
             token = cls._active.set((*cls._active.get(), deadline))
@@ -222,6 +223,11 @@ class SpawnDeadline:
                 yield deadline
             finally:
                 cls._active.reset(token)
+
+    @property
+    def expired(self) -> bool:
+        """Whether the time ran out."""
+        return self._timeout.expired()
 
     @property
     def unanswered(self) -> int:
@@ -248,7 +254,9 @@ class SpawnDeadline:
         if self._waits or self._remaining is None:
             return
         loop = asyncio.get_running_loop()
-        self._timeout.reschedule(loop.time() + max(self._remaining, 0.0))
+        # A spawn already over has no clock left to restart.
+        with contextlib.suppress(RuntimeError):
+            self._timeout.reschedule(loop.time() + max(self._remaining, 0.0))
         self._remaining = None
 
     @classmethod
