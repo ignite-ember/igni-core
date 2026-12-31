@@ -38,7 +38,7 @@ def test_a_run_this_igni_works_on_is_not_abandoned() -> None:
     assert not _watch(_Clock()).is_abandoned(_run(RunOwner.ID), live_here=True)
 
 
-@pytest.mark.parametrize("owner", ["", RunOwner.ID])
+@pytest.mark.parametrize("owner", ["", RunOwner.ID], ids=["let go", "dropped here"])
 def test_a_run_let_go_or_dropped_here_is_abandoned(owner: str) -> None:
     assert _watch(_Clock()).is_abandoned(_run(owner), live_here=False)
 
