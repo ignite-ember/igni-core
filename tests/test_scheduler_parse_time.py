@@ -97,6 +97,22 @@ class TestAClockTimeThatHasPassed:
         assert (result.hour, result.minute) == (past.hour, past.minute)
         assert datetime.now() < result <= datetime.now() + timedelta(days=1)
 
+    @pytest.mark.parametrize(
+        ("now", "text", "expected"),
+        [
+            # On 31 December dateparser answers 1 December of next year.
+            (datetime(2026, 12, 31, 17, 43), "at 17:42", datetime(2027, 1, 1, 17, 42)),
+            (datetime(2026, 12, 31, 17, 43), "at 5pm", datetime(2027, 1, 1, 17, 0)),
+            (datetime(2026, 12, 31, 17, 43), "at 18:00", datetime(2026, 12, 31, 18, 0)),
+            (datetime(2026, 12, 31, 17, 43), "1 December at 17:00", datetime(2027, 12, 1, 17, 0)),
+            (datetime(2026, 12, 1, 17, 43), "1 December at 17:00", datetime(2027, 12, 1, 17, 0)),
+            (datetime(2026, 12, 30, 17, 43), "at 17:42", datetime(2026, 12, 31, 17, 42)),
+            (datetime(2027, 1, 31, 17, 43), "at 17:42", datetime(2027, 2, 1, 17, 42)),
+        ],
+    )
+    def test_the_last_day_of_a_month_is_like_any_other(self, now, text, expected):
+        assert parse_time(text, now=now) == expected
+
     def test_a_weekday_is_left_where_dateparser_puts_it(self):
         """A weekday is never in the past, so it keeps its own day."""
         result = parse_time("monday")
