@@ -46,6 +46,7 @@ from igni_core.core.session.pending_messages import PendingMessageStore
 from igni_core.core.session.queued_messages import DurableMessageQueue, QueuedMessageStore
 from igni_core.core.session.session_preferences import SessionPreferencesStore
 from igni_core.core.tools.process_supervisor import ProcessSupervisor
+from igni_core.core.workflows.store import WorkflowStore
 
 if TYPE_CHECKING:
     from igni_core.core.config.settings import Settings
@@ -122,6 +123,8 @@ class BackendBootstrap:
         self.hitl_store.restore(session.session_id)
         session.sub_agent_hitl.attach_journal(journal, session_id=lambda: session.session_id)
         session.sub_agent_hitl.restore(session.session_id)
+        #: The project's durable workflow runs.
+        self.workflow_store = WorkflowStore(project_db)
         self.hitl_tracer = HITLTracer.from_settings(settings)
 
         # Messages typed while a run works, kept until a run takes them.

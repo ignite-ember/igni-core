@@ -593,3 +593,13 @@ def test_the_expiry_column_downgrades_away_and_keeps_the_waiting_approval(chain:
     assert "expires_at" not in chain.columns("waiting_approvals")
     assert "ix_waiting_approvals_expires" not in chain.indexes("waiting_approvals")
     assert chain.rows("SELECT requirement_id FROM waiting_approvals") == [("q1",)]
+
+
+def test_the_durable_workflow_tables_arrive_and_leave(chain: Chain):
+    chain.up("e6a1c9d3f7b4")
+    assert {"workflow_runs", "workflow_steps", "workflow_waits"} <= set(chain.tables())
+    assert {"script", "claim", "owner", "heartbeat"} <= set(chain.columns("workflow_runs"))
+    assert "ix_workflow_waits_due" in chain.indexes("workflow_waits")
+
+    chain.down("d9e4b2a7c5f1")
+    assert not {"workflow_runs", "workflow_steps", "workflow_waits"} & set(chain.tables())

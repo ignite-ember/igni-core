@@ -460,7 +460,10 @@ deletes tasks with `create_scheduled_task`, `update_scheduled_task` and
   set, a day matching either fires, as in cron.
 - `workflow` and `workflow_args` — the task starts that workflow
   (`.igni/workflows/<name>.mjs`) in its run's session instead of a prompt.
-  The run ends as the workflow does: its result, or why it failed. The
+  The run ends as the workflow does: its result, or why it failed. While a
+  durable workflow waits for an answer or a time, or needs attention, the run
+  is `waiting` and does not give up by itself; the next occurrence starts all
+  the same. The
   workflow runs in the run's mode, like a prompt.
 - `retries` (0–5) — a failed run is tried again a minute later, as a new
   occurrence of the same series that names the run it follows (`retry_of`,

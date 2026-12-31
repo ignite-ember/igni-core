@@ -41,14 +41,7 @@ def parse_time(text: str, now: datetime | None = None) -> datetime | None:
     text = text.strip()
     base = now or datetime.now()
 
-    result = dateparser.parse(
-        text,
-        settings={
-            "PREFER_DATES_FROM": "future",
-            "RETURN_AS_TIMEZONE_AWARE": False,
-            "RELATIVE_BASE": base,
-        },
-    )
+    result = _read(text, base)
 
     if result is None:
         return None
@@ -57,11 +50,11 @@ def parse_time(text: str, now: datetime | None = None) -> datetime | None:
     if re.search(r"\d{4}[-/]", text) or "tomorrow" in text.lower():
         return result
 
-    if result > base:
+    if result > base and not _is_todays_clock_time(text, base, result):
         return result
 
     # A clock time that has already passed today comes back as the first
-    # of the month, so the date it carries is not the one the text says.
+    # of the month (on 31 December, of next year's December), so the date it carries is not the one the text says.
     # The time of day is what the text says: it is placed at the next
     # occurrence of that clock time — today when it is still ahead,
     # tomorrow when today's has gone.
@@ -74,3 +67,26 @@ def parse_time(text: str, now: datetime | None = None) -> datetime | None:
     if occurrence <= base:
         occurrence += timedelta(days=1)
     return occurrence
+
+
+def _read(text: str, base: datetime) -> datetime | None:
+    return dateparser.parse(
+        text,
+        settings={
+            "PREFER_DATES_FROM": "future",
+            "RETURN_AS_TIMEZONE_AWARE": False,
+            "RELATIVE_BASE": base,
+        },
+    )
+
+
+def _is_todays_clock_time(text: str, base: datetime, result: datetime) -> bool:
+    """Whether ``result`` is dateparser's first of next year's month for a bare clock time.
+
+    Read from the start of today, a clock time is today, and a date the
+    person named ("1 December at 17:00") is still that date.
+    """
+    if base.day == 1 or (result.year, result.month, result.day) != (base.year + 1, base.month, 1):
+        return False
+    from_midnight = _read(text, base.replace(hour=0, minute=0, second=0, microsecond=0))
+    return from_midnight is not None and from_midnight.date() == base.date()

@@ -26,6 +26,7 @@ from igni_core.core.session import session_reads as _session_reads  # noqa: F401
 from igni_core.core.tools import process_store as _process_store  # noqa: F401
 from igni_core.core.utils import attachment_store as _attachment_store  # noqa: F401
 from igni_core.core.utils import memory_files as _memory_files  # noqa: F401
+from igni_core.core.workflows import tables as _workflow_tables  # noqa: F401
 from igni_core.extensions import service_events as _service_events  # noqa: F401
 from igni_core.extensions import service_threads as _service_threads  # noqa: F401
 from igni_core.extensions import settings_values as _extension_settings  # noqa: F401

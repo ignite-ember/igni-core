@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import logging
 from contextlib import asynccontextmanager
@@ -22,8 +21,11 @@ from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.session.message_outcome import OutcomeKind, TurnOutcome
 from igni_core.core.session.message_pause_policy import PausePolicyResolver
+from igni_core.core.session.persistence.run_history import RunHistory
 from igni_core.core.shell_secrets.scope import SecretScope
 from igni_core.core.tools.orchestrate_spawn_types import AgentBuildResult
+from igni_core.core.tools.spawn_context import SpawnDeadline
+from igni_core.core.workflows.records import StepCall
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -111,17 +113,15 @@ class WorkflowAgentBridge:
             runnable = runnable if payload.agent else copy.copy(runnable)
             runnable.output_schema = response_format
         prompt = target.task if payload.agent else payload.prompt
+        deadline: SpawnDeadline | None = None
         try:
             with ApprovalsInEffect.for_run(self._approvals), SecretScope.for_run(self._secrets):
-                async with self._relaying():
-                    response, stopped = await asyncio.wait_for(
-                        self._run(runnable, prompt, request), timeout=payload.timeout
-                    )
-        except asyncio.TimeoutError:
-            return AgentResponseMessage.failure(
-                payload.id, f"agent call timed out after {payload.timeout_seconds}s"
-            )
+                # The call's own work is limited, not the time a person takes to answer it.
+                async with self._relaying(), SpawnDeadline.running(payload.timeout) as deadline:
+                    response, stopped = await self._run(runnable, prompt, request)
         except Exception as exc:  # any agent failure is an ok=false reply: that is the protocol
+            if deadline is not None and deadline.expired:
+                return AgentResponseMessage.timeout(payload.id, payload.timeout_seconds)
             logger.exception("agent bridge failed for %s", request.run_id)
             return AgentResponseMessage.failure(payload.id, f"agent call failed: {exc}")
         finally:
@@ -200,7 +200,9 @@ class WorkflowAgentBridge:
         of resuming the run with words of igni's own.
         """
         session_id = self.session_id_for(request)
-        run = await team.arun(prompt, stream=False, session_id=session_id)
+        run = await team.arun(
+            prompt, stream=False, session_id=session_id, **await self._run_id(team, request)
+        )
         for _ in range(self.MAX_RESUMES):
             if not self._paused(run):
                 return run, ""
@@ -224,6 +226,22 @@ class WorkflowAgentBridge:
                 stream=False,
             )
         return None, f"agent call stopped for approval more than {self.MAX_RESUMES} times"
+
+    @staticmethod
+    async def _run_id(team: Any, request: AgentRequestEvent) -> dict[str, str]:
+        """The run id of a durable run's call, from its step, so a later try can find this one.
+
+        A step worked again must not read what an earlier try left in the
+        conversation the run's calls share: that turn may have finished, or
+        stopped halfway, and the script never heard of it.
+        """
+        step = request.payload.step
+        if step is None:
+            return {}
+        earlier = StepCall(name=step.name, call_id=request.payload.id).earlier()
+        if earlier:
+            await RunHistory(team.db).forget([f"{request.run_id}:{call}" for call in earlier])
+        return {"run_id": f"{request.run_id}:{request.payload.id}"}
 
     @staticmethod
     def _failed(run: Any) -> bool:

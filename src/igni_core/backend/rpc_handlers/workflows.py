@@ -8,16 +8,24 @@ on :class:`RpcHandlerContext`.
 
 from __future__ import annotations
 
+from igni_core.backend.docchain_approvals import signed_in_person
 from igni_core.backend.rpc_binding import Correlation, rpc
 from igni_core.backend.rpc_handlers.base import RpcHandler
 from igni_core.backend.schemas_workflow_runs import (
     WorkflowEventsPage,
     WorkflowEventsRequest,
+    WorkflowResumeRequest,
     WorkflowRetryRequest,
     WorkflowRunDetail,
     WorkflowRunGetRequest,
     WorkflowRunListRequest,
     WorkflowRunSummary,
+)
+from igni_core.backend.schemas_workflow_waits import (
+    WorkflowAnswerRequest,
+    WorkflowAnswerResponse,
+    WorkflowWait,
+    WorkflowWaitListRequest,
 )
 from igni_core.backend.schemas_workflows import (
     WorkflowCancelRequest,
@@ -93,14 +101,19 @@ class WorkflowsRpcHandler(RpcHandler):
     async def cancel_workflow(self, args: WorkflowCancelRequest) -> WorkflowCancelResponse:
         """Stop a running workflow of this session.
 
-        ``workflow_run_id`` is the run (from ``run_workflow``). The
-        workflow is asked to stop, then terminated after a grace period;
+        ``workflow_run_id`` is the run (from ``run_workflow``). A durable
+        run that waits or needs attention is ended too. The workflow is asked
+        to stop, then terminated after a grace period;
         its last ``workflow_event`` says it was cancelled. Returns
         ``cancelled: true`` when a live run was stopped, ``false`` when
         there was no such run or it had already ended, with the
         ``workflow_run_id`` asked about.
         """
-        return args.answer(await self._ctx.workflows.cancel(args.workflow_run_id))
+        return args.answer(
+            await self._ctx.workflows.cancel(
+                args.workflow_run_id, session=self._ctx.backend.session
+            )
+        )
 
     @rpc(
         RpcMethod.GET_WORKFLOW_RUN,
@@ -179,8 +192,9 @@ class WorkflowsRpcHandler(RpcHandler):
 
         ``workflow_run_id`` is the run; it must have failed, been cancelled
         or been interrupted. The new run starts with the same workflow and
-        input, and its record names the old one (``retry_of``). A run keeps
-        no checkpoint: nothing the old run did is skipped or undone.
+        input, and its record names the old one (``retry_of``). Nothing the
+        old run did is skipped or undone; ``resume_workflow_run`` continues a
+        durable run instead.
         ``approvals`` is the new run's policy, as ``run_workflow`` takes it.
         Returns the new run's ``workflow_run_id`` and ``name``; its events
         follow as ``workflow_event`` pushes. Fails when the session has no
@@ -189,3 +203,73 @@ class WorkflowsRpcHandler(RpcHandler):
         """
         result = await self._ctx.workflows.retry(request=args, session=self._ctx.backend.session)
         return result.to_response()
+
+    @rpc(
+        RpcMethod.RESUME_WORKFLOW_RUN,
+        correlate=Correlation(by="payload.workflow_run_id", source="args.workflow_run_id"),
+        duration=RpcDuration.IO,
+        args=WorkflowResumeRequest,
+        scope=RpcScope.SESSION,
+        streams=(PushChannel.WORKFLOW_EVENT,),
+    )
+    async def resume_workflow_run(self, args: WorkflowResumeRequest) -> WorkflowRunResponse:
+        """Continue a durable workflow run of this session from its last finished step.
+
+        ``workflow_run_id`` is the run; it must be durable (``durable`` in
+        ``get_workflow_run``) and have failed or need attention. Every step
+        it finished keeps its result and is not worked again; a failed run's
+        failed step is. ``steps`` decides about each step in the run's
+        ``uncertain``, which igni stopped during: run it again, or take it as
+        finished with a ``result``. To stop the run instead, cancel it.
+        Returns the same ``workflow_run_id`` and ``name``; the run's events go
+        on, from ``workflow_resumed``. Only a person decides this: the call
+        is refused for an extension, and for a program that may not answer
+        approvals. Fails when a step is left undecided, the script itself
+        failed rather than a step, a secret the run names is no longer held,
+        or the run was already continued.
+        """
+        result = await self._ctx.workflows.resume(request=args, session=self._ctx.backend.session)
+        return result.to_response()
+
+    @rpc(
+        RpcMethod.LIST_WORKFLOW_WAITS,
+        duration=RpcDuration.INSTANT,
+        args=WorkflowWaitListRequest,
+        scope=RpcScope.SESSION,
+    )
+    async def list_workflow_waits(self, args: WorkflowWaitListRequest) -> list[WorkflowWait]:
+        """List what this session's durable workflow runs wait for, oldest first.
+
+        Takes no arguments. Each question (``kind`` ``ask``) has its run's
+        ``workflow_run_id`` and workflow ``name``, its ``key``, ``title``,
+        whole ``body``, the ``options`` it takes and when it expires; answer
+        it with ``answer_workflow_ask``. A ``wait`` is for the time ``until``.
+        What is answered, expired or ended with its run is not listed.
+        """
+        return await self._ctx.workflows.waits(session=self._ctx.backend.session)
+
+    @rpc(
+        RpcMethod.ANSWER_WORKFLOW_ASK,
+        correlate=Correlation(by="payload.workflow_run_id", source="args.workflow_run_id"),
+        duration=RpcDuration.IO,
+        args=WorkflowAnswerRequest,
+        scope=RpcScope.SESSION,
+        streams=(PushChannel.WORKFLOW_EVENT,),
+    )
+    async def answer_workflow_ask(self, args: WorkflowAnswerRequest) -> WorkflowAnswerResponse:
+        """Answer a question a workflow run of this session put to the person.
+
+        ``workflow_run_id`` and ``key`` name the question (from
+        ``list_workflow_waits``), ``option`` is one of its ``options`` and
+        ``comment`` anything to add. The first answer is the one kept, with
+        who gave it and when, and the run goes on from it, also when it was
+        put away meanwhile; its events follow as ``workflow_event`` pushes. It
+        approves nothing else: a tool the run calls later is decided as ever.
+        Only a person answers: the call is refused for an extension, and for
+        a program that may not answer approvals. Fails when there is no such
+        question, it takes no such option, it was already answered, its time
+        has passed, or its run has ended.
+        """
+        backend = self._ctx.backend
+        by = signed_in_person(backend.settings.auth.credentials_file)() or ""
+        return await self._ctx.workflows.answer(request=args, session=backend.session, by=by)

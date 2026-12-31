@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import logging
 import time
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
 from agno.tools.function import ToolResult
@@ -14,6 +15,7 @@ from pydantic_core import PydanticSerializationError
 from igni_core.backend.schemas_workflow_events import AgentResponseMessage, ToolRequestEvent
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.config.permission_eval.schemas import PermissionDecision
+from igni_core.core.mcp.step_id import StepId
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
 from igni_core.core.shell_secrets.holder import ShellSecrets
 from igni_core.core.shell_secrets.scope import SecretScope
@@ -79,7 +81,11 @@ class WorkflowToolBridge:
             return AgentResponseMessage.refusal(
                 payload.id, f"no tool {name!r} in this session (is its MCP server connected?)"
             )
-        with ApprovalsInEffect.for_run(self._approvals), SecretScope.for_run(self._secrets):
+        with (
+            ApprovalsInEffect.for_run(self._approvals),
+            SecretScope.for_run(self._secrets),
+            StepId.of(request.run_id, payload.step.name) if payload.step else nullcontext(),
+        ):
             why_not = await self._decide(name, args, payload.label or CALLER)
             if why_not:
                 return AgentResponseMessage.refusal(payload.id, why_not)

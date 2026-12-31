@@ -22,6 +22,7 @@ from mcp.types import REQUEST_TIMEOUT
 
 from igni_core.core.activity import ActivityRegistry, BusyKind
 from igni_core.core.mcp.person_waits import person_waits
+from igni_core.core.mcp.step_id import StepId
 from igni_core.core.mcp.tool_errors import error_text, record_failure
 
 #: What the session's own clock is given while igni keeps the deadline: a
@@ -60,7 +61,10 @@ class RequestMetaSession(ClientSession):
         meta: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> types.CallToolResult:
-        added = self._request_meta() if self._request_meta is not None else None
+        added = {
+            **((self._request_meta() if self._request_meta is not None else None) or {}),
+            **StepId.meta(),
+        }
         if added:
             meta = {**(meta or {}), **added}
         # Busy while the server works on it (``core/activity``).

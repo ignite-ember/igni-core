@@ -96,7 +96,9 @@ WINDOW_ONLY_RPCS: frozenset[str] = frozenset(
 
 #: Calls that decide for the person on something the agent asked: the
 #: window's, and an approver's.
-APPROVAL_RPCS: frozenset[str] = frozenset({RpcMethod.APPROVE_PLAN})
+APPROVAL_RPCS: frozenset[str] = frozenset(
+    {RpcMethod.APPROVE_PLAN, RpcMethod.RESUME_WORKFLOW_RUN, RpcMethod.ANSWER_WORKFLOW_ASK}
+)
 
 #: Slash commands only igni's window runs: each switches approvals off or
 #: changes what igni loads or whom it signs in to.

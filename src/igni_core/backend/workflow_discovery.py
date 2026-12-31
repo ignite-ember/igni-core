@@ -118,6 +118,10 @@ class WorkflowDiscovery:
                 return await self._meta_for(path)
         return None
 
+    def script_of(self, envelope: WorkflowMetaEnvelope) -> str:
+        """The workflow's script as it is now."""
+        return (self.layers.project_dir / envelope.path).read_text(encoding="utf-8")
+
     async def _meta_for(self, path: Path) -> WorkflowMetaEnvelope | None:
         try:
             mtime = path.stat().st_mtime

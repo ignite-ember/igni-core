@@ -593,7 +593,7 @@ workflow is looked up, with a message saying Node.js is missing and where to
 get it.
 
 **The script.** A workflow exports `meta` (`name`, `description`,
-`whenToUse`, `phases`, and optionally `secrets`) and calls the globals `phase(title)`,
+`whenToUse`, `phases`, and optionally `secrets` and `durable`) and calls the globals `phase(title)`,
 `agent(prompt, opts)`, `tool(name, args, opts)`, `parallel(thunks)`,
 `pipeline(steps)` and `log(text)`; `args` holds the run's input. `agent()`
 returns a promise of the answer and throws, with the reason, when the call
@@ -605,10 +605,12 @@ approvals policy.
 |---|---|---|
 | `label` | `"agent"` | The name the workflow view shows for the call |
 | `phase` | the current phase | The phase the call is shown under |
-| `timeoutSeconds` | `600` | The call fails after this long; `0` means no limit |
+| `timeoutSeconds` | `600` | The call fails after working this long; `0` means no limit. The time a person takes to answer an approval does not count: an approval ends by its own expiry |
 | `agent` | none | Runs that agent from the pool directly, built as `spawn_agent` builds it (its own prompt, tools, model and hooks), with the prompt as its task. The prompt must then be text. An unknown name fails with the list of agents there are |
 | `schema` | none | A JSON Schema the answer must follow. It goes to the provider as native structured output, unchanged, the answer is checked against it, and the call returns the parsed object. A model connection with no native structured output fails the call before the model is asked: igni adds no JSON instructions to the prompt. A schema the provider's structured output does not take fails before the call too (see below). An answer that does not match fails with where it broke |
 | `context` | `"fresh"` when `agent` is set, else `"shared"` | `"shared"`: the call continues the conversation every shared call of this workflow run has; `"fresh"`: the call starts a conversation of its own |
+| `key` | its place in the script | In a durable workflow, the step's name, unique in the run |
+| `onInterrupted` | `"ask"` | In a durable workflow, what igni does with the call when it stopped during it: `"ask"` a person, or `"rerun"` |
 | `retries` | `0` | How many more times (at most 5) a call that failed or timed out is made again; each try is shown as `<label> (retry N)`. A call that was refused (an approval declined, the run gate shut, an invalid request) or a cancelled run is not tried again |
 
 **A run's secrets.** A run's shell commands, its agents' and its `tool()`
@@ -634,14 +636,102 @@ become `[secret:…]` / `[header:…]`), the call is in the audit log as made by
 `workflow`, and the run's events show it as `tool_started` /
 `tool_completed`. `opts.label` names it in the workflow view.
 
-**Trying a run again.** A run keeps no checkpoint, so it cannot be resumed
-where it stopped. A run that failed, was cancelled or was interrupted (igni
-stopped under it) is tried again from the top with `retry_workflow_run`
-(`host.workflows.retry`): the same workflow and input, a new run whose record
+**Trying a run again.** A run that is not durable (below) keeps no
+checkpoint, so it cannot be resumed where it stopped. A run that failed, was
+cancelled or was interrupted (igni stopped under it) is tried again from the
+top with `retry_workflow_run` (`host.workflows.retry`): the same workflow and input, a new run whose record
 names the old one (`retry_of`). Nothing the old run did is undone or skipped,
 so a workflow tried again should be safe to repeat. A scheduled task can
 start a workflow and try its failed runs again by itself
 ([TOOLS.md](TOOLS.md#task-scheduling)).
+
+**Durable workflows.** With `durable: true` in its `meta`, a workflow goes on
+after igni stopped. igni keeps each step (`agent()`, `tool()`, a `setTimeout`
+that ran out) before its work begins and its whole result before the script
+receives it. To continue a run, igni runs the same script again from the top;
+every step it finished answers at once with what was kept, and real work
+starts at the first that did not finish. `if`, loops, `parallel()` and
+`pipeline()` work as in any workflow.
+
+- **Closing igni** leaves a durable run where it is, and the next start goes
+  on with it. So does a crash, or a VM put away.
+- **A step igni stopped during** may or may not have happened. igni does not
+  work it again by itself: the run `needs_attention` until a person says, for
+  each such step, to run it again or what it came to (`resume_workflow_run`),
+  or cancels the run. `onInterrupted: 'rerun'` in the call's options says it is
+  safe to repeat, and igni then does, at most 5 times. No agent and no
+  extension can decide this.
+- **A failed run** is continued with `resume_workflow_run`: the step that
+  failed is worked again, and the finished ones are not. A run whose own script
+  threw, not a step, can only be tried again from the top.
+- **The script is the one the run started with.** Editing the file changes new
+  runs only.
+- **Steps have names**: the `key` in the call's options, or its place in the
+  script. Two calls without a `key` may run at once only in `parallel()` lanes
+  (which takes `{ key }` too); in a bare `Promise.all` give each a `key`. A key
+  is used once in a run. A step that asks for something else than when it was
+  kept stops the run (`needs_attention`) instead of being handed the wrong
+  result.
+- **Time and chance repeat.** `Date` says when the last step finished, not
+  now, and `Math.random()` gives the same numbers in a continued run, so
+  neither changes a prompt. To wait, use `setTimeout`, not a loop over
+  `Date.now()`; `setInterval` and `Temporal.Now` throw.
+- **One step's result is at most 1 MiB**; a larger one fails the step. Save it
+  to a file and return its path.
+- **`tool()` calls** to an MCP server carry `igni/step` in `_meta`, the same id
+  each time the step is tried, so a server can ignore a repeat. Nothing can
+  promise that a call to an outside system happens exactly once.
+- A continued run keeps its approvals policy, held to the VM's as it is then,
+  and the names of its secrets. One the VM no longer holds stops the run by
+  name. A run's steps are deleted with its session.
+
+**Waiting in a durable workflow.** `ask()` puts a question to a person and
+`waitFor()` waits for a time, for minutes or for months. What is waited for is
+kept in igni's database. Once a run has only waited for 30 seconds igni ends
+its process, so a cloud VM may be suspended; the run is `waiting`, and goes on
+when the answer or the time comes, also after a restart.
+
+```js
+export const meta = { name: 'weekly', description: 'Files the weekly review', durable: true }
+const draft = await agent('Write the weekly review', { key: 'draft' })
+const decision = await ask({
+  key: 'approve',
+  title: 'File the weekly review?',
+  body: draft,
+  options: ['approve', 'reject'],
+  timeoutSeconds: 2 * 24 * 3600,
+  onExpire: 'return',
+})
+if (decision.option !== 'approve') return { filed: false, why: decision.comment }
+await waitFor({ key: 'monday', until: '2027-01-04T09:00:00+01:00' })
+```
+
+- **`ask({ key, title, body, options, timeoutSeconds, onExpire })`** gives
+  `{ status, option, comment, by, via, at }`. `options` are 1 to 6 words
+  (`approve` and `reject` when left out). `timeoutSeconds` is a day when left
+  out. `onExpire` is required: `'return'` gives `status: 'expired'` with no
+  `option`, and `'fail'` fails the run. **Nobody answering is never an
+  approval**: test for the option you need, not for the absence of a refusal.
+- **`waitFor({ key, until })`** waits for a time, written with its offset, and
+  gives `{ status: 'matched', index, payload }`. `any: [{ until }, ...]`
+  matches the first that comes. `timeoutSeconds` with `onExpire` gives up
+  before.
+- **A person answers** in igni's window (`list_workflow_waits`,
+  `answer_workflow_ask`), or a program they let approve does. An agent and an
+  extension cannot. The first answer is kept, with who gave it; a later one is
+  told so. `comment` is text a person typed: a prompt it is put in should
+  treat it as data.
+- **An answer approves only the question.** A tool the run calls afterwards is
+  approved as ever.
+- **A run is put away only when it does nothing else.** An `agent()` in another
+  lane, a running `setTimeout` or an agent's own approval keeps its process,
+  and the VM, awake.
+- **Times are the wall clock's.** igni asks for a suspended VM to be woken for
+  the next one. On a desktop nothing wakes a closed igni: what came due
+  meanwhile is settled when it opens.
+- **Continuing a failed run** asks again what expired or was still open when it
+  failed.
+
 **A schema the provider does not take.** igni sends the schema as it is
 written and never rewrites it: adding a keyword would change what the model
 is asked for and what it may answer. So a schema the provider's structured

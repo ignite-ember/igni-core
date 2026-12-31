@@ -154,6 +154,8 @@ class TestFromParts:
             "_database",
             # Approves a plan the agent submits when its mode returns to Auto.
             "_plan_by_mode",
+            # Where the project's durable workflow runs are kept.
+            "workflow_store",
         }
         assert server.runtime is None
         assert (

@@ -47,6 +47,7 @@ from igni_core.backend.settings_loader import BackendSettingsLoader
 from igni_core.backend.supervisor import BackendSupervisor
 from igni_core.backend.terminal.terminal_registry import TerminalRegistry
 from igni_core.backend.transport_builder import TransportBuilder
+from igni_core.backend.workflow_keeper import WorkflowKeeper
 from igni_core.backend.workspace_access_watch import WorkspaceAccessWatch
 from igni_core.core.approvals.docchain.ask_spaces import IgniServerAskSpaces
 from igni_core.core.approvals.docchain.device_signatures import IgniServerDeviceKeys
@@ -65,6 +66,7 @@ from igni_core.core.sentiment.judge import SentimentJudge
 from igni_core.core.session.session_reads import SessionReadStore
 from igni_core.core.tools.process_supervisor_locator import SupervisorLocator
 from igni_core.core.utils.audit import AuditLogger
+from igni_core.core.workflows.store import WorkflowStore
 from igni_core.extensions.principal import SignedInPerson
 from igni_core.extensions.store import ExtensionStore
 
@@ -354,6 +356,8 @@ class BackendApp:
             ),
             # A person's asks are declined once they expire (CORE-7).
             expiry=AskExpiry(journal=ApprovalJournal(producer_db), orchestrator=orchestrator),
+            # Durable workflow runs igni stopped under go on.
+            workflows=WorkflowKeeper(store=WorkflowStore(producer_db), orchestrator=orchestrator),
         )
         orchestrator.mount(ingress.rpc())
         # Background-process narration goes to the boot session only while

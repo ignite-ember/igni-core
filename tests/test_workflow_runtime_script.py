@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from igni_core.backend.schemas_workflow_events import AgentResponseMessage
 from igni_core.backend.workflow_runtime_process import RUNTIME_PATH
 
 pytestmark = pytest.mark.needs_node
@@ -578,10 +579,16 @@ async def test_a_response_split_across_writes_is_buffered_until_the_line_is_whol
 
 
 async def test_an_agent_call_that_times_out_emits_timeout_and_rejects(tmp_path: Path) -> None:
+    async def too_long(event: Event, node: _Node) -> None:
+        if event["type"] == "agent_request":
+            reply = AgentResponseMessage.timeout(event["payload"]["id"], 0.2)
+            await node.send(reply.model_dump())
+
     node, code, _ = await run(
         tmp_path,
         "try { await agent('slow', {label: 'slowpoke', timeoutSeconds: 0.2}) }\n"
         "catch (e) { return e.message }\n",
+        on_event=too_long,
     )
 
     assert code == 0

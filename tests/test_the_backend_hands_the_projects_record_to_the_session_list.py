@@ -121,6 +121,7 @@ def test_the_server_hands_its_record_to_the_controller_registry(
         hitl_tracer=HITLTracer(enabled=False),
         message_queue=None,
         journal=journal,
+        workflow_store=None,
     )
 
     with (

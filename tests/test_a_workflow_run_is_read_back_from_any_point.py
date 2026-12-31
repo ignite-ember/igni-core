@@ -566,7 +566,7 @@ async def test_a_session_keeps_its_newest_runs_and_never_drops_a_live_one() -> N
     dropped = WorkflowRunRetention(kept=3).make_room(session, live={"wf_0"})  # type: ignore[arg-type]
 
     ids = [e.payload.workflow_run_id for e in session.event_log]
-    assert dropped == 3
+    assert dropped == ["wf_1", "wf_2", "wf_3"]
     assert ids == ["wf_0", "wf_4"], "room for a third: the oldest ended runs go, the live one stays"
 
 

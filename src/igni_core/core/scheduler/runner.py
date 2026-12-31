@@ -161,7 +161,7 @@ class SchedulerRunner:
 
         A run that waits on the person is not asked to stop: it waits in
         its session, and the person answers it — now, or after the next
-        start.
+        start. Nor is one whose work goes on after the next start.
         """
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.CLOSE_TIMEOUT_SECONDS
@@ -215,10 +215,9 @@ class SchedulerRunner:
             logger.warning("A scheduled run did not stop in time")
             return
         try:
-            await asyncio.wait_for(
-                handle.abort("the scheduler stopped"),
-                timeout=left,
-            )
+            async with asyncio.timeout(left):
+                if not await handle.set_aside():
+                    await handle.abort("the scheduler stopped")
         except TimeoutError:
             logger.warning("A scheduled run did not stop in time")
         except Exception:
@@ -380,6 +379,9 @@ class SchedulerRunner:
                     background.daemon(self._settle_later(task, handle), name="scheduled-run-wait")
                 )
                 return
+            if not run.outcome.is_final:
+                logger.info("Task %s goes on when igni starts again", task.id)
+                return
             await self._finish(task, run, reschedule=True)
         finally:
             self._active_handles.discard(handle)
@@ -407,9 +409,19 @@ class SchedulerRunner:
             if handle.run.outcome.is_final:
                 await self._finish(task, handle.run, reschedule=True)
             else:
+                if not await self._has_next(task):
+                    # igni stopped before this occurrence came to a stop, where the next is made.
+                    await self._reschedule_if_recurring(task.id)
                 self._track(
                     background.daemon(self._settle_later(task, handle), name="scheduled-run-wait")
                 )
+
+    async def _has_next(self, task: ScheduledTask) -> bool:
+        """Whether the series has an occurrence after ``task``, whatever became of it."""
+        return any(
+            other.series_id == task.series_id and other.scheduled_at > task.scheduled_at
+            for other in await self._store.get_all(include_done=True)
+        )
 
     async def _finish(self, task: ScheduledTask, run: ScheduledRun, *, reschedule: bool) -> None:
         """Write the task's outcome, tell the listener, say how the run ended, and schedule on."""

@@ -91,10 +91,16 @@ class PoolScheduledRuns(ScheduledRunLauncher):
         return handle
 
     async def adopt_unsettled(self) -> list[ScheduledRunHandle]:
-        """A run working when igni stopped failed; one waiting on the person waits on."""
+        """A run working when igni stopped failed; one waiting on the person waits on.
+
+        So does one whose durable workflow igni continues.
+        """
         handles: list[ScheduledRunHandle] = []
         for run in await self._log.unsettled():
-            if run.outcome is RunOutcome.RUNNING:
+            if (
+                run.outcome is RunOutcome.RUNNING
+                and not await self._session(run).workflow_goes_on()
+            ):
                 run = run.ended(RunOutcome.FAILED, "igni stopped before the run finished.")
                 await self._log.save(run)
             else:
