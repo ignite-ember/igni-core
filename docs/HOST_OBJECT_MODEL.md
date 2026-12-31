@@ -141,7 +141,7 @@ window, another extension, or this one.
   the model's — fails the build, so the model cannot fall behind the
   app.
 - **One schema, two SDKs.** The model is described once —
-  `igni_core.extensions.host.definition`, version **1.19.0** — and
+  `igni_core.extensions.host.definition`, version **1.20.0** — and
   versioned under the compatibility floor (EXTENSIBILITY §8): a new
   member is a minor version, a changed or removed one a major.
   `docs/host-schema.shape.json` records the members of the current
@@ -472,6 +472,7 @@ rules are EXTENSIBILITY §6, *A page and its own service*.
 | The person's time zone (`set_time_zone`) | The person's own app reports it; an extension that set it would move when every new task fires. |
 | A scheduled task's runs (`get_scheduled_task_runs`) | Not modelled yet: each run is a session of the project, which an extension reaches through `host.sessions`; the list itself is the Scheduled tasks page's. |
 | Reading a workflow run back (`get_workflow_run`, `list_workflow_runs`, `list_workflow_events`) | Not modelled yet: an extension that starts a run hears each of its events as `workflows.changed`; reading one back is for igni's windows and programs. |
+| Continuing a durable workflow run (`resume_workflow_run`) | It says whether a step that may have happened is worked again, which is the person's decision, made in igni's own window or by a program they let approve. |
 | The window's own spans (`telemetry_export`) | A window's timings of what a person waits for, for the organisation's collector; an extension's process exports its own, to the same collector (`OTEL_*`). |
 
 Anything else missing from this table is a bug in it.

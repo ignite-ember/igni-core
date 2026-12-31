@@ -27,6 +27,7 @@ are called through the module so tests can patch them.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -38,6 +39,7 @@ from pydantic import BaseModel, JsonValue, ValidationError
 from igni_core.backend.schemas_workflow_events import (
     WorkflowCancelCommand,
     WorkflowMetaEvent,
+    WorkflowReplayMessage,
     WorkflowRuntimeEvent,
     WorkflowRuntimeEventReader,
 )
@@ -59,6 +61,9 @@ CANCEL_GRACE_SECONDS = 5.0
 
 #: How long a terminated run gets to exit before SIGKILL.
 TERMINATE_GRACE_SECONDS = 2.0
+
+#: The longest line read from a run: a prompt or a result may be a whole document.
+MAX_LINE_BYTES = 16 * 1024 * 1024
 
 
 class WorkflowRuntimeProcess:
@@ -125,6 +130,13 @@ class WorkflowRuntimeProcess:
             except asyncio.TimeoutError:
                 self._proc.kill()
                 await self._proc.wait()
+
+    async def kill(self) -> None:
+        """End the process at once: a durable run goes on from what was kept."""
+        if self._proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                self._proc.kill()
+        await self._proc.wait()
 
 
 class WorkflowRuntime:
@@ -199,10 +211,12 @@ class WorkflowRuntime:
         args: dict[str, JsonValue],
         retry_of: str = "",
         secrets: list[str] | None = None,
+        replay: WorkflowReplayMessage | None = None,
     ) -> WorkflowRuntimeProcess:
         """Spawn a run of the workflow ``envelope`` describes; ``retry_of`` names the run it retries.
 
         ``secrets`` are the names (never values) the run declared, recorded with its start.
+        ``replay`` makes it a durable run, started from the script, input and steps it holds.
         """
         node = self._node.command()
         if node is None:
@@ -217,13 +231,16 @@ class WorkflowRuntime:
             session_id,
             "--name",
             envelope.meta.name,
-            "--args",
-            json.dumps(args),
+            *(("--durable",) if replay is not None else ("--args", json.dumps(args))),
             *(("--retry-of", retry_of) if retry_of else ()),
             *(("--secrets", json.dumps(secrets)) if secrets is not None else ()),
             cwd=str(self._cwd),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
+            limit=MAX_LINE_BYTES,
         )
-        return WorkflowRuntimeProcess(proc)
+        process = WorkflowRuntimeProcess(proc)
+        if replay is not None:
+            await process.send(replay)
+        return process

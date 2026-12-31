@@ -283,6 +283,7 @@ Repeatable and deferred work.
 | `list_workflow_runs` | Newest first, this session's alone, at most the last 50 kept. | `answers` |
 | `list_workflow_events` | From `since`, a page at a time (`more`); after a reconnect, from the last `run_seq` seen. | `answers` |
 | `retry_workflow_run` | A failed run tried again from the top, its `retry_of` the old run; a running or completed one refused. | `todo` |
+| `resume_workflow_run` | A failed durable run continued from its failed step; one that needs attention with a decision for each step igni stopped during; an undecided step, and a run that is not durable, refused. `tests/test_a_durable_workflow_goes_on_after_igni_stops.py`. | `todo` |
 | `get_scheduled_tasks` | None scheduled; one overdue. Sweep: **answers** (default run). | `answers` |
 | `execute_scheduled_task` | Executing one whose session is gone. Sweep: **answers** (`--mutating`). | `answers` |
 | `run_scheduled_task` | A task with a workflow and named secrets; a finished one; one already running refused. `tests/test_a_scheduled_task_is_run_now_as_the_scheduler_would.py`. | `answers` |

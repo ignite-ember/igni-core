@@ -92,6 +92,7 @@ async def test_list_workflows_returns_discovery_output() -> None:
             "whenToUse": "tests",
             "phases": [{"title": "plan", "detail": ""}],
             "secrets": None,
+            "durable": False,
             "path": ".claude/workflows/alpha.mjs",
         },
         {
@@ -100,6 +101,7 @@ async def test_list_workflows_returns_discovery_output() -> None:
             "whenToUse": "tests",
             "phases": [{"title": "plan", "detail": ""}],
             "secrets": None,
+            "durable": False,
             "path": f"{CONFIG_DIR}/workflows/beta.mjs",
         },
     ]
@@ -222,7 +224,8 @@ async def test_cancel_workflow_returns_cancelled_true_when_run_exists() -> None:
     )
 
     assert RpcResult.serialize(out) == {"cancelled": True, "workflow_run_id": "wf_abc"}
-    runner.cancel.assert_awaited_once_with("wf_abc")
+    runner.cancel.assert_awaited_once()
+    assert runner.cancel.await_args.args == ("wf_abc",)
 
 
 async def test_cancel_workflow_returns_cancelled_false_when_no_run() -> None:

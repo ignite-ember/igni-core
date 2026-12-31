@@ -295,6 +295,7 @@ class RpcMethod(StrEnum):
     LIST_WORKFLOW_RUNS = "list_workflow_runs"
     LIST_WORKFLOW_EVENTS = "list_workflow_events"
     RETRY_WORKFLOW_RUN = "retry_workflow_run"
+    RESUME_WORKFLOW_RUN = "resume_workflow_run"
 
     # ── Plugins ───────────────────────────────────────────────────
     GET_PLUGIN_DETAILS = "get_plugin_details"

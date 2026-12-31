@@ -147,7 +147,7 @@ async def test_cancelling_a_live_run_cancels_it() -> None:
     assert run.phase is WorkflowRunPhase.CANCELLED
 
 
-async def test_cancel_all_ends_every_run_even_when_one_stop_fails() -> None:
+async def test_close_all_ends_every_run_even_when_one_stop_fails() -> None:
     registry, activity = _registry()
     sessions = [_session(), _session(), _session()]
     procs = [_Process(), _Process(fail_stop=True), _Process()]
@@ -158,7 +158,7 @@ async def test_cancel_all_ends_every_run_even_when_one_stop_fails() -> None:
     for run in runs:
         registry.admit(run)
 
-    await registry.cancel_all()
+    await registry.close_all()
 
     # It returns only once every run has left the table, on its record.
     assert len(registry) == 0
@@ -169,10 +169,10 @@ async def test_cancel_all_ends_every_run_even_when_one_stop_fails() -> None:
         assert record.payload["status"] == "cancelled"
 
 
-async def test_cancel_all_with_nothing_live_returns_at_once() -> None:
+async def test_close_all_with_nothing_live_returns_at_once() -> None:
     registry, _ = _registry()
 
-    await asyncio.wait_for(registry.cancel_all(), timeout=1)
+    await asyncio.wait_for(registry.close_all(), timeout=1)
 
 
 # ── The refusals the runner used to build itself ──

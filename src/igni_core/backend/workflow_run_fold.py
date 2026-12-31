@@ -10,7 +10,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from igni_core.backend.schemas_workflow_events import WorkflowEventRecord
+from pydantic import ValidationError
+
+from igni_core.backend.schemas_workflow_events import (
+    WorkflowAttentionPayload,
+    WorkflowEventRecord,
+    WorkflowUncertainStep,
+)
 from igni_core.backend.schemas_workflow_runs import (
     WorkflowAgentCall,
     WorkflowAgentCallState,
@@ -77,6 +83,9 @@ class WorkflowRunFold:
         self._phases: dict[str, WorkflowPhaseProgress] = {}
         self._calls: dict[str, WorkflowAgentCall] = {}
         self._logs: list[WorkflowLogLine] = []
+        self._durable = False
+        self._needs_attention = False
+        self._uncertain: list[WorkflowUncertainStep] = []
         self._last_seq = 0
         self._apply: dict[str, Callable[[WorkflowEventRecord], None]] = {
             "workflow_started": self._started,
@@ -87,6 +96,8 @@ class WorkflowRunFold:
             "log": self._log,
             "workflow_completed": self._finished,
             "workflow_failed": self._failed,
+            "workflow_needs_attention": self._stopped_for_attention,
+            "workflow_resumed": self._resumed,
         }
 
     def add(self, record: WorkflowEventRecord) -> None:
@@ -113,7 +124,10 @@ class WorkflowRunFold:
             return "cancelling"
         if live is not None:
             return "running"
-        return "interrupted"
+        if self._needs_attention:
+            return "needs_attention"
+        # A durable run igni stopped under is continued, here or by the igni that has it.
+        return "running" if self._durable else "interrupted"
 
     def summary(self, live: WorkflowRunPhase | None) -> WorkflowRunSummary:
         return self.detail(live).to_summary()
@@ -136,6 +150,8 @@ class WorkflowRunFold:
             logs=list(self._logs),
             result=self._result,
             error=self._error,
+            durable=self._durable,
+            uncertain=list(self._uncertain),
             duration_ms=self._duration_ms,
         )
 
@@ -150,6 +166,7 @@ class WorkflowRunFold:
         if isinstance(args, dict):
             self._args = args
         self._retry_of = _text(record.payload, "retry_of")
+        self._durable = record.payload.get("durable") is True
         secrets = record.payload.get("secrets")
         if isinstance(secrets, list) and all(isinstance(name, str) for name in secrets):
             self._secrets = [str(name) for name in secrets]
@@ -210,6 +227,30 @@ class WorkflowRunFold:
     def _failed(self, record: WorkflowEventRecord) -> None:
         self._end(record, "failed")
         self._error = _text(record.payload, "error")
+
+    def _stopped_for_attention(self, record: WorkflowEventRecord) -> None:
+        self._needs_attention = True
+        try:
+            stopped = WorkflowAttentionPayload.model_validate(record.payload)
+        except ValidationError:
+            return
+        self._error = stopped.reason
+        self._uncertain = stopped.steps
+
+    def _resumed(self, record: WorkflowEventRecord) -> None:
+        """The run goes on: what its last stop said of it no longer holds."""
+        self._ended = None
+        self._ended_at = None
+        self._duration_ms = None
+        self._error = ""
+        self._needs_attention = False
+        self._uncertain = []
+        for phase in self._phases.values():
+            # Only the run's own end fails a phase, and that end is taken back.
+            if phase.state == "failed":
+                phase.state = "running"
+                phase.ended_at = None
+                phase.duration_ms = None
 
     def _end(self, record: WorkflowEventRecord, state: WorkflowRunState) -> None:
         self._ended = state

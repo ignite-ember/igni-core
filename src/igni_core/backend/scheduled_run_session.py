@@ -178,13 +178,18 @@ class ScheduledRunSession(ScheduledRunHandle):
         )
 
     async def _workflow_ends(self, workflow_run_id: str) -> None:
-        """Wait while the run's workflow is live."""
-        while True:
-            runtime = self._orchestrator.pool.find(self._run.session_id)
-            workflows = runtime.workflows if runtime is not None else None
-            if workflows is None or not workflows.is_live(workflow_run_id):
-                return
+        """Wait while the run's workflow goes on."""
+        while self._workflow_goes_on(self._orchestrator.pool.find(self._run.session_id)):
             await asyncio.sleep(self._look_every)
+
+    def _workflow_goes_on(self, runtime: SessionRuntime | None) -> bool:
+        """Whether the run's workflow has not ended: a durable one goes on after a restart."""
+        workflows = runtime.workflows if runtime is not None else None
+        if runtime is None or workflows is None or not self._run.workflow_run_id:
+            return False
+        return workflows.goes_on(
+            session=runtime.backend.session, workflow_run_id=self._run.workflow_run_id
+        )
 
     # ── Waiting on it ────────────────────────────────────────────
 
@@ -205,6 +210,9 @@ class ScheduledRunSession(ScheduledRunHandle):
             state = await self._state()
             turn_over = self._turn is None or self._turn.done()
             if state is ActivityState.IDLE and turn_over:
+                if self._workflow_goes_on(self._orchestrator.pool.find(self._run.session_id)):
+                    await asyncio.sleep(self._look_every)
+                    continue
                 await self._finish(await self._from_history())
             elif state is ActivityState.WAITING:
                 if self._run.outcome is not RunOutcome.WAITING or self._asks_anew():

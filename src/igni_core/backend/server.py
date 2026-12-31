@@ -50,6 +50,7 @@ from igni_core.core.session.schemas import PersistResult
 from igni_core.core.tools.process_supervisor import ProcessSupervisor
 from igni_core.core.tools.process_supervisor_locator import SupervisorLocator
 from igni_core.core.tools.visualization_verdicts import VERDICTS
+from igni_core.core.workflows.store import WorkflowStore
 from igni_core.protocol import messages as msg
 
 if TYPE_CHECKING:
@@ -139,7 +140,13 @@ class BackendServer:
             gate=self._gate,
             journal=bootstrap.journal,
         )
-        self._adopt(bootstrap.session, bootstrap.settings, controllers, bootstrap.message_queue)
+        self._adopt(
+            bootstrap.session,
+            bootstrap.settings,
+            controllers,
+            bootstrap.message_queue,
+            bootstrap.workflow_store,
+        )
 
     @classmethod
     def from_parts(
@@ -178,6 +185,7 @@ class BackendServer:
         settings: Settings,
         controllers: Controllers,
         message_queue: DurableMessageQueue | None,
+        workflow_store: WorkflowStore | None = None,
     ) -> None:
         self._session = session
         self._settings = settings
@@ -185,6 +193,8 @@ class BackendServer:
         #: Messages typed during a run, durable — the runtime's queue.
         self.message_queue = message_queue
         self._runtime: SessionRuntime | None = None
+        #: Where the project's durable workflow runs are kept; ``None`` on a server from parts.
+        self.workflow_store = workflow_store
         self._database = SessionDatabase()
         self._plan_by_mode = PlanApprovalByMode(session, message_queue)
         # The slash-command router, built once. It holds the session

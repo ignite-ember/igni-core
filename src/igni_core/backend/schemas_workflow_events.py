@@ -7,8 +7,9 @@ Three directions:
    other type (``phase_*``, ``agent_*``, ``parallel_*``, ``pipeline_*``,
    ``log``) is a :class:`WorkflowProgressEvent`, carried untouched to the
    frontend. :class:`WorkflowRuntimeEventReader` parses a line into one.
-2. **Stdin** — :class:`WorkflowCancelCommand` and
-   :class:`AgentResponseMessage`.
+2. **Stdin** — :class:`WorkflowCancelCommand`,
+   :class:`AgentResponseMessage` and, for a durable run,
+   :class:`WorkflowReplayMessage` first.
 3. **Session log and push** — :class:`WorkflowEventRecord`, the one
    shape both receive.
 
@@ -34,6 +35,7 @@ from pydantic import (
 )
 
 from igni_core.backend.schemas_workflows import WorkflowMeta, WorkflowRunIdentity, WorkflowRunPhase
+from igni_core.core.workflows.records import DurableRun, StepRecord, StepStart
 from igni_core.protocol.json_value import WireJson
 
 #: Per-agent timeout. 10 minutes matches ClaudeCode's default for one-shot
@@ -83,6 +85,8 @@ class AgentRequestPayload(_RuntimePayload):
     output_schema: dict[str, Any] | None = Field(default=None, alias="schema")
     #: ``fresh`` gives the call a session of its own, ``shared`` the run's; ``None`` picks.
     context: Literal["fresh", "shared"] | None = None
+    #: What a durable run keeps of the call before it is worked; ``None`` in any other run.
+    step: StepStart | None = None
     rejected_because: str | None = Field(default=None, exclude=True)
 
     @model_validator(mode="wrap")
@@ -121,6 +125,8 @@ class ToolRequestPayload(_RuntimePayload):
     name: str = Field(min_length=1)
     args: dict[str, Any] = Field(default_factory=dict)
     label: str | None = None
+    #: What a durable run keeps of the call before it is worked; ``None`` in any other run.
+    step: StepStart | None = None
     rejected_because: str | None = Field(default=None, exclude=True)
 
     @model_validator(mode="wrap")
@@ -136,6 +142,20 @@ class ToolRequestPayload(_RuntimePayload):
             )
 
 
+class TimerRequestPayload(_RuntimePayload):
+    """A durable run's ``setTimeout`` that ran out, to be kept before the script hears of it."""
+
+    id: str
+    step: StepStart
+
+
+class WorkflowHaltedPayload(_RuntimePayload):
+    """Why a durable run cannot go on from what was saved."""
+
+    step: str = ""
+    reason: str
+
+
 class WorkflowCompletedPayload(_RuntimePayload):
     status: Literal["completed", "cancelled"] = "completed"
     duration_ms: int = 0
@@ -145,6 +165,8 @@ class WorkflowCompletedPayload(_RuntimePayload):
 class WorkflowFailedPayload(_RuntimePayload):
     error: str = ""
     stack: str = ""
+    #: The step of a durable run whose failure ended it; empty for an error of the script's own.
+    step: str = ""
     duration_ms: int = 0
 
 
@@ -177,6 +199,14 @@ class AgentRequestEvent(_TypedPayloadEvent[AgentRequestPayload]):
 
 class ToolRequestEvent(_TypedPayloadEvent[ToolRequestPayload]):
     type: Literal["tool_request"] = "tool_request"
+
+
+class TimerRequestEvent(_TypedPayloadEvent[TimerRequestPayload]):
+    type: Literal["timer_request"] = "timer_request"
+
+
+class WorkflowHaltedEvent(_TypedPayloadEvent[WorkflowHaltedPayload]):
+    type: Literal["workflow_halted"] = "workflow_halted"
 
 
 class WorkflowCompletedEvent(_TypedPayloadEvent[WorkflowCompletedPayload]):
@@ -218,6 +248,8 @@ _TAGS = {
     "workflow_meta": "meta",
     "agent_request": "agent_request",
     "tool_request": "tool_request",
+    "timer_request": "timer_request",
+    "workflow_halted": "halted",
     "workflow_completed": "completed",
     "workflow_failed": "failed",
 }
@@ -235,6 +267,8 @@ WorkflowRuntimeEvent = Annotated[
     Annotated[WorkflowMetaEvent, Tag("meta")]
     | Annotated[AgentRequestEvent, Tag("agent_request")]
     | Annotated[ToolRequestEvent, Tag("tool_request")]
+    | Annotated[TimerRequestEvent, Tag("timer_request")]
+    | Annotated[WorkflowHaltedEvent, Tag("halted")]
     | Annotated[WorkflowCompletedEvent, Tag("completed")]
     | Annotated[WorkflowFailedEvent, Tag("failed")]
     | Annotated[WorkflowProgressEvent, Tag("progress")],
@@ -322,6 +356,69 @@ class AgentResponseMessage(BaseModel):
         )
 
 
+class StepOutcomeMessage(AgentResponseMessage):
+    """The reply to a step of a durable run, once it is kept."""
+
+    #: Its place in the order the run's outcomes reach the script.
+    order: int
+    #: When it was kept, in Unix epoch milliseconds: the script's clock from then on.
+    at: int
+
+
+class ReplayedStep(BaseModel):
+    """A step an earlier process kept; ``outcome`` is ``None`` when it is to be worked again."""
+
+    name: str
+    kind: str
+    fingerprint: str
+    attempt: int
+    started_at: int
+    outcome: StepOutcomeMessage | None = None
+
+    @classmethod
+    def of(cls, step: StepRecord) -> ReplayedStep:
+        outcome = None
+        if step.state.has_outcome:
+            error = step.error
+            outcome = StepOutcomeMessage(
+                id=step.call_id,
+                ok=error is None,
+                result=step.result,
+                error=error.message if error is not None else None,
+                retryable=error is not None and error.retryable,
+                timed_out=error is not None and error.timed_out,
+                order=step.order,
+                at=step.finished_at or step.started_at,
+            )
+        return cls(
+            name=step.name,
+            kind=step.kind,
+            fingerprint=step.fingerprint,
+            attempt=step.attempt,
+            started_at=step.started_at,
+            outcome=outcome,
+        )
+
+
+class WorkflowReplayMessage(BaseModel):
+    """What a durable run is started or continued from: its script, its input and its steps."""
+
+    type: Literal["replay"] = "replay"
+    script: str
+    args: dict[str, Any]
+    started_at: int
+    steps: list[ReplayedStep]
+
+    @classmethod
+    def of(cls, run: DurableRun, steps: list[StepRecord]) -> WorkflowReplayMessage:
+        return cls(
+            script=run.script,
+            args=dict(run.args),
+            started_at=run.started_at,
+            steps=[ReplayedStep.of(step) for step in steps],
+        )
+
+
 # ── Session log and push ───────────────────────────────────────────
 
 
@@ -331,6 +428,45 @@ class SyntheticTerminalPayload(BaseModel):
     status: Literal["completed", "failed", "cancelled"]
     exit_code: int | None
     synthetic: Literal[True] = True
+
+
+class InterruptedCallPayload(BaseModel):
+    """How a call ends that igni stopped during; what a window showed as running."""
+
+    id: str
+    label: str
+    status: Literal["failed"] = "failed"
+    duration_ms: int = 0
+    error: str = "igni stopped during this call"
+
+
+class WorkflowUncertainStep(BaseModel):
+    """A step igni stopped during: it may or may not have happened."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(description="The step's name within the run; decide about it by this.")
+    kind: str = Field(description="What the step is: `agent` or `tool`.")
+    label: str = Field(default="", description="The workflow's own name for the call.")
+    started_at: int = Field(description="When its work began, in Unix epoch milliseconds.")
+
+    @classmethod
+    def of(cls, step: StepRecord) -> WorkflowUncertainStep:
+        return cls(name=step.name, kind=step.kind, label=step.label, started_at=step.started_at)
+
+
+class WorkflowAttentionPayload(BaseModel):
+    """Why a durable run stopped until a person decides."""
+
+    reason: str
+    steps: list[WorkflowUncertainStep] = Field(default_factory=list)
+
+
+class WorkflowResumedPayload(BaseModel):
+    """A durable run goes on from its last finished step."""
+
+    #: How many times it was continued.
+    continuation: int
 
 
 class WorkflowEventRecord(BaseModel):
@@ -364,7 +500,10 @@ class WorkflowEventRecord(BaseModel):
     type: str = Field(
         description=(
             "Event kind, e.g. `workflow_meta`, `phase_*`, `agent_*`, `parallel_*`, "
-            "`pipeline_*`, `log`, and the final `workflow_completed` or `workflow_failed`."
+            "`pipeline_*`, `log`, and the final `workflow_completed` or `workflow_failed`. A "
+            "durable run may go on after its last event: `workflow_needs_attention` (it "
+            "stopped until a person decides) and `workflow_failed` can be followed by "
+            "`workflow_resumed`."
         )
     )
     payload: dict[str, WireJson] = Field(
@@ -375,7 +514,11 @@ class WorkflowEventRecord(BaseModel):
             "`result` (its answer as text, JSON for a non-string answer, cut at 240 "
             "characters), `result_length` (the whole text's length) and `result_truncated`; "
             "a failed or timed-out call adds `error`. For the final event added by igni: "
-            "`status` (`completed`, `failed` or `cancelled`), `exit_code` and `synthetic`."
+            "`status` (`completed`, `failed` or `cancelled`), `exit_code` and `synthetic`. "
+            "A durable run's events carry `event_key`, the same for the same event of a "
+            "continued run. `workflow_needs_attention` carries `reason` and `steps` (each "
+            "with `name`, `kind`, `label` and `started_at`): the steps igni stopped during, "
+            "which may or may not have happened."
         )
     )
 
@@ -390,6 +533,26 @@ class WorkflowEventRecord(BaseModel):
             seq=event.seq,
             type=event.type,
             payload=event.payload_dump(),
+        )
+
+    @property
+    def event_key(self) -> str:
+        """What names the event across a durable run's continuations; empty for one that has none."""
+        key = self.payload.get("event_key")
+        return key if isinstance(key, str) else ""
+
+    @classmethod
+    def added(
+        cls, identity: WorkflowRunIdentity, type_: str, payload: BaseModel
+    ) -> WorkflowEventRecord:
+        """An event igni adds to a run itself."""
+        return cls(
+            workflow_run_id=identity.workflow_run_id,
+            name=identity.name,
+            ts=int(time.time() * 1000),
+            seq=-1,
+            type=type_,
+            payload=payload.model_dump(mode="json"),
         )
 
     @classmethod

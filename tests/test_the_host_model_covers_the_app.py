@@ -253,7 +253,7 @@ class TestThePushMapsAreConsistent:
 
 
 class TestTheNotReachableTable:
-    def test_the_eighteen_rows_are_unique_and_each_is_used_or_named(self) -> None:
+    def test_the_nineteen_rows_are_unique_and_each_is_used_or_named(self) -> None:
         keys = [row.key for row in coverage.NOT_REACHABLE]
         assert keys == [
             "credentials",
@@ -273,6 +273,7 @@ class TestTheNotReachableTable:
             "time_zone",
             "run_log",
             "workflow_runs",
+            "workflow_decisions",
             "telemetry",
         ]
         used = {

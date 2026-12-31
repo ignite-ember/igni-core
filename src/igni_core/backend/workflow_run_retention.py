@@ -22,8 +22,8 @@ class WorkflowRunRetention:
     def __init__(self, kept: int = WORKFLOW_RUNS_KEPT) -> None:
         self._kept = kept
 
-    def make_room(self, session: Session, live: set[str]) -> int:
-        """Leave room for one more run; returns how many events were dropped."""
+    def make_room(self, session: Session, live: set[str]) -> list[str]:
+        """Leave room for one more run; the runs dropped. ``live`` are those that have not ended."""
         order: list[str] = []
         for entry in session.event_log:
             if isinstance(entry, WorkflowEventEntry):
@@ -34,13 +34,14 @@ class WorkflowRunRetention:
         doomed = {run_id for run_id in order if run_id not in live}
         oldest = [run_id for run_id in order if run_id in doomed][: max(surplus, 0)]
         if not oldest:
-            return 0
+            return []
         gone = set(oldest)
 
         def doomed_entry(entry: SessionEvent) -> bool:
             return isinstance(entry, WorkflowEventEntry) and entry.payload.workflow_run_id in gone
 
-        return session.event_log_store.drop(doomed_entry)
+        session.event_log_store.drop(doomed_entry)
+        return oldest
 
 
 __all__ = ["WorkflowRunRetention"]

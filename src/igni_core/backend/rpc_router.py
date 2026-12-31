@@ -56,6 +56,7 @@ from igni_core.backend.rpc_handlers import (
 from igni_core.backend.server import BackendServer
 from igni_core.backend.workflow_runner import WorkflowRunner
 from igni_core.core.config.group_policy.layout import GroupPolicyLayout
+from igni_core.core.workflows.store import WorkflowStore
 from igni_core.extensions.origin import ExtensionOrigins
 from igni_core.extensions.rpc import ExtensionRpc
 from igni_core.extensions.store import ExtensionStore
@@ -142,6 +143,7 @@ class RpcRouter:
             push=push,
             gate=backend.gate,
             group_dir=lambda: self._group_workflows(backend),
+            store=self._workflow_store(backend),
         )
 
         ctx = RpcHandlerContext(
@@ -166,6 +168,12 @@ class RpcRouter:
         if not isinstance(layout, GroupPolicyLayout):
             return None
         return layout.dir_for("workflows")
+
+    @staticmethod
+    def _workflow_store(backend: BackendServer) -> WorkflowStore | None:
+        """Where the session's project keeps its durable workflow runs."""
+        store = getattr(backend, "workflow_store", None)
+        return store if isinstance(store, WorkflowStore) else None
 
     @property
     def workflows(self) -> WorkflowRunner:

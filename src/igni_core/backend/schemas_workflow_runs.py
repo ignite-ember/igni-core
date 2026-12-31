@@ -14,13 +14,19 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from igni_core.backend.schemas_workflow_events import WorkflowEventRecord
+from igni_core.backend.schemas_workflow_events import WorkflowEventRecord, WorkflowUncertainStep
 from igni_core.core.sandbox_approvals.enums import ApprovalsMode
 from igni_core.protocol.json_value import WireJson
 
 #: Where a run stands, as a client reads it.
 WorkflowRunState = Literal[
-    "running", "cancelling", "completed", "failed", "cancelled", "interrupted"
+    "running",
+    "cancelling",
+    "needs_attention",
+    "completed",
+    "failed",
+    "cancelled",
+    "interrupted",
 ]
 
 #: The states after which a run records nothing more.
@@ -63,6 +69,32 @@ class WorkflowRetryRequest(_WorkflowRunArgs):
         default=None,
         description="The new run's approvals policy, as `run_workflow` takes it; a run does not "
         "keep its own, so omit it to run in the session's mode.",
+    )
+
+
+class WorkflowStepDecision(BaseModel):
+    """What a person says about a step igni stopped during."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    step: str = Field(min_length=1, description="The step's `name`, from the run's `uncertain`.")
+    action: Literal["rerun", "finished"] = Field(
+        description="`rerun` works the step again; `finished` says it did happen, with `result` "
+        "as what it came to."
+    )
+    result: WireJson = Field(
+        default=None,
+        description="What the step came to, given to the workflow as its result; for `finished`.",
+    )
+
+
+class WorkflowResumeRequest(_WorkflowRunArgs):
+    """Arguments for continuing a durable workflow run."""
+
+    workflow_run_id: str = Field(min_length=1, description="Id of the run to continue.")
+    steps: list[WorkflowStepDecision] = Field(
+        default_factory=list,
+        description="One decision for each step in the run's `uncertain`; omit when it has none.",
     )
 
 
@@ -159,7 +191,9 @@ class WorkflowRunSummary(BaseModel):
         description=(
             "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, "
             "`failed` or `cancelled` once it ended; `interrupted` when igni stopped (a "
-            "restart, a VM put away) before the run reported an end."
+            "restart, a VM put away) before the run reported an end. A durable run is not "
+            "interrupted: igni continues it, or it is `needs_attention` until a person "
+            "decides (`resume_workflow_run`)."
         )
     )
     started_at: int = Field(description="When it started, in Unix epoch milliseconds.")
@@ -199,7 +233,20 @@ class WorkflowRunDetail(WorkflowRunSummary):
     result: WireJson = Field(
         default=None, description="What a completed run returned; null otherwise."
     )
-    error: str = Field(default="", description="Why a failed run failed; empty otherwise.")
+    error: str = Field(
+        default="",
+        description="Why a failed run failed, or why a run needs attention; empty otherwise.",
+    )
+    durable: bool = Field(
+        default=False,
+        description="Whether igni keeps the run's steps, so it can be continued "
+        "(`resume_workflow_run`) instead of tried again from the top.",
+    )
+    uncertain: list[WorkflowUncertainStep] = Field(
+        default_factory=list,
+        description="The steps a run that needs attention was stopped during: each may or may "
+        "not have happened, and `resume_workflow_run` takes a decision about it.",
+    )
     duration_ms: int | None = Field(
         default=None, description="How long it ran, in milliseconds; null until it ended."
     )
@@ -246,9 +293,11 @@ __all__ = [
     "WorkflowLogLine",
     "WorkflowPhaseProgress",
     "WorkflowPhaseState",
+    "WorkflowResumeRequest",
     "WorkflowRunDetail",
     "WorkflowRunGetRequest",
     "WorkflowRunListRequest",
     "WorkflowRunState",
     "WorkflowRunSummary",
+    "WorkflowStepDecision",
 ]

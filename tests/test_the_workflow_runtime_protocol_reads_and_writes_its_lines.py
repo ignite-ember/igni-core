@@ -181,7 +181,7 @@ def test_a_completed_event_with_status_cancelled_is_a_cancellation():
 def test_a_failed_event_is_a_failure_and_defaults_its_text():
     event = Reader.parse(_line("workflow_failed"))
     assert event.phase is WorkflowRunPhase.FAILED
-    assert event.payload.model_dump() == {"error": "", "stack": "", "duration_ms": 0}
+    assert event.payload.model_dump() == {"error": "", "stack": "", "duration_ms": 0, "step": ""}
 
 
 def test_a_payload_dump_is_what_the_runtime_sent_unknown_keys_included():

@@ -13,6 +13,7 @@ from igni_core.backend.pool_rpcs import ServiceEventRpc
 from igni_core.backend.service_event_delivery import ExtensionEventHandler
 from igni_core.backend.service_item_desk import HeldPostFlusher, PoolChatDesk
 from igni_core.backend.session_orchestrator import SessionOrchestrator
+from igni_core.backend.workflow_keeper import WorkflowKeeper
 from igni_core.core.approvals.docchain.intake import DocChainDecisionEvents
 from igni_core.core.db.database import Database
 from igni_core.extensions.event_pull import PersonEventPull
@@ -35,12 +36,14 @@ class ServiceEventIngress:
         event_pull: PersonEventPull | None,
         docchain: DocChainApprovals | None = None,
         expiry: AskExpiry | None = None,
+        workflows: WorkflowKeeper | None = None,
     ) -> None:
         self._inbox = inbox
         self._held_posts = held_posts
         self._event_pull = event_pull
         self._docchain = docchain
         self._expiry = expiry
+        self._workflows = workflows
 
     @classmethod
     def build(
@@ -53,6 +56,7 @@ class ServiceEventIngress:
         fetches_own_events: bool,
         docchain: DocChainApprovals | None = None,
         expiry: AskExpiry | None = None,
+        workflows: WorkflowKeeper | None = None,
     ) -> ServiceEventIngress:
         """``fetches_own_events``: igni pulls the person's events itself while
         online (the desktop); a layer may leave that to its platform (the
@@ -81,6 +85,7 @@ class ServiceEventIngress:
             ),
             docchain=docchain,
             expiry=expiry,
+            workflows=workflows,
         )
 
     def rpc(self) -> ServiceEventRpc:
@@ -91,6 +96,8 @@ class ServiceEventIngress:
             self._docchain.start()
         if self._expiry is not None:
             self._expiry.start()
+        if self._workflows is not None:
+            self._workflows.start()
         if self._event_pull is not None:
             self._event_pull.start()
         self._held_posts.start()
@@ -99,6 +106,8 @@ class ServiceEventIngress:
         if self._event_pull is not None:
             await self._event_pull.stop()
         await self._held_posts.stop()
+        if self._workflows is not None:
+            await self._workflows.stop()
         if self._expiry is not None:
             await self._expiry.stop()
         if self._docchain is not None:

@@ -1,5 +1,5 @@
 {
-  "version": "1.19.0",
+  "version": "1.20.0",
   "permissions": [
     {
       "name": "app",
@@ -3963,6 +3963,12 @@
           "name": "secrets",
           "type": "list[str] | None",
           "doc": "The only named secrets its runs get by default; null for all the VM holds.",
+          "optional": false
+        },
+        {
+          "name": "durable",
+          "type": "bool",
+          "doc": "Whether igni keeps its runs' steps, to continue them after a stop.",
           "optional": false
         },
         {

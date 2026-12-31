@@ -41,7 +41,7 @@ OPENABLE_SUFFIXES = frozenset(
 )
 
 #: The model's version. Semver; see the module docstring.
-SCHEMA_VERSION = "1.19.0"
+SCHEMA_VERSION = "1.20.0"
 
 # ── Permissions ───────────────────────────────────────────────────
 
@@ -1491,6 +1491,9 @@ TYPES = (
             "secrets",
             "list[str] | None",
             "The only named secrets its runs get by default; null for all the VM holds.",
+        ),
+        field(
+            "durable", "bool", "Whether igni keeps its runs' steps, to continue them after a stop."
         ),
         field("path", "str", "Where it lives on this machine."),
     ),

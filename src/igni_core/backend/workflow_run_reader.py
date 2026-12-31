@@ -85,6 +85,11 @@ class WorkflowRunReader:
         run = self._find(session, workflow_run_id)
         return run.fold().detail(run.live)
 
+    def records(self, session: Session, workflow_run_id: str) -> list[WorkflowEventRecord]:
+        """Every record of the run; none when the session has none."""
+        run = self._all(session).get(workflow_run_id)
+        return run.records if run is not None else []
+
     def runs(self, session: Session) -> list[WorkflowRunSummary]:
         """The session's runs, newest first."""
         runs = self._all(session)

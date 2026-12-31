@@ -66,6 +66,8 @@ class WorkflowMeta(BaseModel):
     phases: list[WorkflowPhase] = Field(default_factory=list)
     secrets: list[SecretName] | None = Field(default=None, max_length=MAX_DECLARED_SECRETS)
     """The only secrets a run's shell commands get when its start names none; ``None`` for all."""
+    durable: bool = False
+    """Whether igni keeps each step's result, so a run can be continued after igni stopped."""
 
 
 class WorkflowMetaEnvelope(BaseModel):
@@ -91,6 +93,7 @@ class WorkflowMetaEnvelope(BaseModel):
             when_to_use=self.meta.when_to_use,
             phases=self.meta.phases,
             secrets=self.meta.secrets,
+            durable=self.meta.durable,
             path=self.path,
         )
 
@@ -114,6 +117,11 @@ class WorkflowListItem(BaseModel):
         default=None,
         description="The only named secrets a run's shell commands get unless its start says "
         "otherwise (the workflow's `meta.secrets`); null for every secret the VM holds.",
+    )
+    durable: bool = Field(
+        default=False,
+        description="Whether its runs can be continued after igni stopped (the workflow's "
+        "`meta.durable`): each finished step's result is kept and not worked again.",
     )
     path: str = Field(
         description=(

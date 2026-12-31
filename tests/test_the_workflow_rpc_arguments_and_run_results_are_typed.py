@@ -42,6 +42,7 @@ def test_meta_emits_when_to_use_under_its_wire_name_and_defaults_the_rest():
         "whenToUse": "",
         "phases": [],
         "secrets": None,
+        "durable": False,
     }
 
 
@@ -77,6 +78,7 @@ def test_the_listing_row_flattens_the_meta_and_the_path_and_goes_out_by_wire_nam
         "whenToUse": "before release",
         "phases": [{"title": "build", "detail": "make it"}],
         "secrets": None,
+        "durable": False,
         "path": ".igni/workflows/deploy.mjs",
     }
 

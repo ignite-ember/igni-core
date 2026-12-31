@@ -13,12 +13,17 @@
 //
 //   node workflow_runtime.mjs <workflow_path> --discovery
 //
+// ``--durable`` runs a workflow whose meta says ``durable: true``: the
+// script and what an earlier process saved of the run come as the first
+// stdin line, and workflow_durable.mjs makes the run repeatable.
+//
 // Stdout envelope (one JSON per line):
 //   {"ts":<ms>,"run_id":"<wid>","seq":<n>,"type":"<event>","payload":{...}}
 //
 // Stdin envelope (BE → Node, agent call responses):
 //   {"type":"agent_response","id":"<uuid>","ok":<bool>,"result":<any>,"error":<str>}
 //   {"type":"cancel"}
+//   {"type":"replay","script":<str>,"args":{...},"started_at":<ms>,"steps":[...]}  (--durable)
 //
 // Agent call requests are emitted on stdout as events of type
 // "agent_request"; the BE resolves them and writes the response
@@ -27,6 +32,8 @@
 import { createContext, runInContext, Script } from "node:vm"
 import { readFileSync } from "node:fs"
 import { argv, cwd, exit, stdout, stdin } from "node:process"
+
+import { DurableRun } from "./workflow_durable.mjs"
 
 // How long the runtime waits before it forces the process down, when
 // something the script left behind keeps the event loop alive (a
@@ -105,6 +112,14 @@ function emit(type, payload) {
   stdout.write(JSON.stringify(event) + "\n")
 }
 
+/**
+ * Emit an event a replay emits again. In a durable run it carries `key`,
+ * by which igni knows one it already has.
+ */
+function emitOnce(type, key, payload) {
+  emit(type, durable ? { ...payload, event_key: `${type}:${key}` } : payload)
+}
+
 // ── Discovery short-circuit ────────────────────────────────────────
 
 if (discovery) {
@@ -158,6 +173,12 @@ if (discovery) {
 // ── Stdin reader (for agent responses + cancel) ────────────────────
 
 const cancelRequested = { value: false }
+// The run's names, order and clock when it is durable; null otherwise.
+let durable = null
+let replayArrived
+const replay = new Promise((resolve) => {
+  replayArrived = resolve
+})
 // The agent calls the script is still waiting for:
 // id → { resolve, reject, label, started_at_ms }.
 const pending = new Map()
@@ -185,20 +206,32 @@ stdin.on("data", (chunk) => {
       pending.clear()
       continue
     }
+    if (msg.type === "replay") {
+      replayArrived(msg)
+      continue
+    }
     if (msg.type === "agent_response" && pending.has(msg.id)) {
-      const { resolve, reject } = pending.get(msg.id)
-      pending.delete(msg.id)
-      if (msg.ok) {
-        resolve(msg.result)
-      } else {
-        const err = new Error(msg.error || "agent call failed")
-        err.retryable = msg.retryable === true
-        err.timedOut = msg.timed_out === true
-        reject(err)
-      }
+      if (durable) durable.arrived(msg)
+      else settleCall(msg)
     }
   }
 })
+
+/** Hand the backend's reply to the call that waits for it. */
+function settleCall(msg) {
+  if (!pending.has(msg.id)) return
+  const { resolve, reject } = pending.get(msg.id)
+  pending.delete(msg.id)
+  if (msg.ok) {
+    resolve(msg.result)
+    return
+  }
+  const err = new Error(msg.error || "agent call failed")
+  err.retryable = msg.retryable === true
+  err.timedOut = msg.timed_out === true
+  reject(err)
+}
+
 stdin.on("end", () => {
   for (const { reject } of [...pending.values()]) {
     reject(new Error("subprocess stdin closed"))
@@ -241,6 +274,7 @@ function shutdown(code) {
  * here, so every call the window knows about reaches a terminal state.
  */
 function settleOpenAgents(reason) {
+  for (const timer of timers.values()) clearTimeout(timer)
   const open = [...pending.entries()]
   for (const [id, entry] of open) {
     pending.delete(id)
@@ -271,10 +305,11 @@ let pipelineCounter = 0
 function phase(title) {
   while (phaseStack.length > 0) {
     const prev = phaseStack.pop()
-    emit("phase_completed", {
+    const status = cancelRequested.value ? "cancelled" : "completed"
+    emitOnce("phase_completed", `${prev.phase_id}:${prev.title}:${status}`, {
       phase_id: prev.phase_id,
       title: prev.title,
-      status: cancelRequested.value ? "cancelled" : "completed",
+      status,
       duration_ms: Date.now() - prev.started_at_ms,
     })
   }
@@ -283,9 +318,9 @@ function phase(title) {
   // granularity and produced colliding ids for phases that
   // started in the same millisecond).
   phaseCounter++
-  const phase_id = `phase_${phaseCounter}_${Date.now().toString(36)}`
+  const phase_id = durable ? `phase_${phaseCounter}` : `phase_${phaseCounter}_${Date.now().toString(36)}`
   phaseStack.push({ phase_id, title, started_at_ms: Date.now() })
-  emit("phase_started", { phase_id, title })
+  emitOnce("phase_started", `${phase_id}:${title}`, { phase_id, title })
 }
 
 function flushPhases(finalStatus) {
@@ -332,19 +367,35 @@ function resultPreview(result) {
  */
 function agent(prompt, opts = {}) {
   const retries = Number.isInteger(opts.retries) && opts.retries > 0 ? Math.min(opts.retries, 5) : 0
+  const call = durable ? durable.claim("agent()", opts.key) : null
   const attemptOnce = (attempt) =>
-    agentOnce(prompt, attempt === 0 ? opts : { ...opts, label: `${opts.label || "agent"} (retry ${attempt})` })
+    agentOnce(
+      prompt,
+      attempt === 0 ? opts : { ...opts, label: `${opts.label || "agent"} (retry ${attempt})` },
+      call && DurableRun.retryName(call.name, attempt),
+    )
   const tryFrom = (attempt) =>
     attemptOnce(attempt).catch((err) => {
       if (attempt >= retries || !err.retryable || cancelRequested.value) throw err
       return tryFrom(attempt + 1)
     })
-  const promise = tryFrom(0)
+  let promise
+  try {
+    promise = tryFrom(0)
+  } catch (err) {
+    call?.release()
+    throw err
+  }
+  // Before the script hears of it: its next call may be in the same lane.
+  if (call) promise.then(call.release, call.release)
   promise.catch(() => {})
   return promise
 }
 
-function agentOnce(prompt, opts = {}) {
+/** A promise nothing ever settles: what a call of a halted run waits on. */
+const never = () => new Promise(() => {})
+
+function agentOnce(prompt, opts = {}, stepName = null) {
   const {
     label = "agent",
     phase: agentPhase = null,
@@ -353,10 +404,15 @@ function agentOnce(prompt, opts = {}) {
     agent: agentName = null,
     context = null,
   } = opts
-  const id = `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+  const step = durable
+    ? durable.step(stepName, "agent", { prompt, agent: agentName, schema, context }, { label, onInterrupted: opts.onInterrupted })
+    : null
+  if (durable && step === null) return never()
+  const id = step ? step.id : `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
   const started_at_ms = Date.now()
+  const duration = () => step?.duration ?? Date.now() - started_at_ms
   const promise = new Promise((resolve, reject) => {
-    emit("agent_started", {
+    emitOnce("agent_started", id, {
       id,
       label,
       phase: agentPhase,
@@ -372,11 +428,11 @@ function agentOnce(prompt, opts = {}) {
       started_at_ms,
       resolve: (result) => {
         pending.delete(id)
-        emit("agent_completed", {
+        emitOnce("agent_completed", `${id}:completed`, {
           id,
           label,
           status: "completed",
-          duration_ms: Date.now() - started_at_ms,
+          duration_ms: duration(),
           ...resultPreview(result),
         })
         resolve(result)
@@ -384,16 +440,18 @@ function agentOnce(prompt, opts = {}) {
       reject: (err) => {
         pending.delete(id)
         if (err.timedOut) err.message = `agent '${label}' timed out after ${timeoutSeconds}s`
-        emit("agent_completed", {
+        if (step) durable.failed(step.name, err)
+        emitOnce("agent_completed", `${id}:failed`, {
           id,
           label,
           status: err.timedOut ? "timeout" : "failed",
-          duration_ms: Date.now() - started_at_ms,
+          duration_ms: duration(),
           error: err.timedOut ? `agent timed out after ${timeoutSeconds}s` : err.message,
         })
         reject(err)
       },
     })
+    if (step?.done) return
     emit("agent_request", {
       id,
       prompt,
@@ -403,6 +461,7 @@ function agentOnce(prompt, opts = {}) {
       agent: agentName,
       schema,
       context,
+      ...(step ? { step: step.record } : {}),
     })
   })
   // A call the script does not await must not take the runtime down
@@ -420,17 +479,33 @@ function agentOnce(prompt, opts = {}) {
  */
 function tool(name, args = {}, opts = {}) {
   const label = opts.label || name
-  const id = `tool_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+  const call = durable ? durable.claim("tool()", opts.key) : null
+  let step = null
+  try {
+    if (call) step = durable.step(call.name, "tool", { name, args }, { label, onInterrupted: opts.onInterrupted })
+  } catch (err) {
+    call.release()
+    throw err
+  }
+  if (call && step === null) return never()
+  const id = step ? step.id : `tool_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
   const started_at_ms = Date.now()
   const promise = new Promise((resolve, reject) => {
-    emit("tool_started", {
+    emitOnce("tool_started", id, {
       id,
       label,
       name,
       phase_id: phaseStack.length > 0 ? phaseStack[phaseStack.length - 1].phase_id : null,
     })
     const settle = (status, extra) =>
-      emit("tool_completed", { id, label, name, status, duration_ms: Date.now() - started_at_ms, ...extra })
+      emitOnce("tool_completed", `${id}:${status}`, {
+        id,
+        label,
+        name,
+        status,
+        duration_ms: step?.duration ?? Date.now() - started_at_ms,
+        ...extra,
+      })
     pending.set(id, {
       label,
       started_at_ms,
@@ -441,20 +516,25 @@ function tool(name, args = {}, opts = {}) {
       },
       reject: (err) => {
         pending.delete(id)
+        if (step) durable.failed(step.name, err)
         settle("failed", { error: err.message })
         reject(err)
       },
     })
-    emit("tool_request", { id, name, args, label })
+    if (step?.done) return
+    emit("tool_request", { id, name, args, label, ...(step ? { step: step.record } : {}) })
   })
+  if (call) promise.then(call.release, call.release)
   promise.catch(() => {})
   return promise
 }
 
-function parallel(thunks) {
-  const group_id = `par_${++parallelCounter}_${Date.now().toString(36)}`
+function parallel(thunks, opts = {}) {
+  const group = durable ? durable.claim("parallel()", opts.key) : null
+  if (group) durable.take(group.name)
+  const group_id = group ? `par_${group.name}` : `par_${++parallelCounter}_${Date.now().toString(36)}`
   const started_at_ms = Date.now()
-  emit("parallel_started", {
+  emitOnce("parallel_started", group_id, {
     group_id,
     phase_id: phaseStack.length > 0 ? phaseStack[phaseStack.length - 1].phase_id : null,
     lane_count: thunks.length,
@@ -468,15 +548,15 @@ function parallel(thunks) {
     const lane = lanes.get(lane_id)
     if (!lane || lane.settled) return
     lane.settled = true
-    emit("parallel_lane_completed", payload)
+    emitOnce("parallel_lane_completed", `${lane_id}:${payload.status}`, payload)
   }
-  return Promise.all(
+  const settled = Promise.all(
     thunks.map((thunk, idx) => {
       const lane_id = `${group_id}_lane_${idx}`
       lanes.set(lane_id, { index: idx, settled: false })
-      emit("parallel_lane_started", { group_id, lane_id, index: idx })
+      emitOnce("parallel_lane_started", lane_id, { group_id, lane_id, index: idx })
       return Promise.resolve()
-        .then(() => thunk())
+        .then(() => (group ? durable.inLane(`${group.name}.lane${idx}`, thunk) : thunk()))
         .then(
           (result) => {
             settleLane(lane_id, {
@@ -501,7 +581,7 @@ function parallel(thunks) {
     }),
   )
     .then((results) => {
-      emit("parallel_completed", {
+      emitOnce("parallel_completed", `${group_id}:completed`, {
         group_id,
         status: "completed",
         duration_ms: Date.now() - started_at_ms,
@@ -519,7 +599,7 @@ function parallel(thunks) {
           error: `the parallel group failed: ${err.message}`,
         })
       }
-      emit("parallel_completed", {
+      emitOnce("parallel_completed", `${group_id}:failed`, {
         group_id,
         status: "failed",
         duration_ms: Date.now() - started_at_ms,
@@ -527,12 +607,14 @@ function parallel(thunks) {
       })
       throw err
     })
+  if (group) settled.then(group.release, group.release)
+  return settled
 }
 
 function pipeline(steps) {
-  const group_id = `pipe_${++pipelineCounter}_${Date.now().toString(36)}`
+  const group_id = durable ? `pipe_${++pipelineCounter}` : `pipe_${++pipelineCounter}_${Date.now().toString(36)}`
   const started_at_ms = Date.now()
-  emit("pipeline_started", {
+  emitOnce("pipeline_started", group_id, {
     group_id,
     phase_id: phaseStack.length > 0 ? phaseStack[phaseStack.length - 1].phase_id : null,
     step_count: steps.length,
@@ -542,14 +624,14 @@ function pipeline(steps) {
       async (accP, step, idx) => {
         const acc = await accP
         const result = await step(acc)
-        emit("pipeline_step_completed", { group_id, index: idx })
+        emitOnce("pipeline_step_completed", `${group_id}:${idx}`, { group_id, index: idx })
         return result
       },
       Promise.resolve(undefined),
     )
     .then(
       (result) => {
-        emit("pipeline_completed", {
+        emitOnce("pipeline_completed", `${group_id}:completed`, {
           group_id,
           status: "completed",
           duration_ms: Date.now() - started_at_ms,
@@ -557,7 +639,7 @@ function pipeline(steps) {
         return result
       },
       (err) => {
-        emit("pipeline_completed", {
+        emitOnce("pipeline_completed", `${group_id}:failed`, {
           group_id,
           status: "failed",
           duration_ms: Date.now() - started_at_ms,
@@ -569,22 +651,76 @@ function pipeline(steps) {
 }
 
 function log(text) {
+  const line = String(text)
   emit("log", {
     phase_id: phaseStack.length > 0 ? phaseStack[phaseStack.length - 1].phase_id : null,
-    text: String(text),
+    text: line,
+    ...(durable ? { event_key: durable.lineKey(line) } : {}),
   })
+}
+
+// ── Timers of a durable run ────────────────────────────────────────
+
+// The machine's timers behind the script's, by call id.
+const timers = new Map()
+
+/**
+ * ``setTimeout`` in a durable run: its firing is a step, so a replay fires
+ * it at the same place among the other outcomes, without the wait.
+ */
+function durableTimeout(work, ms = 0, ...args) {
+  const step = durable.step(durable.timerName(), "timer", { ms: Number(ms) || 0 }, { onInterrupted: "rerun" })
+  if (step === null) return null
+  const { id } = step
+  const fire = durable.keepingLane(() => work(...args))
+  pending.set(id, { label: "timer", started_at_ms: Date.now(), resolve: fire, reject: () => {} })
+  if (!step.done) {
+    timers.set(
+      id,
+      setTimeout(() => {
+        timers.delete(id)
+        emit("timer_request", { id, step: step.record })
+      }, ms),
+    )
+  }
+  return id
+}
+
+function clearDurableTimeout(id) {
+  clearTimeout(timers.get(id))
+  timers.delete(id)
+  pending.delete(id)
+  durable.forget(id)
+}
+
+function noInterval() {
+  throw new Error("setInterval is not available in a durable workflow: use setTimeout")
 }
 
 // ── Load + execute the workflow file ───────────────────────────────
 
-let scriptCode = readFileSync(workflowPath, "utf8")
+let scriptCode
+if (cli.durable) {
+  // The script as it was when the run started, not the file as it is now.
+  const saved = await replay
+  scriptCode = saved.script
+  workflowArgs = saved.args
+  durable = new DurableRun({
+    runId,
+    replay: saved,
+    deliver: settleCall,
+    halt: (detail) => emit("workflow_halted", detail),
+  })
+} else {
+  scriptCode = readFileSync(workflowPath, "utf8")
+}
 // Strip ESM `export` keywords so vm.Script can run the file in a
 // plain context. The workflow's contract is `export const meta = …`
 // (used by the discovery path) and the body is plain JS — neither
 // uses ESM features that this strip would break.
 scriptCode = scriptCode.replace(/^\s*export\s+(const|let|var|function|async\s+function|class)\s+/gm, "$1 ")
 const started_at_ms = Date.now()
-emit("workflow_started", {
+emitOnce("workflow_started", runId, {
   name: cli.name || null,
   session_id: sessionId,
   args: workflowArgs,
@@ -592,6 +728,7 @@ emit("workflow_started", {
   retry_of: cli["retry-of"] || null,
   // The names of the only secrets the run's shell commands get (never a value), when it declared any.
   ...(cli.secrets ? { secrets: JSON.parse(cli.secrets) } : {}),
+  ...(durable ? { durable: true } : {}),
 })
 
 const ctx = createContext({
@@ -611,15 +748,16 @@ const ctx = createContext({
   // Useful standard-library bindings a workflow might want. The
   // sandbox intentionally excludes Node-only APIs (fs, process,
   // etc.) — those are bridged through the BE, not the runtime.
-  setTimeout,
-  clearTimeout,
-  setInterval,
+  setTimeout: durable ? durableTimeout : setTimeout,
+  clearTimeout: durable ? clearDurableTimeout : clearTimeout,
+  setInterval: durable ? noInterval : setInterval,
   clearInterval,
   URL,
   URLSearchParams,
   TextEncoder,
   TextDecoder,
 })
+if (durable) durable.govern(ctx)
 
 // Always wrap the script in an async IIFE — workflow files use
 // top-level `return` (CC convention for the result value) and
@@ -663,11 +801,14 @@ runInContext(wrapper, ctx, { filename: workflowPath })
       shutdown(0)
       return
     }
+    // Read first: settling the open calls below fails them too.
+    const failedStep = durable ? durable.failureBehind(err) : ""
     // The lanes the failed group abandoned are settled too: a call
     // nobody answers is a call the window shows as running for ever.
     settleOpenAgents("the workflow ended before this agent call finished")
     flushPhases("failed")
     emit("workflow_failed", {
+      ...(durable ? { step: failedStep } : {}),
       error: err.message,
       stack: err.stack,
       duration_ms: Date.now() - started_at_ms,

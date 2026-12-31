@@ -3,7 +3,8 @@
 :class:`WorkflowRunRegistry` admits a started :class:`WorkflowRun`, keeps
 it until its process exits and its terminal record is written, and is
 the one place a live run is looked up, to be cancelled or read. Closing it cancels
-every live run and waits for each to end.
+every live run, a durable one excepted, which stops where it is, and waits
+for each to end.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from igni_core.core.activity.background import BackgroundTasks
 
 logger = logging.getLogger(__name__)
 
-#: How long :meth:`WorkflowRunRegistry.cancel_all` waits for the runs to
+#: How long :meth:`WorkflowRunRegistry.close_all` waits for the runs to
 #: reach their terminal records: a stop's whole escalation, the drain's
 #: flush, and a margin for the record's persist.
 CLOSE_WAIT_SECONDS = CANCEL_GRACE_SECONDS + TERMINATE_GRACE_SECONDS + DRAIN_FLUSH_SECONDS + 5.0
@@ -69,17 +70,17 @@ class WorkflowRunRegistry:
             return WorkflowCancelOutcome.NOT_LIVE
         return await run.cancel()
 
-    async def cancel_all(self) -> None:
-        """Cancel every live run at once, then wait for each to end."""
+    async def close_all(self) -> None:
+        """Close every live run at once, then wait for each to end."""
         runs = list(self._runs.values())
         supervisors = list(self._supervisors.values())
-        outcomes = await asyncio.gather(*(run.cancel() for run in runs), return_exceptions=True)
+        outcomes = await asyncio.gather(*(run.close() for run in runs), return_exceptions=True)
         for run, outcome in zip(runs, outcomes, strict=True):
             # Each stop is its own task boundary: one that fails must not
             # leave the other runs' processes going, so it is logged here.
             if isinstance(outcome, BaseException):
                 logger.error(
-                    "error cancelling workflow %s",
+                    "error closing workflow %s",
                     run.identity.workflow_run_id,
                     exc_info=outcome,
                 )

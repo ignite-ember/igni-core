@@ -587,7 +587,7 @@ async def test_close_logs_each_run_that_will_not_end_and_returns(
     registry.admit(_run(proc, _Session(append=stalls), run_id="wf_stuck"))
 
     with caplog.at_level(logging.WARNING, logger=workflow_run_registry.__name__):
-        await asyncio.wait_for(registry.cancel_all(), timeout=3)
+        await asyncio.wait_for(registry.close_all(), timeout=3)
 
     assert "wf_stuck" in registry
     [warning] = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
@@ -608,12 +608,12 @@ async def test_a_failed_stop_is_logged_with_its_traceback_and_the_others_still_s
     registry.admit(_run(fine, _Session(), run_id="wf_fine"))
 
     with caplog.at_level(logging.ERROR, logger=workflow_run_registry.__name__):
-        await registry.cancel_all()
+        await registry.close_all()
 
     assert len(registry) == 0
     assert fine.stdin.lines == [{"type": "cancel"}]
     [record] = [r for r in caplog.records if r.levelno == logging.ERROR]
-    assert record.getMessage() == "error cancelling workflow wf_broken"
+    assert record.getMessage() == "error closing workflow wf_broken"
     assert record.exc_info is not None and str(record.exc_info[1]) == "stdin broke"
 
 

@@ -75,6 +75,10 @@ class RunHistory:
             run_index=run_index,
         )
 
+    async def forget(self, run_ids: list[str]) -> None:
+        """Delete these stored runs, so no later turn reads them."""
+        await self._db.delete_runs(run_ids)
+
     async def close_interrupted(self, session_id: str, run_id: str, note: str) -> bool:
         """End the stored run ``run_id`` in error, with ``note`` as its
         content, when it is still paused — so a run a restart cut off

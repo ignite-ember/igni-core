@@ -1906,7 +1906,7 @@
           "type": "array"
         },
         "host_schema_version": {
-          "default": "1.19.0",
+          "default": "1.20.0",
           "description": "The host object model's schema version this backend serves, which a client passes to the extension's pages so their SDK can check it.",
           "title": "Host Schema Version",
           "type": "string"
@@ -12484,7 +12484,7 @@
               "null"
             ]
           },
-          "description": "Event details; keys depend on `type`. `agent_started` carries `prompt_preview`, the call's prompt cut at 240 characters. `agent_completed` carries `status` (`completed`, `failed` or `timeout`) and `duration_ms`; a completed call adds `result` (its answer as text, JSON for a non-string answer, cut at 240 characters), `result_length` (the whole text's length) and `result_truncated`; a failed or timed-out call adds `error`. For the final event added by igni: `status` (`completed`, `failed` or `cancelled`), `exit_code` and `synthetic`.",
+          "description": "Event details; keys depend on `type`. `agent_started` carries `prompt_preview`, the call's prompt cut at 240 characters. `agent_completed` carries `status` (`completed`, `failed` or `timeout`) and `duration_ms`; a completed call adds `result` (its answer as text, JSON for a non-string answer, cut at 240 characters), `result_length` (the whole text's length) and `result_truncated`; a failed or timed-out call adds `error`. For the final event added by igni: `status` (`completed`, `failed` or `cancelled`), `exit_code` and `synthetic`. A durable run's events carry `event_key`, the same for the same event of a continued run. `workflow_needs_attention` carries `reason` and `steps` (each with `name`, `kind`, `label` and `started_at`): the steps igni stopped during, which may or may not have happened.",
           "title": "Payload",
           "type": "object"
         },
@@ -12506,7 +12506,7 @@
           "type": "integer"
         },
         "type": {
-          "description": "Event kind, e.g. `workflow_meta`, `phase_*`, `agent_*`, `parallel_*`, `pipeline_*`, `log`, and the final `workflow_completed` or `workflow_failed`.",
+          "description": "Event kind, e.g. `workflow_meta`, `phase_*`, `agent_*`, `parallel_*`, `pipeline_*`, `log`, and the final `workflow_completed` or `workflow_failed`. A durable run may go on after its last event: `workflow_needs_attention` (it stopped until a person decides) and `workflow_failed` can be followed by `workflow_resumed`.",
           "title": "Type",
           "type": "string"
         },
@@ -12554,6 +12554,7 @@
           "enum": [
             "running",
             "cancelling",
+            "needs_attention",
             "completed",
             "failed",
             "cancelled",
@@ -12610,6 +12611,12 @@
           "description": "What the workflow does; may be empty.",
           "title": "Description",
           "type": "string"
+        },
+        "durable": {
+          "default": false,
+          "description": "Whether its runs can be continued after igni stopped (the workflow's `meta.durable`): each finished step's result is kept and not worked again.",
+          "title": "Durable",
+          "type": "boolean"
         },
         "name": {
           "description": "The workflow's name; pass it to run the workflow.",
@@ -12792,6 +12799,31 @@
       "title": "WorkflowPhaseProgress",
       "type": "object"
     },
+    "WorkflowResumeRequest": {
+      "description": "Arguments for continuing a durable workflow run.",
+      "properties": {
+        "steps": {
+          "default": [],
+          "description": "One decision for each step in the run's `uncertain`; omit when it has none.",
+          "items": {
+            "$ref": "#/defs/WorkflowStepDecision"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "workflow_run_id": {
+          "description": "Id of the run to continue.",
+          "minLength": 1,
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id"
+      ],
+      "title": "WorkflowResumeRequest",
+      "type": "object"
+    },
     "WorkflowRetryRequest": {
       "description": "Arguments for running an ended workflow run again from the top.",
       "properties": {
@@ -12862,6 +12894,12 @@
           "description": "Title of the phase it is in; null outside any phase or once ended.",
           "title": "Current Phase"
         },
+        "durable": {
+          "default": false,
+          "description": "Whether igni keeps the run's steps, so it can be continued (`resume_workflow_run`) instead of tried again from the top.",
+          "title": "Durable",
+          "type": "boolean"
+        },
         "duration_ms": {
           "anyOf": [
             {
@@ -12890,7 +12928,7 @@
         },
         "error": {
           "default": "",
-          "description": "Why a failed run failed; empty otherwise.",
+          "description": "Why a failed run failed, or why a run needs attention; empty otherwise.",
           "title": "Error",
           "type": "string"
         },
@@ -12962,10 +13000,11 @@
           "type": "integer"
         },
         "state": {
-          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end.",
+          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end. A durable run is not interrupted: igni continues it, or it is `needs_attention` until a person decides (`resume_workflow_run`).",
           "enum": [
             "running",
             "cancelling",
+            "needs_attention",
             "completed",
             "failed",
             "cancelled",
@@ -12973,6 +13012,15 @@
           ],
           "title": "State",
           "type": "string"
+        },
+        "uncertain": {
+          "default": [],
+          "description": "The steps a run that needs attention was stopped during: each may or may not have happened, and `resume_workflow_run` takes a decision about it.",
+          "items": {
+            "$ref": "#/defs/WorkflowUncertainStep"
+          },
+          "title": "Uncertain",
+          "type": "array"
         },
         "workflow_run_id": {
           "description": "Id of the run.",
@@ -13147,10 +13195,11 @@
           "type": "integer"
         },
         "state": {
-          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end.",
+          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end. A durable run is not interrupted: igni continues it, or it is `needs_attention` until a person decides (`resume_workflow_run`).",
           "enum": [
             "running",
             "cancelling",
+            "needs_attention",
             "completed",
             "failed",
             "cancelled",
@@ -13173,6 +13222,47 @@
         "last_seq"
       ],
       "title": "WorkflowRunSummary",
+      "type": "object"
+    },
+    "WorkflowStepDecision": {
+      "additionalProperties": false,
+      "description": "What a person says about a step igni stopped during.",
+      "properties": {
+        "action": {
+          "description": "`rerun` works the step again; `finished` says it did happen, with `result` as what it came to.",
+          "enum": [
+            "rerun",
+            "finished"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "result": {
+          "default": null,
+          "description": "What the step came to, given to the workflow as its result; for `finished`.",
+          "title": "Result",
+          "type": [
+            "object",
+            "array",
+            "string",
+            "number",
+            "integer",
+            "boolean",
+            "null"
+          ]
+        },
+        "step": {
+          "description": "The step's `name`, from the run's `uncertain`.",
+          "minLength": 1,
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "action"
+      ],
+      "title": "WorkflowStepDecision",
       "type": "object"
     },
     "WorkflowTurn": {
@@ -13232,6 +13322,40 @@
         }
       },
       "title": "WorkflowTurn",
+      "type": "object"
+    },
+    "WorkflowUncertainStep": {
+      "additionalProperties": false,
+      "description": "A step igni stopped during: it may or may not have happened.",
+      "properties": {
+        "kind": {
+          "description": "What the step is: `agent` or `tool`.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "description": "The workflow's own name for the call.",
+          "title": "Label",
+          "type": "string"
+        },
+        "name": {
+          "description": "The step's name within the run; decide about it by this.",
+          "title": "Name",
+          "type": "string"
+        },
+        "started_at": {
+          "description": "When its work began, in Unix epoch milliseconds.",
+          "title": "Started At",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "started_at"
+      ],
+      "title": "WorkflowUncertainStep",
       "type": "object"
     },
     "Workspace": {
@@ -13958,7 +14082,7 @@
         "by": "payload.workflow_run_id",
         "from": "args.workflow_run_id"
       },
-      "doc": "Stop a running workflow of this session.\n\n`workflow_run_id` is the run (from `run_workflow`). The\nworkflow is asked to stop, then terminated after a grace period;\nits last `workflow_event` says it was cancelled. Returns\n`cancelled: true` when a live run was stopped, `false` when\nthere was no such run or it had already ended, with the\n`workflow_run_id` asked about.",
+      "doc": "Stop a running workflow of this session.\n\n`workflow_run_id` is the run (from `run_workflow`). A durable\nrun that needs attention is ended too. The workflow is asked to stop, then terminated after a grace period;\nits last `workflow_event` says it was cancelled. Returns\n`cancelled: true` when a live run was stopped, `false` when\nthere was no such run or it had already ended, with the\n`workflow_run_id` asked about.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",
@@ -15963,6 +16087,30 @@
       "summary": "Tell this session what the client drew of a card the agent drew.",
       "timeout_seconds": 10
     },
+    "resume_workflow_run": {
+      "access": "approver",
+      "area": "workflows",
+      "args": {
+        "$ref": "#/defs/WorkflowResumeRequest"
+      },
+      "correlate": {
+        "by": "payload.workflow_run_id",
+        "from": "args.workflow_run_id"
+      },
+      "doc": "Continue a durable workflow run of this session from its last finished step.\n\n`workflow_run_id` is the run; it must be durable (`durable` in\n`get_workflow_run`) and have failed or need attention. Every step\nit finished keeps its result and is not worked again; a failed run's\nfailed step is. `steps` decides about each step in the run's\n`uncertain`, which igni stopped during: run it again, or take it as\nfinished with a `result`. To stop the run instead, cancel it.\nReturns the same `workflow_run_id` and `name`; the run's events go\non, from `workflow_resumed`. Only a person decides this: the call\nis refused for an extension, and for a program that may not answer\napprovals. Fails when a step is left undecided, the script itself\nfailed rather than a step, a secret the run names is no longer held,\nor the run was already continued.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/WorkflowRunResponse"
+      },
+      "scope": "session",
+      "streams": [
+        "push_notification:workflow_event"
+      ],
+      "summary": "Continue a durable workflow run of this session from its last finished step.",
+      "timeout_seconds": 30
+    },
     "retry_workflow_run": {
       "access": "client",
       "area": "workflows",
@@ -15973,7 +16121,7 @@
         "by": "payload.workflow_run_id",
         "from": "result.workflow_run_id"
       },
-      "doc": "Run an ended workflow run of this session again, from the top.\n\n`workflow_run_id` is the run; it must have failed, been cancelled\nor been interrupted. The new run starts with the same workflow and\ninput, and its record names the old one (`retry_of`). A run keeps\nno checkpoint: nothing the old run did is skipped or undone.\n`approvals` is the new run's policy, as `run_workflow` takes it.\nReturns the new run's `workflow_run_id` and `name`; its events\nfollow as `workflow_event` pushes. Fails when the session has no\nrun by that id, the run is still going or completed, or the\nworkflow no longer exists.",
+      "doc": "Run an ended workflow run of this session again, from the top.\n\n`workflow_run_id` is the run; it must have failed, been cancelled\nor been interrupted. The new run starts with the same workflow and\ninput, and its record names the old one (`retry_of`). Nothing the\nold run did is skipped or undone; `resume_workflow_run` continues a\ndurable run instead.\n`approvals` is the new run's policy, as `run_workflow` takes it.\nReturns the new run's `workflow_run_id` and `name`; its events\nfollow as `workflow_event` pushes. Fails when the session has no\nrun by that id, the run is still going or completed, or the\nworkflow no longer exists.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",
