@@ -8,6 +8,7 @@ on :class:`RpcHandlerContext`.
 
 from __future__ import annotations
 
+from igni_core.backend.docchain_approvals import signed_in_person
 from igni_core.backend.rpc_binding import Correlation, rpc
 from igni_core.backend.rpc_handlers.base import RpcHandler
 from igni_core.backend.schemas_workflow_runs import (
@@ -19,6 +20,12 @@ from igni_core.backend.schemas_workflow_runs import (
     WorkflowRunGetRequest,
     WorkflowRunListRequest,
     WorkflowRunSummary,
+)
+from igni_core.backend.schemas_workflow_waits import (
+    WorkflowAnswerRequest,
+    WorkflowAnswerResponse,
+    WorkflowWait,
+    WorkflowWaitListRequest,
 )
 from igni_core.backend.schemas_workflows import (
     WorkflowCancelRequest,
@@ -95,7 +102,8 @@ class WorkflowsRpcHandler(RpcHandler):
         """Stop a running workflow of this session.
 
         ``workflow_run_id`` is the run (from ``run_workflow``). A durable
-        run that needs attention is ended too. The workflow is asked to stop, then terminated after a grace period;
+        run that waits or needs attention is ended too. The workflow is asked
+        to stop, then terminated after a grace period;
         its last ``workflow_event`` says it was cancelled. Returns
         ``cancelled: true`` when a live run was stopped, ``false`` when
         there was no such run or it had already ended, with the
@@ -222,3 +230,46 @@ class WorkflowsRpcHandler(RpcHandler):
         """
         result = await self._ctx.workflows.resume(request=args, session=self._ctx.backend.session)
         return result.to_response()
+
+    @rpc(
+        RpcMethod.LIST_WORKFLOW_WAITS,
+        duration=RpcDuration.INSTANT,
+        args=WorkflowWaitListRequest,
+        scope=RpcScope.SESSION,
+    )
+    async def list_workflow_waits(self, args: WorkflowWaitListRequest) -> list[WorkflowWait]:
+        """List what this session's durable workflow runs wait for, oldest first.
+
+        Takes no arguments. Each question (``kind`` ``ask``) has its run's
+        ``workflow_run_id`` and workflow ``name``, its ``key``, ``title``,
+        whole ``body``, the ``options`` it takes and when it expires; answer
+        it with ``answer_workflow_ask``. A ``wait`` is for the time ``until``.
+        What is answered, expired or ended with its run is not listed.
+        """
+        return await self._ctx.workflows.waits(session=self._ctx.backend.session)
+
+    @rpc(
+        RpcMethod.ANSWER_WORKFLOW_ASK,
+        correlate=Correlation(by="payload.workflow_run_id", source="args.workflow_run_id"),
+        duration=RpcDuration.IO,
+        args=WorkflowAnswerRequest,
+        scope=RpcScope.SESSION,
+        streams=(PushChannel.WORKFLOW_EVENT,),
+    )
+    async def answer_workflow_ask(self, args: WorkflowAnswerRequest) -> WorkflowAnswerResponse:
+        """Answer a question a workflow run of this session put to the person.
+
+        ``workflow_run_id`` and ``key`` name the question (from
+        ``list_workflow_waits``), ``option`` is one of its ``options`` and
+        ``comment`` anything to add. The first answer is the one kept, with
+        who gave it and when, and the run goes on from it, also when it was
+        put away meanwhile; its events follow as ``workflow_event`` pushes. It
+        approves nothing else: a tool the run calls later is decided as ever.
+        Only a person answers: the call is refused for an extension, and for
+        a program that may not answer approvals. Fails when there is no such
+        question, it takes no such option, it was already answered, its time
+        has passed, or its run has ended.
+        """
+        backend = self._ctx.backend
+        by = signed_in_person(backend.settings.auth.credentials_file)() or ""
+        return await self._ctx.workflows.answer(request=args, session=backend.session, by=by)

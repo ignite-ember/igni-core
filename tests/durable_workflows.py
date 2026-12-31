@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -23,6 +24,7 @@ from agno.tools.toolkit import Toolkit
 
 from igni_core.backend.schemas_workflow_events import WorkflowEventRecord
 from igni_core.backend.schemas_workflow_runs import WorkflowRunDetail
+from igni_core.backend.schemas_workflow_waits import WorkflowAnswerRequest
 from igni_core.backend.schemas_workflows import WorkflowRunRequest
 from igni_core.backend.workflow_keeper import WorkflowKeeper
 from igni_core.backend.workflow_runner import WorkflowRunner
@@ -118,6 +120,8 @@ class Project:
         self.url = url
         self.folder = folder
         self.work = Work()
+        #: How many seconds the wall clock is ahead: a VM that slept, or a night gone by.
+        self.ahead = 0.0
         self.events: dict[str, list[Any]] = {}
         self.workflows = folder / ".igni" / "workflows"
         self.workflows.mkdir(parents=True)
@@ -128,7 +132,9 @@ class Project:
         )
 
     def store(self) -> WorkflowStore:
-        return WorkflowStore(Database(self.url, scope=self.scope))
+        return WorkflowStore(
+            Database(self.url, scope=self.scope), clock=lambda: time.time() + self.ahead
+        )
 
     def igni(self, *, gate: RunGate | None = None) -> Igni:
         return Igni(self, gate or RunGate())
@@ -183,6 +189,30 @@ class Igni:
     def records(self, run_id: str) -> list[WorkflowEventRecord]:
         return [e.payload for e in self.chat().event_log if e.payload.workflow_run_id == run_id]
 
+    async def answers(
+        self, run_id: str, key: str, option: str, comment: str = "", *, by: str = "ana"
+    ) -> None:
+        await self.runner.answer(
+            request=WorkflowAnswerRequest(
+                workflow_run_id=run_id, key=key, option=option, comment=comment
+            ),
+            session=self.chat(),
+            by=by,
+        )
+
+    async def asked(self, *keys: str) -> None:
+        """Until exactly these questions and times are waited for."""
+        for _ in range(1000):
+            if sorted(w.key for w in await self.runner.waits(session=self.chat())) == sorted(keys):
+                return
+            await asyncio.sleep(0.01)
+        pytest.fail(f"{keys} were not asked")
+
+    async def reaches(self, run_id: str, state: str) -> WorkflowRunDetail:
+        """The run once it stands at ``state`` and no process works on it."""
+        await until(lambda: self.read(run_id).state == state and not self.runner.works_on(run_id))
+        return self.read(run_id)
+
     async def rests(self, run_id: str) -> WorkflowRunDetail:
         """The run once no process works on it."""
         await until(lambda: not self.runner.works_on(run_id))
@@ -193,7 +223,8 @@ class Igni:
         registry = self.runner._registry  # noqa: SLF001 — a kill goes through no method
         tasks: list[asyncio.Future[Any]] = list(registry._supervisors.values())  # noqa: SLF001
         for run in registry.live():
-            tasks += [run._drain_task, *run._answers]  # type: ignore[list-item]  # noqa: SLF001
+            timer = [run._park_timer] if run._park_timer is not None else []  # noqa: SLF001
+            tasks += [run._drain_task, *timer, *run._answers]  # type: ignore[list-item]  # noqa: SLF001
         for task in tasks:
             task.cancel()
         for run in registry.live():

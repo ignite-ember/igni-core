@@ -27,5 +27,13 @@ class ScheduledRunHandle(ABC):
     async def abort(self, reason: str) -> ScheduledRun:
         """Stop the run now and record it failed for ``reason``."""
 
+    async def set_aside(self) -> bool:
+        """Leave the run as it is while igni stops, to be adopted by the next start.
+
+        ``True`` when the run's work goes on then: it is still ``running`` and
+        :meth:`first_stop` returns. ``False``, as for a turn, when it must be stopped.
+        """
+        return False
+
 
 __all__ = ["ScheduledRunHandle"]

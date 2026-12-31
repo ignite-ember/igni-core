@@ -68,7 +68,16 @@ class WorkflowRunRegistry:
         run = self._runs.get(workflow_run_id)
         if run is None:
             return WorkflowCancelOutcome.NOT_LIVE
-        return await run.cancel()
+        outcome = await run.cancel()
+        if run.parked:
+            await self.ended(workflow_run_id)
+        return outcome
+
+    async def ended(self, workflow_run_id: str) -> None:
+        """Wait until the live run by that id is over, when there is one."""
+        supervisor = self._supervisors.get(workflow_run_id)
+        if supervisor is not None:
+            await asyncio.wait([supervisor])
 
     async def close_all(self) -> None:
         """Close every live run at once, then wait for each to end."""

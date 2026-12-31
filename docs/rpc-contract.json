@@ -12424,6 +12424,70 @@
       "title": "WorkflowAgentCall",
       "type": "object"
     },
+    "WorkflowAnswerRequest": {
+      "description": "Arguments for answering a workflow's question.",
+      "properties": {
+        "comment": {
+          "default": "",
+          "description": "Anything to add, given to the workflow as it is written.",
+          "maxLength": 20000,
+          "title": "Comment",
+          "type": "string"
+        },
+        "key": {
+          "description": "The question's `key`, from `list_workflow_waits`.",
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "option": {
+          "description": "The answer: one of the question's `options`, as written.",
+          "title": "Option",
+          "type": "string"
+        },
+        "workflow_run_id": {
+          "description": "Id of the run that asks.",
+          "minLength": 1,
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id",
+        "key",
+        "option"
+      ],
+      "title": "WorkflowAnswerRequest",
+      "type": "object"
+    },
+    "WorkflowAnswerResponse": {
+      "additionalProperties": false,
+      "description": "The answer was taken; the run goes on.",
+      "properties": {
+        "key": {
+          "description": "The question's key.",
+          "title": "Key",
+          "type": "string"
+        },
+        "option": {
+          "description": "The answer that was taken.",
+          "title": "Option",
+          "type": "string"
+        },
+        "workflow_run_id": {
+          "description": "Id of the run that asked.",
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_run_id",
+        "key",
+        "option"
+      ],
+      "title": "WorkflowAnswerResponse",
+      "type": "object"
+    },
     "WorkflowCancelRequest": {
       "description": "Arguments for cancelling a running workflow.",
       "properties": {
@@ -12484,7 +12548,7 @@
               "null"
             ]
           },
-          "description": "Event details; keys depend on `type`. `agent_started` carries `prompt_preview`, the call's prompt cut at 240 characters. `agent_completed` carries `status` (`completed`, `failed` or `timeout`) and `duration_ms`; a completed call adds `result` (its answer as text, JSON for a non-string answer, cut at 240 characters), `result_length` (the whole text's length) and `result_truncated`; a failed or timed-out call adds `error`. For the final event added by igni: `status` (`completed`, `failed` or `cancelled`), `exit_code` and `synthetic`. A durable run's events carry `event_key`, the same for the same event of a continued run. `workflow_needs_attention` carries `reason` and `steps` (each with `name`, `kind`, `label` and `started_at`): the steps igni stopped during, which may or may not have happened.",
+          "description": "Event details; keys depend on `type`. `agent_started` carries `prompt_preview`, the call's prompt cut at 240 characters. `agent_completed` carries `status` (`completed`, `failed` or `timeout`) and `duration_ms`; a completed call adds `result` (its answer as text, JSON for a non-string answer, cut at 240 characters), `result_length` (the whole text's length) and `result_truncated`; a failed or timed-out call adds `error`. For the final event added by igni: `status` (`completed`, `failed` or `cancelled`), `exit_code` and `synthetic`. A durable run's events carry `event_key`, the same for the same event of a continued run. `workflow_needs_attention` carries `reason` and `steps` (each with `name`, `kind`, `label` and `started_at`): the steps igni stopped during, which may or may not have happened. `workflow_wait_opened` carries `key`, `kind` (`ask` or `wait`), `title`, `body` (cut at 240 characters; `body_truncated`), `options`, `opened_at`, `until` and `expires_at`; `workflow_wait_resolved` carries `key`, `kind` and `status` (`answered`, `matched`, `expired` or `cancelled`), and an answer's `option`, `comment`, `by`, `at` and `via`; `workflow_waiting` carries `waits`, the keys of those open.",
           "title": "Payload",
           "type": "object"
         },
@@ -12506,7 +12570,7 @@
           "type": "integer"
         },
         "type": {
-          "description": "Event kind, e.g. `workflow_meta`, `phase_*`, `agent_*`, `parallel_*`, `pipeline_*`, `log`, and the final `workflow_completed` or `workflow_failed`. A durable run may go on after its last event: `workflow_needs_attention` (it stopped until a person decides) and `workflow_failed` can be followed by `workflow_resumed`.",
+          "description": "Event kind, e.g. `workflow_meta`, `phase_*`, `agent_*`, `parallel_*`, `pipeline_*`, `log`, and the final `workflow_completed` or `workflow_failed`. A durable run may go on after its last event: `workflow_needs_attention` (it stopped until a person decides), `workflow_waiting` (it was put away until something it waits for comes) and `workflow_failed` can be followed by `workflow_resumed`. `workflow_wait_opened` and `workflow_wait_resolved` tell of each question or time it waits for.",
           "title": "Type",
           "type": "string"
         },
@@ -12554,6 +12618,7 @@
           "enum": [
             "running",
             "cancelling",
+            "waiting",
             "needs_attention",
             "completed",
             "failed",
@@ -12709,6 +12774,78 @@
         "text"
       ],
       "title": "WorkflowLogLine",
+      "type": "object"
+    },
+    "WorkflowOpenWait": {
+      "description": "What a durable run waits for, as its events and its report tell it.",
+      "properties": {
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it ends unanswered, in Unix epoch milliseconds; null for never.",
+          "title": "Expires At"
+        },
+        "key": {
+          "description": "The wait's name within the run; answer a question by it.",
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "description": "`ask` for a question to a person, `wait` for a time.",
+          "enum": [
+            "ask",
+            "wait"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "opened_at": {
+          "description": "When it began, in Unix epoch milliseconds.",
+          "title": "Opened At",
+          "type": "integer"
+        },
+        "options": {
+          "default": [],
+          "description": "The answers a question takes.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "title": {
+          "default": "",
+          "description": "The question; empty for a time.",
+          "title": "Title",
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The time waited for, in Unix epoch milliseconds; else null.",
+          "title": "Until"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "opened_at"
+      ],
+      "title": "WorkflowOpenWait",
       "type": "object"
     },
     "WorkflowPhase": {
@@ -13000,10 +13137,11 @@
           "type": "integer"
         },
         "state": {
-          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end. A durable run is not interrupted: igni continues it, or it is `needs_attention` until a person decides (`resume_workflow_run`).",
+          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `waiting` while a durable run is put away until a question it asked is answered or a time comes (`list_workflow_waits`); `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end. A durable run is not interrupted: igni continues it, or it is `needs_attention` until a person decides (`resume_workflow_run`).",
           "enum": [
             "running",
             "cancelling",
+            "waiting",
             "needs_attention",
             "completed",
             "failed",
@@ -13020,6 +13158,15 @@
             "$ref": "#/defs/WorkflowUncertainStep"
           },
           "title": "Uncertain",
+          "type": "array"
+        },
+        "waits": {
+          "default": [],
+          "description": "The questions and times it waits for now; `list_workflow_waits` has each question's whole text, and `answer_workflow_ask` answers one.",
+          "items": {
+            "$ref": "#/defs/WorkflowOpenWait"
+          },
+          "title": "Waits",
           "type": "array"
         },
         "workflow_run_id": {
@@ -13195,10 +13342,11 @@
           "type": "integer"
         },
         "state": {
-          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end. A durable run is not interrupted: igni continues it, or it is `needs_attention` until a person decides (`resume_workflow_run`).",
+          "description": "Where the run stands: `running`; `cancelling` once asked to stop; `waiting` while a durable run is put away until a question it asked is answered or a time comes (`list_workflow_waits`); `completed`, `failed` or `cancelled` once it ended; `interrupted` when igni stopped (a restart, a VM put away) before the run reported an end. A durable run is not interrupted: igni continues it, or it is `needs_attention` until a person decides (`resume_workflow_run`).",
           "enum": [
             "running",
             "cancelling",
+            "waiting",
             "needs_attention",
             "completed",
             "failed",
@@ -13356,6 +13504,102 @@
         "started_at"
       ],
       "title": "WorkflowUncertainStep",
+      "type": "object"
+    },
+    "WorkflowWait": {
+      "description": "One question or time a workflow run of the session waits for.",
+      "properties": {
+        "body": {
+          "default": "",
+          "description": "The question's whole text; empty for a time.",
+          "title": "Body",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it ends unanswered, in Unix epoch milliseconds; null for never.",
+          "title": "Expires At"
+        },
+        "key": {
+          "description": "The wait's name within the run; answer a question by it.",
+          "title": "Key",
+          "type": "string"
+        },
+        "kind": {
+          "description": "`ask` for a question to a person, `wait` for a time.",
+          "enum": [
+            "ask",
+            "wait"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of its workflow.",
+          "title": "Name",
+          "type": "string"
+        },
+        "opened_at": {
+          "description": "When it began, in Unix epoch milliseconds.",
+          "title": "Opened At",
+          "type": "integer"
+        },
+        "options": {
+          "default": [],
+          "description": "The answers a question takes.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Options",
+          "type": "array"
+        },
+        "title": {
+          "default": "",
+          "description": "The question; empty for a time.",
+          "title": "Title",
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The time waited for, in Unix epoch milliseconds; else null.",
+          "title": "Until"
+        },
+        "workflow_run_id": {
+          "description": "Id of the run that waits.",
+          "title": "Workflow Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "opened_at",
+        "workflow_run_id",
+        "name"
+      ],
+      "title": "WorkflowWait",
+      "type": "object"
+    },
+    "WorkflowWaitListRequest": {
+      "description": "`LIST_WORKFLOW_WAITS` params: none (`session_id` and the like are ignored).",
+      "properties": {},
+      "title": "WorkflowWaitListRequest",
       "type": "object"
     },
     "Workspace": {
@@ -13911,6 +14155,30 @@
       "summary": "Add a plugin marketplace and read its catalogue.",
       "timeout_seconds": 600
     },
+    "answer_workflow_ask": {
+      "access": "approver",
+      "area": "workflows",
+      "args": {
+        "$ref": "#/defs/WorkflowAnswerRequest"
+      },
+      "correlate": {
+        "by": "payload.workflow_run_id",
+        "from": "args.workflow_run_id"
+      },
+      "doc": "Answer a question a workflow run of this session put to the person.\n\n`workflow_run_id` and `key` name the question (from\n`list_workflow_waits`), `option` is one of its `options` and\n`comment` anything to add. The first answer is the one kept, with\nwho gave it and when, and the run goes on from it, also when it was\nput away meanwhile; its events follow as `workflow_event` pushes. It\napproves nothing else: a tool the run calls later is decided as ever.\nOnly a person answers: the call is refused for an extension, and for\na program that may not answer approvals. Fails when there is no such\nquestion, it takes no such option, it was already answered, its time\nhas passed, or its run has ended.",
+      "duration": "io",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "$ref": "#/defs/WorkflowAnswerResponse"
+      },
+      "scope": "session",
+      "streams": [
+        "push_notification:workflow_event"
+      ],
+      "summary": "Answer a question a workflow run of this session put to the person.",
+      "timeout_seconds": 30
+    },
     "approve_plan": {
       "access": "approver",
       "area": "plan",
@@ -14082,7 +14350,7 @@
         "by": "payload.workflow_run_id",
         "from": "args.workflow_run_id"
       },
-      "doc": "Stop a running workflow of this session.\n\n`workflow_run_id` is the run (from `run_workflow`). A durable\nrun that needs attention is ended too. The workflow is asked to stop, then terminated after a grace period;\nits last `workflow_event` says it was cancelled. Returns\n`cancelled: true` when a live run was stopped, `false` when\nthere was no such run or it had already ended, with the\n`workflow_run_id` asked about.",
+      "doc": "Stop a running workflow of this session.\n\n`workflow_run_id` is the run (from `run_workflow`). A durable\nrun that waits or needs attention is ended too. The workflow is asked\nto stop, then terminated after a grace period;\nits last `workflow_event` says it was cancelled. Returns\n`cancelled: true` when a live run was stopped, `false` when\nthere was no such run or it had already ended, with the\n`workflow_run_id` asked about.",
       "duration": "io",
       "may_stream": [],
       "reply": "rpc_response",
@@ -15578,6 +15846,28 @@
       "scope": "session",
       "streams": [],
       "summary": "List this session's workflow runs, newest first.",
+      "timeout_seconds": 10
+    },
+    "list_workflow_waits": {
+      "access": "client",
+      "area": "workflows",
+      "args": {
+        "$ref": "#/defs/WorkflowWaitListRequest"
+      },
+      "correlate": null,
+      "doc": "List what this session's durable workflow runs wait for, oldest first.\n\nTakes no arguments. Each question (`kind` `ask`) has its run's\n`workflow_run_id` and workflow `name`, its `key`, `title`,\nwhole `body`, the `options` it takes and when it expires; answer\nit with `answer_workflow_ask`. A `wait` is for the time `until`.\nWhat is answered, expired or ended with its run is not listed.",
+      "duration": "instant",
+      "may_stream": [],
+      "reply": "rpc_response",
+      "result": {
+        "items": {
+          "$ref": "#/defs/WorkflowWait"
+        },
+        "type": "array"
+      },
+      "scope": "session",
+      "streams": [],
+      "summary": "List what this session's durable workflow runs wait for, oldest first.",
       "timeout_seconds": 10
     },
     "list_workflows": {

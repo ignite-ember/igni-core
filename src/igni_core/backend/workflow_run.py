@@ -9,6 +9,10 @@ A durable run (``meta.durable``) has a :class:`WorkflowCheckpoint` too: its
 steps are kept as they go, closing igni leaves it where it is for the next
 igni to continue, and what it cannot go on from by itself ends the process,
 not the run (``workflow_needs_attention``).
+
+While all its script is blocked on is waits (``ask()``, ``waitFor()``), the run
+needs no process: after :data:`PARK_AFTER_SECONDS` it is put away, its process
+and with it its busy lease gone, and continued once a wait is settled.
 """
 
 from __future__ import annotations
@@ -23,8 +27,11 @@ from typing import TYPE_CHECKING
 from igni_core.backend.schemas_workflow_events import (
     AgentRequestEvent,
     AgentResponseMessage,
+    ParkableEvent,
     TimerRequestEvent,
     ToolRequestEvent,
+    WaitRequestEvent,
+    WaitRequestPayload,
     WorkflowAttentionPayload,
     WorkflowCompletedEvent,
     WorkflowEventRecord,
@@ -32,8 +39,11 @@ from igni_core.backend.schemas_workflow_events import (
     WorkflowHaltedEvent,
     WorkflowRuntimeEvent,
     WorkflowUncertainStep,
+    WorkflowWaitingPayload,
+    WorkflowWaitOpenedPayload,
 )
 from igni_core.backend.schemas_workflow_runs import LOG_LINES_KEPT
+from igni_core.backend.schemas_workflow_waits import WaitReply
 from igni_core.backend.schemas_workflows import (
     WorkflowCancelOutcome,
     WorkflowRunIdentity,
@@ -44,11 +54,12 @@ from igni_core.backend.workflow_checkpoint import WorkflowCheckpoint
 from igni_core.backend.workflow_hitl import WorkflowApprovalRelay
 from igni_core.backend.workflow_runtime_process import WorkflowRuntimeProcess
 from igni_core.backend.workflow_tool_bridge import WorkflowToolBridge
-from igni_core.core.activity import background
+from igni_core.core.activity import ActivityRegistry, background
 from igni_core.core.config.group_policy.gate import RunGate
 from igni_core.core.session.event_log_schema import WorkflowEventDraft
 from igni_core.core.workflows.records import DurableRunState, StepStart
 from igni_core.core.workflows.store import StaleClaimError, WorkflowSaveError
+from igni_core.core.workflows.waits import WaitRecord
 
 if TYPE_CHECKING:
     from igni_core.backend.push_bridge import PushNotificationBridge
@@ -60,6 +71,9 @@ logger = logging.getLogger(__name__)
 #: How long :meth:`WorkflowRun.finish` waits for the drain to read the
 #: last lines once the process has exited.
 DRAIN_FLUSH_SECONDS = 2.0
+
+#: How long a run that only waits keeps its process, in case what it waits for comes at once.
+PARK_AFTER_SECONDS = 30.0
 
 
 class WorkflowEventSink:
@@ -161,6 +175,16 @@ class WorkflowRun:
         self._closing = False
         #: Another igni has the run, or it could not be let go: say nothing more about it.
         self._lost = False
+        #: The waits the script is blocked on, by key.
+        self._waiting: dict[str, WaitRequestPayload] = {}
+        #: Whether waits are all it is blocked on, and since which change of that.
+        self._parkable = False
+        self._idle_round = 0
+        self._park_timer: asyncio.Future[None] | None = None
+        self._parked = False
+        # Opening a wait, telling the script what one came to, and putting the run
+        # away or stopping it happen one at a time.
+        self._waits_lock = asyncio.Lock()
 
     @classmethod
     def for_session(
@@ -211,6 +235,11 @@ class WorkflowRun:
         return self._phase
 
     @property
+    def parked(self) -> bool:
+        """Whether it was put away while it waits, and its process is only going down."""
+        return self._parked
+
+    @property
     def started_at(self) -> int:
         """When the run was admitted, in Unix epoch milliseconds."""
         return self._started_at
@@ -250,6 +279,12 @@ class WorkflowRun:
                     continue
                 if isinstance(event, TimerRequestEvent):
                     self._start_answer("timer", event.payload.id, self._answer_timer(event))
+                    continue
+                if isinstance(event, WaitRequestEvent):
+                    self._start_answer("wait", event.payload.id, self._open_wait(event.payload))
+                    continue
+                if isinstance(event, ParkableEvent):
+                    self._note_parkable(event.payload.parkable)
                     continue
                 if isinstance(event, WorkflowHaltedEvent):
                     await self._stop_for_attention(event.payload.reason)
@@ -328,6 +363,102 @@ class WorkflowRun:
                 self._identity.workflow_run_id,
             )
 
+    # ── Waiting ───────────────────────────────────────────────────
+
+    @property
+    def _is_going(self) -> bool:
+        """Whether the script is there to be told anything."""
+        return not (
+            self._parked
+            or self._closing
+            or self._attention
+            or self._phase is not WorkflowRunPhase.RUNNING
+            or self._process.returncode is not None
+        )
+
+    async def _open_wait(self, asked: WaitRequestPayload) -> None:
+        """Keep a wait and tell the windows of it, or go on at once from one settled meanwhile."""
+        checkpoint = self._checkpoint
+        async with self._waits_lock:
+            if checkpoint is None or not self._is_going:
+                return
+            try:
+                wait = await checkpoint.open_wait(asked.step, asked.request)
+            except WorkflowSaveError as exc:
+                await self._stop_unsaved(exc)
+                return
+            self._waiting[asked.step.name] = asked
+            await self._sink.publish(
+                WorkflowEventRecord.added(
+                    self._identity,
+                    "workflow_wait_opened",
+                    WorkflowWaitOpenedPayload.opened(asked.id, wait),
+                )
+            )
+            if not wait.is_open:
+                await self._tell_wait(wait)
+        # Whoever keeps the time looks at when the next wait is due.
+        ActivityRegistry.shared().rearm()
+
+    async def wait_settled(self, name: str) -> bool:
+        """Tell the script what its wait ``name`` came to; ``False`` when it is not there to hear."""
+        async with self._waits_lock:
+            if self._checkpoint is None or not self._is_going:
+                return False
+            # One the script has not reached again yet is read when it does.
+            if name in self._waiting:
+                wait = await self._checkpoint.wait(name)
+                if wait is not None and not wait.is_open:
+                    await self._tell_wait(wait)
+            return True
+
+    async def _tell_wait(self, wait: WaitRecord) -> None:
+        asked = self._waiting.pop(wait.name)
+        # The script goes on: it says anew when it only waits again.
+        self._note_parkable(False)
+        await self._reply(asked.step, WaitReply.of(asked.id, wait))
+
+    def _note_parkable(self, parkable: bool) -> None:
+        self._parkable = parkable
+        self._idle_round += 1
+        if self._park_timer is not None:
+            self._park_timer.cancel()
+            self._park_timer = None
+        if parkable and self._checkpoint is not None:
+            self._park_timer = background.daemon(
+                self._time_parking(self._idle_round),
+                name=f"workflow-park-{self._identity.workflow_run_id}",
+            )
+
+    async def _time_parking(self, idle_round: int) -> None:
+        await asyncio.sleep(PARK_AFTER_SECONDS)
+        # From here on it is not to be cancelled: what is written must be known.
+        self._park_timer = None
+        async with self._waits_lock:
+            if idle_round == self._idle_round and self._is_going:
+                await self._park()
+        if self._parked:
+            await self._process.kill()
+        elif idle_round == self._idle_round and self._is_going:
+            # A wait was settled but not told yet, or is still being kept: look again.
+            self._note_parkable(True)
+
+    async def _park(self) -> None:
+        """Put the run away, unless a wait was settled this very moment. Holds the waits lock."""
+        if self._checkpoint is None:
+            return
+        # Said before it is so: an igni that dies in between leaves the row
+        # running, and the run is continued and says it waits again.
+        await self._sink.publish(
+            WorkflowEventRecord.added(
+                self._identity, "workflow_waiting", WorkflowWaitingPayload(waits=[*self._waiting])
+            )
+        )
+        try:
+            self._parked = await self._checkpoint.park()
+        except WorkflowSaveError as exc:
+            await self._stop_unsaved(exc)
+
     # ── Stopping ──────────────────────────────────────────────────
 
     async def _stop_unsaved(self, exc: WorkflowSaveError) -> None:
@@ -347,14 +478,20 @@ class WorkflowRun:
         if self._checkpoint is None:
             await self.cancel()
             return
-        self._closing = True
+        async with self._waits_lock:
+            if self._parkable and self._is_going:
+                await self._park()
+            self._closing = True
         await self._process.kill()
 
     async def cancel(self) -> WorkflowCancelOutcome:
-        """Stop the run, unless its process has already exited."""
+        """Stop the run, unless its process has already exited or it was put away."""
         if self._process.returncode is not None:
             return WorkflowCancelOutcome.ALREADY_EXITED
-        self._transition_to(WorkflowRunPhase.CANCELLING)
+        async with self._waits_lock:
+            if self._parked:
+                return WorkflowCancelOutcome.NOT_LIVE
+            self._transition_to(WorkflowRunPhase.CANCELLING)
         await self._process.stop()
         return WorkflowCancelOutcome.CANCELLED
 
@@ -366,7 +503,10 @@ class WorkflowRun:
                 await asyncio.wait_for(self._drain_task, timeout=DRAIN_FLUSH_SECONDS)
         if self._checkpoint is not None:
             await self._stop_answers()
-            await self._settle_durable(self._checkpoint, exit_code)
+            async with self._waits_lock:
+                self._note_parkable(False)
+                if not self._parked:
+                    await self._settle_durable(self._checkpoint, exit_code)
         elif not self._phase.is_terminal:
             # Exited without a terminal event: crashed, killed, or cancelled.
             self._transition_to(self._exit_phase(exit_code))

@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from igni_core.core.sandbox_approvals.enums import ApprovalsMode
+from igni_core.core.workflows.waits import WAIT_KINDS
 
 #: How a durable run is recorded and replayed. An igni that reads another
 #: number leaves the run alone: raise it when a replay of an older run would
@@ -118,9 +119,14 @@ class StepRecord(StepStart):
         return StepCall.of(self.name, self.attempt).call_id
 
     @property
+    def is_waiting(self) -> bool:
+        """Whether it waits, for a person or a time, and does no work."""
+        return self.state is StepState.STARTED and self.kind in WAIT_KINDS
+
+    @property
     def is_uncertain(self) -> bool:
         """Cut off, and only a person can say whether it may be worked again."""
-        return self.state is StepState.STARTED and (
+        return (self.state is StepState.STARTED and not self.is_waiting) and (
             self.on_interrupted != "rerun" or self.attempt >= MAX_ATTEMPTS
         )
 

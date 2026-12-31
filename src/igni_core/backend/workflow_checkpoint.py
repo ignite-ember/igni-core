@@ -22,6 +22,7 @@ from igni_core.core.workflows.records import (
     StepStart,
 )
 from igni_core.core.workflows.store import WorkflowStore
+from igni_core.core.workflows.waits import WaitRecord, WaitRequest
 
 
 class WorkflowCheckpoint:
@@ -40,6 +41,18 @@ class WorkflowCheckpoint:
 
     async def begin(self, step: StepStart) -> None:
         await self._store.begin(self._run.workflow_run_id, self._run.claim, step)
+
+    async def open_wait(self, step: StepStart, request: WaitRequest) -> WaitRecord:
+        return await self._store.open_wait(
+            self._run.workflow_run_id, self._run.claim, step, request
+        )
+
+    async def wait(self, name: str) -> WaitRecord | None:
+        return await self._store.wait(self._run.workflow_run_id, name)
+
+    async def park(self) -> bool:
+        """Let the run go while it only waits; ``False`` when it can go on after all."""
+        return await self._store.park(self._run.workflow_run_id, self._run.claim)
 
     async def finish(
         self,

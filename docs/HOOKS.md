@@ -685,6 +685,53 @@ starts at the first that did not finish. `if`, loops, `parallel()` and
   and the names of its secrets. One the VM no longer holds stops the run by
   name. A run's steps are deleted with its session.
 
+**Waiting in a durable workflow.** `ask()` puts a question to a person and
+`waitFor()` waits for a time, for minutes or for months. What is waited for is
+kept in igni's database. Once a run has only waited for 30 seconds igni ends
+its process, so a cloud VM may be suspended; the run is `waiting`, and goes on
+when the answer or the time comes, also after a restart.
+
+```js
+export const meta = { name: 'weekly', description: 'Files the weekly review', durable: true }
+const draft = await agent('Write the weekly review', { key: 'draft' })
+const decision = await ask({
+  key: 'approve',
+  title: 'File the weekly review?',
+  body: draft,
+  options: ['approve', 'reject'],
+  timeoutSeconds: 2 * 24 * 3600,
+  onExpire: 'return',
+})
+if (decision.option !== 'approve') return { filed: false, why: decision.comment }
+await waitFor({ key: 'monday', until: '2027-01-04T09:00:00+01:00' })
+```
+
+- **`ask({ key, title, body, options, timeoutSeconds, onExpire })`** gives
+  `{ status, option, comment, by, via, at }`. `options` are 1 to 6 words
+  (`approve` and `reject` when left out). `timeoutSeconds` is a day when left
+  out. `onExpire` is required: `'return'` gives `status: 'expired'` with no
+  `option`, and `'fail'` fails the run. **Nobody answering is never an
+  approval**: test for the option you need, not for the absence of a refusal.
+- **`waitFor({ key, until })`** waits for a time, written with its offset, and
+  gives `{ status: 'matched', index, payload }`. `any: [{ until }, ...]`
+  matches the first that comes. `timeoutSeconds` with `onExpire` gives up
+  before.
+- **A person answers** in igni's window (`list_workflow_waits`,
+  `answer_workflow_ask`), or a program they let approve does. An agent and an
+  extension cannot. The first answer is kept, with who gave it; a later one is
+  told so. `comment` is text a person typed: a prompt it is put in should
+  treat it as data.
+- **An answer approves only the question.** A tool the run calls afterwards is
+  approved as ever.
+- **A run is put away only when it does nothing else.** An `agent()` in another
+  lane, a running `setTimeout` or an agent's own approval keeps its process,
+  and the VM, awake.
+- **Times are the wall clock's.** igni asks for a suspended VM to be woken for
+  the next one. On a desktop nothing wakes a closed igni: what came due
+  meanwhile is settled when it opens.
+- **Continuing a failed run** asks again what expired or was still open when it
+  failed.
+
 **A schema the provider does not take.** igni sends the schema as it is
 written and never rewrites it: adding a keyword would change what the model
 is asked for and what it may answer. So a schema the provider's structured

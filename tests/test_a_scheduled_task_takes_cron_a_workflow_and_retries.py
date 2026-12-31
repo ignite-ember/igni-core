@@ -14,7 +14,10 @@ from typing import Any
 
 import pytest
 
+from igni_core.backend import workflow_run
+from igni_core.backend.schemas_workflow_waits import WorkflowAnswerRequest
 from igni_core.backend.server_scheduler import SchedulerController
+from igni_core.core.activity import ActivityRegistry
 from igni_core.core.config.models import ModelRegistry
 from igni_core.core.scheduler.cron import CronSchedule
 from igni_core.core.scheduler.db_models import ScheduledTaskModel
@@ -394,6 +397,94 @@ async def test_a_task_starts_its_workflow_and_its_run_ends_as_the_workflow_did(r
     )
     assert detail.args == {"items": [1, 2, 3]} and detail.state == "completed"
     await rig.status_of(task, TaskStatus.completed)
+
+
+def _asks(rig: Rig) -> None:
+    (rig.project / ".igni" / "workflows" / "asks.mjs").write_text(
+        'export const meta = { name: "asks", description: "Asks", durable: true }\n'
+        "const said = await ask({ key: 'ok', title: 'Go on?', onExpire: 'fail' })\n"
+        "return { option: said.option }\n"
+    )
+
+
+async def _answer(rig: Rig, run: ScheduledRun) -> None:
+    runtime = rig.runtime(run.session_id)
+    assert runtime.workflows is not None
+    await runtime.workflows.answer(
+        request=WorkflowAnswerRequest(
+            workflow_run_id=run.workflow_run_id, key="ok", option="approve"
+        ),
+        session=runtime.backend.session,
+        by="ana",
+    )
+
+
+async def test_a_run_whose_workflow_waits_is_waiting_and_ends_with_its_answer(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(workflow_run, "PARK_AFTER_SECONDS", 0.1)
+    _asks(rig)
+    task = await _scheduled(rig, "asks")
+
+    waiting = await rig.run_of(task, RunOutcome.WAITING)
+    assert waiting.give_up_at is None, "the question has its own time to expire"
+    assert not rig.runtime(waiting.session_id).workflows.has_live_runs()  # type: ignore[union-attr]
+
+    await _answer(rig, waiting)
+    done = await rig.run_of(task)
+    assert (done.run_id, done.detail) == (waiting.run_id, '{"option": "approve"}')
+    await rig.status_of(task, TaskStatus.completed)
+
+
+@pytest.mark.parametrize("park_after", [0.1, 30])
+async def test_a_run_whose_workflow_waits_goes_on_after_igni_starts_again(
+    tmp_path: Path, brain: Brain, monkeypatch: pytest.MonkeyPatch, park_after: float
+) -> None:
+    """With the longer wait igni stops while the run still counts as working."""
+    monkeypatch.setattr(workflow_run, "PARK_AFTER_SECONDS", park_after)
+    first = Rig(tmp_path)
+    (first.project / ".igni" / "workflows").mkdir(parents=True)
+    _asks(first)
+    await first.start()
+    task = await _scheduled(first, "asks", recurrence="every 1 days")
+    wanted = RunOutcome.WAITING if park_after < 1 else RunOutcome.RUNNING
+    left = await first.run_of(task, wanted)
+    if wanted is RunOutcome.RUNNING:
+
+        async def named() -> ScheduledRun | None:
+            run = await first.run_of(task, wanted)
+            return run if run.workflow_run_id else None
+
+        left = await eventually(named)
+        runtime = first.runtime(left.session_id)
+        assert runtime.workflows is not None
+
+        async def asked() -> Any:
+            return await runtime.workflows.waits(session=runtime.backend.session)
+
+        await eventually(asked)
+    await first.stop()
+    ActivityRegistry.reset_shared()
+
+    again = await Rig(tmp_path).start()
+    try:
+
+        async def loaded() -> bool:
+            assert again.orchestrator is not None
+            return again.orchestrator.pool.find(left.session_id) is not None
+
+        await eventually(loaded)
+        waiting = await again.run_of(task, RunOutcome.WAITING)
+        await _answer(again, waiting)
+        done = await again.run_of(task)
+        assert (done.run_id, done.detail) == (left.run_id, '{"option": "approve"}')
+        await again.status_of(task, TaskStatus.completed)
+        series = [
+            t for t in await again.tasks.get_all(include_done=True) if t.series_id == task.series_id
+        ]
+        assert len(series) == 2, "the next occurrence is made, and made once"
+    finally:
+        await again.stop()
 
 
 async def test_a_failed_workflow_is_tried_again_and_the_retry_names_the_run_it_follows(

@@ -5,6 +5,12 @@ was put away — is continued: at start, and later when another igni that shared
 the database lets one go. While this igni works on a run it moves the run's
 heartbeat, so no other takes it (``core/workflows/owner.py``).
 
+It keeps the time of what the runs wait for, too: a wait whose time has passed
+is settled by the wall clock, and a run put away goes on once a wait of its is
+settled. It tells the platform when the next is due, so a suspended VM is
+woken for it; on a desktop nothing wakes a closed igni, and what is overdue is
+settled when it opens.
+
 The project's own database is looked at, and that of every loaded session, for
 one that works in another folder.
 """
@@ -15,12 +21,14 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, ClassVar
 
 from igni_core.core.activity import ActivityRegistry, BusyKind, background
 from igni_core.core.workflows.owner import AbandonedRuns
 from igni_core.core.workflows.records import DurableRun, DurableRunState
 from igni_core.core.workflows.store import WorkflowStore
+from igni_core.core.workflows.waits import WaitRecord
 
 if TYPE_CHECKING:
     from igni_core.backend.session_orchestrator import SessionOrchestrator
@@ -35,6 +43,8 @@ class WorkflowKeeper:
     HOLDER: ClassVar[str] = "workflows"
     #: How often it looks, whatever else happens; well within ``owner.SILENCE_SECONDS``.
     INTERVAL_SECONDS: ClassVar[float] = 15.0
+    #: The least time between two looks nobody asked for.
+    SHORTEST_SECONDS: ClassVar[float] = 0.2
 
     def __init__(
         self,
@@ -50,6 +60,8 @@ class WorkflowKeeper:
         self._forgetting: set[str] = set()
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
+        #: When the next wait is due, in Unix milliseconds.
+        self._next_due: int | None = None
 
     def start(self) -> None:
         if self._task is None:
@@ -60,6 +72,7 @@ class WorkflowKeeper:
     async def stop(self) -> None:
         """Before the sessions close: nothing it would start could end well."""
         ActivityRegistry.shared().off_rearm(self.kick)
+        ActivityRegistry.shared().wake(self.HOLDER, None)
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
@@ -76,8 +89,10 @@ class WorkflowKeeper:
                 await self.look()
             except Exception:  # noqa: BLE001 — the loop outlives any one round
                 logger.exception("looking after the workflow runs failed")
+                # What was due may be due still: tried again in a while, not at once.
+                self._next_due = None
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._wake.wait(), timeout=self.INTERVAL_SECONDS)
+                await asyncio.wait_for(self._wake.wait(), timeout=self._next_look())
             self._wake.clear()
 
     async def look(self) -> None:
@@ -88,6 +103,29 @@ class WorkflowKeeper:
             await store.beat(run.workflow_run_id for run in running if self._works_on(run))
             for run in self._abandoned(store, running):
                 await self._recover(run)
+            await store.settle_due()
+            for run, wait in await store.settled_waits():
+                await self._go_on(run, wait)
+        await self._publish_wake()
+
+    def _next_look(self) -> float:
+        """Seconds to the next look: the next wait's time, at most :attr:`INTERVAL_SECONDS`."""
+        if self._next_due is None:
+            return self.INTERVAL_SECONDS
+        until = (self._next_due - self._store.now_ms()) / 1000
+        return max(self.SHORTEST_SECONDS, min(self.INTERVAL_SECONDS, until))
+
+    async def _publish_wake(self) -> None:
+        """Ask for a suspended VM to be woken when the next wait is due; withdrawn when none is."""
+        due = [at for store in self._stores() if (at := await store.next_due()) is not None]
+        self._next_due = min(due, default=None)
+        ActivityRegistry.shared().wake(
+            self.HOLDER,
+            datetime.fromtimestamp(self._next_due / 1000, UTC)
+            if self._next_due is not None
+            else None,
+            "a workflow's wait is due",
+        )
 
     def _stores(self) -> list[WorkflowStore]:
         stores = {self._store.key: self._store}
@@ -106,6 +144,23 @@ class WorkflowKeeper:
     def _abandoned(self, store: WorkflowStore, running: list[DurableRun]) -> list[DurableRun]:
         watch = self._watches.setdefault(store.key, self._new_watch(store))
         return [run for run in running if watch.is_abandoned(run, live_here=self._works_on(run))]
+
+    async def _go_on(self, run: DurableRun, wait: WaitRecord) -> None:
+        """Have ``run`` hear that ``wait`` was settled, wherever this igni can."""
+        if run.state is DurableRunState.RUNNING and not self._works_on(run):
+            # Another igni works on it and tells it, or it is still to be recovered.
+            return
+        with ActivityRegistry.shared().hold(
+            BusyKind.BACKGROUND, self.HOLDER, "continuing a workflow"
+        ):
+            try:
+                runtime = await self._orchestrator.pool.get_or_create(run.session_id)
+                if runtime.workflows is not None:
+                    await runtime.workflows.go_on(
+                        run.workflow_run_id, wait.name, runtime.backend.session
+                    )
+            except Exception:  # noqa: BLE001 — one run's failure leaves the others to continue
+                logger.exception("continuing workflow run %s failed", run.workflow_run_id)
 
     async def _recover(self, run: DurableRun) -> None:
         # Busy while it does: a VM woken for the run is not put away again before it goes on.

@@ -7,10 +7,13 @@ admits the resulting :class:`WorkflowRun` to a
 :class:`WorkflowRunRegistry`, which keeps it until it ends. A workflow whose
 ``meta`` says ``durable`` is kept step by step in a :class:`WorkflowStore`, and
 :meth:`WorkflowRunner.resume` and :meth:`WorkflowRunner.recover` continue it.
+What such a run waits for is answered with :meth:`WorkflowRunner.answer`, and
+:meth:`WorkflowRunner.go_on` continues it once a wait is settled.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -31,7 +34,13 @@ from igni_core.backend.schemas_workflow_runs import (
     WorkflowResumeRequest,
     WorkflowRetryRequest,
     WorkflowRunDetail,
+    WorkflowRunState,
     WorkflowRunSummary,
+)
+from igni_core.backend.schemas_workflow_waits import (
+    WorkflowAnswerRequest,
+    WorkflowAnswerResponse,
+    WorkflowWait,
 )
 from igni_core.backend.schemas_workflows import (
     WorkflowCancelOutcome,
@@ -58,6 +67,7 @@ from igni_core.core.shell_secrets.use_report import SecretUseReporter
 from igni_core.core.workflows.owner import RunOwner
 from igni_core.core.workflows.records import DurableRun, DurableRunState, StepRecord, StepState
 from igni_core.core.workflows.store import WorkflowSaveError, WorkflowStore
+from igni_core.core.workflows.waits import WaitAnswer, WaitRecord, WaitState
 
 if TYPE_CHECKING:
     from igni_core.backend.push_bridge import PushNotificationBridge
@@ -98,6 +108,9 @@ class WorkflowRunner:
         self._store = store
         # Durable runs being started or continued, whose process is not up yet.
         self._starting: set[str] = set()
+        # The runs being told that a wait of theirs was settled.
+        self._going_on: set[asyncio.Task[None]] = set()
+        self._closed = False
 
     @classmethod
     def for_project(
@@ -142,14 +155,14 @@ class WorkflowRunner:
         """Whether the run is live here, or about to be."""
         return workflow_run_id in self._registry or workflow_run_id in self._starting
 
-    def goes_on(self, *, session: Session, workflow_run_id: str) -> bool:
-        """Whether the run is live here, or durable and to be continued by itself."""
-        if self.works_on(workflow_run_id):
-            return True
+    def state_of(self, *, session: Session, workflow_run_id: str) -> WorkflowRunState | None:
+        """Where a run of ``session`` stands; ``None`` when it has no such run."""
+        if workflow_run_id in self._starting:
+            return "running"
         try:
-            return self._reader.get(session, workflow_run_id).state == "running"
+            return self._reader.get(session, workflow_run_id).state
         except LookupError:
-            return False
+            return None
 
     async def run(
         self, *, request: WorkflowRunRequest, session: Session, retry_of: str = ""
@@ -364,6 +377,91 @@ class WorkflowRunner:
         logger.info("continuing workflow run %s of %s", run.workflow_run_id, run.session_id)
         return await self._continue(run, session, self._store)
 
+    def outlives_igni(self, *, session: Session, workflow_run_id: str) -> bool:
+        """Whether the run is durable and not over, so that the next start goes on with it."""
+        try:
+            run = self._reader.get(session, workflow_run_id)
+        except LookupError:
+            return False
+        return run.durable and run.state in {"running", "waiting", "needs_attention"}
+
+    # ── What a run waits for ──────────────────────────────────────
+
+    async def waits(self, *, session: Session) -> list[WorkflowWait]:
+        """What the durable runs of ``session`` wait for, oldest first."""
+        if self._store is None:
+            return []
+        return [
+            WorkflowWait.of_run(run, wait)
+            for run, wait in await self._store.open_waits(session.session_id)
+        ]
+
+    async def answer(
+        self, *, request: WorkflowAnswerRequest, session: Session, by: str
+    ) -> WorkflowAnswerResponse:
+        """Take a person's answer and let the run go on; ``ValueError`` when it is not taken.
+
+        The answer is kept before anything goes on from it, and only the first is.
+        """
+        run_id, key = request.workflow_run_id, request.key
+        store = self._store
+        run = await store.get(run_id) if store is not None else None
+        wait = await store.wait(run_id, key) if store is not None and run is not None else None
+        if (
+            store is None
+            or run is None
+            or wait is None
+            or run.session_id != session.session_id
+            or wait.request.kind != "ask"
+        ):
+            raise ValueError(f"workflow run {run_id} of this session asks no question {key!r}")
+        if request.option not in wait.request.options:
+            raise ValueError(
+                f"{request.option!r} is no answer to {key!r}: it takes "
+                + ", ".join(repr(option) for option in wait.request.options)
+            )
+        answer = WaitAnswer(option=request.option, comment=request.comment)
+        if not await store.answer(run_id, key, answer, by=by, via="window"):
+            raise ValueError(self._too_late(await store.wait(run_id, key), key))
+        # Busy until the run is, so a VM is not put away between the two.
+        task = BackgroundTasks.shared().start(
+            self._heard(run_id, key, session),
+            holder=f"workflow:{run_id}",
+            reason="continuing a workflow",
+        )
+        self._going_on.add(task)
+        task.add_done_callback(self._going_on.discard)
+        return WorkflowAnswerResponse(workflow_run_id=run_id, key=key, option=request.option)
+
+    @staticmethod
+    def _too_late(wait: WaitRecord | None, key: str) -> str:
+        if wait is None or wait.state is WaitState.CANCELLED:
+            return f"the run that asked {key!r} has ended"
+        if wait.state is WaitState.RESOLVED:
+            option = wait.answer.option if wait.answer is not None else ""
+            by = f" by {wait.answered_by}" if wait.answered_by else ""
+            return f"{key!r} is already answered: {option!r}{by}"
+        return f"the time to answer {key!r} has passed"
+
+    async def _heard(self, workflow_run_id: str, key: str, session: Session) -> None:
+        try:
+            await self.go_on(workflow_run_id, key, session)
+        except Exception:  # noqa: BLE001 — the answer is kept: whoever keeps the time tries again
+            logger.exception("continuing workflow run %s failed", workflow_run_id)
+
+    async def go_on(self, workflow_run_id: str, key: str, session: Session) -> None:
+        """Go on from the wait ``key``, which was settled: the live script hears it, or is started."""
+        live = self._registry.get(workflow_run_id)
+        if live is not None:
+            if await live.wait_settled(key) or not live.parked:
+                return
+            await self._registry.ended(workflow_run_id)
+        if self._store is None or self._closed or self._gate.reason:
+            return
+        run = await self._store.get(workflow_run_id)
+        if run is not None and run.state is DurableRunState.WAITING:
+            await self._continue(run, session, self._store)
+
     async def _continue(
         self,
         run: DurableRun,
@@ -533,4 +631,9 @@ class WorkflowRunner:
 
     async def close(self) -> None:
         """End every live run, a durable one excepted: it stops where it is, to be continued."""
+        self._closed = True
+        going_on = list(self._going_on)
+        for task in going_on:
+            task.cancel()
+        await asyncio.gather(*going_on, return_exceptions=True)
         await self._registry.close_all()

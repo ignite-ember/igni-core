@@ -36,6 +36,7 @@ from pydantic import (
 
 from igni_core.backend.schemas_workflows import WorkflowMeta, WorkflowRunIdentity, WorkflowRunPhase
 from igni_core.core.workflows.records import DurableRun, StepRecord, StepStart
+from igni_core.core.workflows.waits import WaitRecord, WaitRequest
 from igni_core.protocol.json_value import WireJson
 
 #: Per-agent timeout. 10 minutes matches ClaudeCode's default for one-shot
@@ -149,6 +150,20 @@ class TimerRequestPayload(_RuntimePayload):
     step: StepStart
 
 
+class WaitRequestPayload(_RuntimePayload):
+    """An ``ask()`` or ``waitFor()`` a durable run's script is blocked on, for days if need be."""
+
+    id: str
+    step: StepStart
+    request: WaitRequest
+
+
+class ParkablePayload(_RuntimePayload):
+    """Whether everything the script is blocked on is a wait."""
+
+    parkable: bool
+
+
 class WorkflowHaltedPayload(_RuntimePayload):
     """Why a durable run cannot go on from what was saved."""
 
@@ -205,6 +220,14 @@ class TimerRequestEvent(_TypedPayloadEvent[TimerRequestPayload]):
     type: Literal["timer_request"] = "timer_request"
 
 
+class WaitRequestEvent(_TypedPayloadEvent[WaitRequestPayload]):
+    type: Literal["wait_request"] = "wait_request"
+
+
+class ParkableEvent(_TypedPayloadEvent[ParkablePayload]):
+    type: Literal["parkable"] = "parkable"
+
+
 class WorkflowHaltedEvent(_TypedPayloadEvent[WorkflowHaltedPayload]):
     type: Literal["workflow_halted"] = "workflow_halted"
 
@@ -249,6 +272,8 @@ _TAGS = {
     "agent_request": "agent_request",
     "tool_request": "tool_request",
     "timer_request": "timer_request",
+    "wait_request": "wait_request",
+    "parkable": "parkable",
     "workflow_halted": "halted",
     "workflow_completed": "completed",
     "workflow_failed": "failed",
@@ -268,6 +293,8 @@ WorkflowRuntimeEvent = Annotated[
     | Annotated[AgentRequestEvent, Tag("agent_request")]
     | Annotated[ToolRequestEvent, Tag("tool_request")]
     | Annotated[TimerRequestEvent, Tag("timer_request")]
+    | Annotated[WaitRequestEvent, Tag("wait_request")]
+    | Annotated[ParkableEvent, Tag("parkable")]
     | Annotated[WorkflowHaltedEvent, Tag("halted")]
     | Annotated[WorkflowCompletedEvent, Tag("completed")]
     | Annotated[WorkflowFailedEvent, Tag("failed")]
@@ -373,6 +400,8 @@ class ReplayedStep(BaseModel):
     fingerprint: str
     attempt: int
     started_at: int
+    #: Whether it is a wait that is still open.
+    waiting: bool = False
     outcome: StepOutcomeMessage | None = None
 
     @classmethod
@@ -396,6 +425,7 @@ class ReplayedStep(BaseModel):
             fingerprint=step.fingerprint,
             attempt=step.attempt,
             started_at=step.started_at,
+            waiting=step.is_waiting,
             outcome=outcome,
         )
 
@@ -462,6 +492,69 @@ class WorkflowAttentionPayload(BaseModel):
     steps: list[WorkflowUncertainStep] = Field(default_factory=list)
 
 
+class WorkflowOpenWait(BaseModel):
+    """What a durable run waits for, as its events and its report tell it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    key: str = Field(description="The wait's name within the run; answer a question by it.")
+    kind: Literal["ask", "wait"] = Field(
+        description="`ask` for a question to a person, `wait` for a time."
+    )
+    title: str = Field(default="", description="The question; empty for a time.")
+    options: list[str] = Field(default_factory=list, description="The answers a question takes.")
+    opened_at: int = Field(description="When it began, in Unix epoch milliseconds.")
+    until: int | None = Field(
+        default=None, description="The time waited for, in Unix epoch milliseconds; else null."
+    )
+    expires_at: int | None = Field(
+        default=None,
+        description="When it ends unanswered, in Unix epoch milliseconds; null for never.",
+    )
+
+    @classmethod
+    def of(cls, wait: WaitRecord) -> WorkflowOpenWait:
+        return cls(
+            key=wait.name,
+            kind=wait.request.kind,
+            title=wait.request.title,
+            options=wait.request.options,
+            opened_at=wait.opened_at,
+            until=wait.request.until,
+            expires_at=wait.expires_at,
+        )
+
+
+class WorkflowWaitOpenedPayload(WorkflowOpenWait):
+    """A durable run began to wait."""
+
+    id: str
+    #: The question's text, cut: ``list_workflow_waits`` has all of it.
+    body: str = ""
+    body_truncated: bool = False
+    event_key: str
+
+    PREVIEW_CHARS: ClassVar[int] = 240
+
+    @classmethod
+    def opened(cls, call_id: str, wait: WaitRecord) -> WorkflowWaitOpenedPayload:
+        body = wait.request.body
+        return cls(
+            **WorkflowOpenWait.of(wait).model_dump(),
+            id=call_id,
+            body=body[: cls.PREVIEW_CHARS],
+            body_truncated=len(body) > cls.PREVIEW_CHARS,
+            event_key=f"workflow_wait_opened:{call_id}",
+        )
+
+
+class WorkflowWaitingPayload(BaseModel):
+    """A durable run was put away until something it waits for comes."""
+
+    #: The keys of its open waits.
+    waits: list[str]
+
+
 class WorkflowResumedPayload(BaseModel):
     """A durable run goes on from its last finished step."""
 
@@ -502,8 +595,10 @@ class WorkflowEventRecord(BaseModel):
             "Event kind, e.g. `workflow_meta`, `phase_*`, `agent_*`, `parallel_*`, "
             "`pipeline_*`, `log`, and the final `workflow_completed` or `workflow_failed`. A "
             "durable run may go on after its last event: `workflow_needs_attention` (it "
-            "stopped until a person decides) and `workflow_failed` can be followed by "
-            "`workflow_resumed`."
+            "stopped until a person decides), `workflow_waiting` (it was put away until "
+            "something it waits for comes) and `workflow_failed` can be followed by "
+            "`workflow_resumed`. `workflow_wait_opened` and `workflow_wait_resolved` tell of "
+            "each question or time it waits for."
         )
     )
     payload: dict[str, WireJson] = Field(
@@ -518,7 +613,12 @@ class WorkflowEventRecord(BaseModel):
             "A durable run's events carry `event_key`, the same for the same event of a "
             "continued run. `workflow_needs_attention` carries `reason` and `steps` (each "
             "with `name`, `kind`, `label` and `started_at`): the steps igni stopped during, "
-            "which may or may not have happened."
+            "which may or may not have happened. `workflow_wait_opened` carries `key`, `kind` "
+            "(`ask` or `wait`), `title`, `body` (cut at 240 characters; `body_truncated`), "
+            "`options`, `opened_at`, `until` and `expires_at`; `workflow_wait_resolved` "
+            "carries `key`, `kind` and `status` (`answered`, `matched`, `expired` or "
+            "`cancelled`), and an answer's `option`, `comment`, `by`, `at` and `via`; "
+            "`workflow_waiting` carries `waits`, the keys of those open."
         )
     )
 

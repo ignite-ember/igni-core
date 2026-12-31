@@ -147,15 +147,16 @@ NOT_REACHABLE: tuple[Unreachable, ...] = (
     Unreachable(
         key="workflow_runs",
         what="Reading a workflow run back (`get_workflow_run`, `list_workflow_runs`, "
-        "`list_workflow_events`)",
+        "`list_workflow_events`), and what they wait for (`list_workflow_waits`)",
         why="Not modelled yet: an extension that starts a run hears each of its events as "
         "`workflows.changed`; reading one back is for igni's windows and programs.",
     ),
     Unreachable(
         key="workflow_decisions",
-        what="Continuing a durable workflow run (`resume_workflow_run`)",
-        why="It says whether a step that may have happened is worked again, which is the "
-        "person's decision, made in igni's own window or by a program they let approve.",
+        what="Continuing a durable workflow run and answering its questions "
+        "(`resume_workflow_run`, `answer_workflow_ask`)",
+        why="Whether a step that may have happened is worked again, and what a question is "
+        "answered with, are the person's decisions, made in igni's own window or by a program they let approve.",
     ),
     Unreachable(
         key="telemetry",
@@ -312,6 +313,8 @@ RPC_UNREACHABLE: dict[RpcMethod, str] = {
     RpcMethod.LIST_WORKFLOW_RUNS: "workflow_runs",
     RpcMethod.LIST_WORKFLOW_EVENTS: "workflow_runs",
     RpcMethod.RESUME_WORKFLOW_RUN: "workflow_decisions",
+    RpcMethod.LIST_WORKFLOW_WAITS: "workflow_runs",
+    RpcMethod.ANSWER_WORKFLOW_ASK: "workflow_decisions",
     RpcMethod.TELEMETRY_EXPORT: "telemetry",
 }
 

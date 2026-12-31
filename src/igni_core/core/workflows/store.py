@@ -1,4 +1,4 @@
-"""The durable workflow runs of one project's database: what they did, read and written.
+"""The durable workflow runs of one project's database: what they did and wait for, read and written.
 
 Unlike the approval journal, nothing here is best-effort. A step whose
 start or result could not be kept must not go on, or a continuation would
@@ -8,11 +8,16 @@ one by an igni that no longer owns the run raises :class:`StaleClaimError`.
 Every write of a run's owner first moves the run's row, on the condition
 that its claim is still the owner's. That one update both refuses an
 older owner and, holding the row, puts the run's writes one after the other.
+
+A wait is settled by whoever has the answer, not by the run's owner: that
+write holds the run's row too, so it lands either before the run is put away
+(:meth:`WorkflowStore.park` then declines) or after, never in between.
 """
 
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import time
 from collections.abc import Callable, Iterable
@@ -41,11 +46,22 @@ from igni_core.core.workflows.tables import (
     WorkflowStepModel,
     WorkflowWaitModel,
 )
+from igni_core.core.workflows.waits import (
+    WAIT_KINDS,
+    WaitAnswer,
+    WaitRecord,
+    WaitRequest,
+    WaitState,
+)
 
 T = TypeVar("T")
 
 _RUN = WorkflowRunModel
 _STEP = WorkflowStepModel
+_WAIT = WorkflowWaitModel
+
+#: The states of a run whose waits can still be settled.
+_GOING = [state.value for state in DurableRunState if not state.has_ended]
 
 
 class WorkflowSaveError(RuntimeError):
@@ -60,7 +76,7 @@ class StaleClaimError(WorkflowSaveError):
 
 
 class WorkflowStore:
-    """The ``workflow_runs`` and ``workflow_steps`` of one scope."""
+    """The ``workflow_runs``, ``workflow_steps`` and ``workflow_waits`` of one scope."""
 
     def __init__(self, db: Database, *, clock: Callable[[], float] = time.time) -> None:
         self._db = db
@@ -158,6 +174,17 @@ class WorkflowStore:
             )
             if _changed(taken) != 1:
                 return False
+            if run.state.has_ended:
+                # What it waited for ended with it: a continued run asks anew.
+                session.execute(
+                    update(_STEP)
+                    .where(
+                        self._is_run(_STEP, run.workflow_run_id),
+                        _STEP.kind.in_(WAIT_KINDS),
+                        _STEP.state == StepState.STARTED.value,
+                    )
+                    .values(state=StepState.AGAIN.value)
+                )
             if names:
                 session.execute(
                     update(_STEP)
@@ -198,6 +225,8 @@ class WorkflowStore:
                 owner="",
                 ended_at=self.now_ms() if state.has_ended else None,
             )
+            if state.has_ended:
+                self._end_waits(session, workflow_run_id)
 
         await self._write(f"settle workflow run {workflow_run_id}", write)
 
@@ -219,7 +248,10 @@ class WorkflowStore:
                     ended_at=self.now_ms(),
                 )
             )
-            return _changed(ended) == 1
+            if _changed(ended) != 1:
+                return False
+            self._end_waits(session, run.workflow_run_id)
+            return True
 
         return await self._write(f"cancel workflow run {run.workflow_run_id}", write)
 
@@ -370,6 +402,242 @@ class WorkflowStore:
             raise WorkflowSaveError(f"step {name} of {workflow_run_id} is not being worked")
         return KeptOutcome(order=last + 1, at=at)
 
+    # ── Waits ─────────────────────────────────────────────────────
+
+    async def open_wait(
+        self, workflow_run_id: str, claim: int, step: StepStart, request: WaitRequest
+    ) -> WaitRecord:
+        """Keep that ``step`` waits, or read how its wait stands when an earlier process opened it."""
+
+        def write(session: Session) -> WaitRecord:
+            self._own(session, workflow_run_id, claim)
+            known = session.scalar(
+                select(_STEP).where(self._is_run(_STEP, workflow_run_id), _STEP.name == step.name)
+            )
+            mine = (self._is_run(_WAIT, workflow_run_id), _WAIT.name == step.name)
+            if known is not None and known.state == StepState.STARTED.value:
+                row = session.scalar(select(_WAIT).where(*mine))
+                if row is not None:
+                    return self._wait(row)
+            now = self.now_ms()
+            wait = WaitRecord.opened(workflow_run_id, step.name, request, now=now)
+            session.execute(delete(_WAIT).where(*mine))
+            if known is None:
+                session.add(
+                    _STEP(
+                        **self._db.scope.stamp(),
+                        workflow_run_id=workflow_run_id,
+                        name=step.name,
+                        kind=step.kind,
+                        fingerprint=step.fingerprint,
+                        label=step.label,
+                        on_interrupted=step.on_interrupted,
+                        state=StepState.STARTED.value,
+                        started_at=now,
+                    )
+                )
+            else:
+                known.state = StepState.STARTED.value
+                known.attempt += 1
+                known.started_at = now
+            session.add(
+                _WAIT(
+                    **self._db.scope.stamp(),
+                    workflow_run_id=workflow_run_id,
+                    name=step.name,
+                    kind=request.kind,
+                    request=request.model_dump_json(),
+                    state=wait.state.value,
+                    opened_at=wait.opened_at,
+                    due_at=wait.due_at,
+                    expires_at=wait.expires_at,
+                )
+            )
+            return wait
+
+        return await self._write(f"keep the wait {step.name}", write)
+
+    async def wait(self, workflow_run_id: str, name: str) -> WaitRecord | None:
+        def read(session: Session) -> WaitRecord | None:
+            row = session.scalar(
+                select(_WAIT).where(self._is_run(_WAIT, workflow_run_id), _WAIT.name == name)
+            )
+            return self._wait(row) if row is not None else None
+
+        return await self._read(f"read the wait {name}", read)
+
+    async def answer(
+        self, workflow_run_id: str, name: str, answer: WaitAnswer, *, by: str, via: str
+    ) -> bool:
+        """Take a person's answer; ``False`` when the wait was settled, or its time passed, first."""
+        now = self.now_ms()
+
+        def write(session: Session) -> bool:
+            return self._settle_wait(
+                session,
+                workflow_run_id,
+                name,
+                (_WAIT.due_at.is_(None)) | (_WAIT.due_at > now),
+                state=WaitState.RESOLVED.value,
+                answer=answer.model_dump_json(),
+                answered_by=by,
+                via=via,
+                resolved_at=now,
+            )
+
+        return await self._write(f"keep the answer to {name}", write)
+
+    async def settle_due(self) -> None:
+        """Settle every open wait whose time has passed."""
+        now = self.now_ms()
+
+        def due(session: Session) -> list[WaitRecord]:
+            rows = session.scalars(
+                select(_WAIT).where(
+                    self._db.scope.where(_WAIT),
+                    _WAIT.state == WaitState.OPEN.value,
+                    _WAIT.due_at <= now,
+                )
+            )
+            return [self._wait(row) for row in rows]
+
+        for wait in await self._read("read the waits that are due", due):
+            await self._write(
+                f"settle the wait {wait.name}",
+                functools.partial(
+                    self._settle_wait,
+                    workflow_run_id=wait.workflow_run_id,
+                    name=wait.name,
+                    state=wait.when_due.value,
+                    resolved_at=now,
+                ),
+            )
+
+    async def settled_waits(self) -> list[tuple[DurableRun, WaitRecord]]:
+        """The waits that were settled and whose run has not gone on from them yet."""
+
+        def read(session: Session) -> list[tuple[DurableRun, WaitRecord]]:
+            rows = session.execute(
+                select(_RUN, _WAIT)
+                .join(_WAIT, self._same_run(_RUN, _WAIT))
+                .join(_STEP, self._same_run(_WAIT, _STEP) & (_STEP.name == _WAIT.name))
+                .where(
+                    self._db.scope.where(_RUN),
+                    _RUN.state.in_([DurableRunState.RUNNING.value, DurableRunState.WAITING.value]),
+                    _WAIT.state.in_([WaitState.RESOLVED.value, WaitState.EXPIRED.value]),
+                    _STEP.state == StepState.STARTED.value,
+                )
+            )
+            return [(self._run(run), self._wait(wait)) for run, wait in rows]
+
+        return await self._read("read the waits that were settled", read)
+
+    async def open_waits(self, session_id: str) -> list[tuple[DurableRun, WaitRecord]]:
+        """What the runs of a session wait for, oldest first."""
+
+        def read(session: Session) -> list[tuple[DurableRun, WaitRecord]]:
+            rows = session.execute(
+                select(_RUN, _WAIT)
+                .join(_WAIT, self._same_run(_RUN, _WAIT))
+                .where(
+                    self._db.scope.where(_RUN),
+                    _RUN.session_id == session_id,
+                    _RUN.state.in_(_GOING),
+                    _WAIT.state == WaitState.OPEN.value,
+                )
+                .order_by(_WAIT.opened_at, _WAIT.name)
+            )
+            return [(self._run(run), self._wait(wait)) for run, wait in rows]
+
+        return await self._read(f"read what {session_id} waits for", read)
+
+    async def next_due(self) -> int | None:
+        """When the next open wait has something to be done about it, in Unix milliseconds."""
+        return await self._read(
+            "read when the next wait is due",
+            lambda session: session.scalar(
+                select(func.min(_WAIT.due_at)).where(
+                    self._db.scope.where(_WAIT), _WAIT.state == WaitState.OPEN.value
+                )
+            ),
+        )
+
+    async def park(self, workflow_run_id: str, claim: int) -> bool:
+        """Put the run away while it only waits; ``False`` when it has something to go on with."""
+
+        def write(session: Session) -> bool:
+            self._own(session, workflow_run_id, claim)
+            begun = set(
+                session.scalars(
+                    select(_STEP.name).where(
+                        self._is_run(_STEP, workflow_run_id),
+                        _STEP.state == StepState.STARTED.value,
+                    )
+                )
+            )
+            waiting = set(
+                session.scalars(
+                    select(_WAIT.name).where(
+                        self._is_run(_WAIT, workflow_run_id),
+                        _WAIT.state == WaitState.OPEN.value,
+                    )
+                )
+            )
+            if not begun or begun != waiting:
+                return False
+            self._own(
+                session, workflow_run_id, claim, state=DurableRunState.WAITING.value, owner=""
+            )
+            return True
+
+        return await self._write(f"put workflow run {workflow_run_id} away", write)
+
+    def _settle_wait(
+        self,
+        session: Session,
+        workflow_run_id: str,
+        name: str,
+        *only: ColumnElement[bool],
+        **values: Any,
+    ) -> bool:
+        """Settle an open wait once, holding its run's row; ``False`` when it was too late."""
+        held = session.execute(
+            update(_RUN)
+            .where(self._is_run(_RUN, workflow_run_id), _RUN.state.in_(_GOING))
+            .values(claim=_RUN.claim)
+        )
+        if _changed(held) != 1:
+            return False
+        settled = session.execute(
+            update(_WAIT)
+            .where(
+                self._is_run(_WAIT, workflow_run_id),
+                _WAIT.name == name,
+                _WAIT.state == WaitState.OPEN.value,
+                *only,
+            )
+            .values(**values)
+        )
+        return _changed(settled) == 1
+
+    def _end_waits(self, session: Session, workflow_run_id: str) -> None:
+        """What an ended run still waited for is waited for no more."""
+        session.execute(
+            update(_WAIT)
+            .where(self._is_run(_WAIT, workflow_run_id), _WAIT.state == WaitState.OPEN.value)
+            .values(state=WaitState.CANCELLED.value, resolved_at=self.now_ms())
+        )
+
+    @staticmethod
+    def _same_run(one: Any, other: Any) -> ColumnElement[bool]:
+        same: ColumnElement[bool] = (
+            (one.org == other.org)
+            & (one.producer == other.producer)
+            & (one.project == other.project)
+            & (one.workflow_run_id == other.workflow_run_id)
+        )
+        return same
+
     # ── Reaching the database ─────────────────────────────────────
 
     def _own(self, session: Session, workflow_run_id: str, claim: int, **values: Any) -> None:
@@ -398,7 +666,7 @@ class WorkflowStore:
         )
         if not ids:
             return
-        for model in (WorkflowWaitModel, _STEP, _RUN):
+        for model in (_WAIT, _STEP, _RUN):
             session.execute(
                 delete(model).where(self._db.scope.where(model), model.workflow_run_id.in_(ids))
             )
@@ -446,6 +714,22 @@ class WorkflowStore:
             heartbeat=row.heartbeat,
             started_at=row.started_at,
             ended_at=row.ended_at,
+        )
+
+    @staticmethod
+    def _wait(row: WorkflowWaitModel) -> WaitRecord:
+        return WaitRecord(
+            workflow_run_id=row.workflow_run_id,
+            name=row.name,
+            request=WaitRequest.model_validate_json(row.request),
+            state=WaitState(row.state),
+            opened_at=row.opened_at,
+            due_at=row.due_at,
+            expires_at=row.expires_at,
+            resolved_at=row.resolved_at,
+            answer=WaitAnswer.model_validate_json(row.answer) if row.answer is not None else None,
+            answered_by=row.answered_by,
+            via=row.via,
         )
 
     @staticmethod

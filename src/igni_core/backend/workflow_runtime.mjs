@@ -3,7 +3,7 @@
 // Node bridge for executing .igni/workflows/*.mjs scripts.
 //
 // Provides the `phase / agent / tool / parallel / pipeline / log` globals
-// the script body calls (CC's Workflow() semantics), emits
+// (and, in a durable run, `ask / waitFor`) the script body calls (CC's Workflow() semantics), emits
 // structured events on stdout, and bridges agent() calls back to
 // the BE via JSON-RPC over stdin.
 //
@@ -222,6 +222,9 @@ function settleCall(msg) {
   if (!pending.has(msg.id)) return
   const { resolve, reject } = pending.get(msg.id)
   pending.delete(msg.id)
+  // Said anew once the script has gone on from this, whatever was said before.
+  parkable = null
+  noticeWaiting()
   if (msg.ok) {
     resolve(msg.result)
     return
@@ -230,6 +233,27 @@ function settleCall(msg) {
   err.retryable = msg.retryable === true
   err.timedOut = msg.timed_out === true
   reject(err)
+}
+
+// What igni was last told of whether the run only waits; null when it must be told again.
+let parkable = false
+let noticing = false
+
+/**
+ * Tell igni whether every open call is a wait, once the script has done all
+ * it can: such a run needs no process until something it waits for comes.
+ */
+function noticeWaiting() {
+  if (!durable || noticing) return
+  noticing = true
+  setImmediate(() => {
+    noticing = false
+    const open = [...pending.values()]
+    const now = !durable.halted && !durable.hasOutcomes && open.length > 0 && open.every((call) => call.waits)
+    if (now === parkable) return
+    parkable = now
+    emit("parkable", { parkable })
+  })
 }
 
 stdin.on("end", () => {
@@ -452,6 +476,7 @@ function agentOnce(prompt, opts = {}, stepName = null) {
       },
     })
     if (step?.done) return
+    noticeWaiting()
     emit("agent_request", {
       id,
       prompt,
@@ -522,6 +547,7 @@ function tool(name, args = {}, opts = {}) {
       },
     })
     if (step?.done) return
+    noticeWaiting()
     emit("tool_request", { id, name, args, label, ...(step ? { step: step.record } : {}) })
   })
   if (call) promise.then(call.release, call.release)
@@ -674,6 +700,7 @@ function durableTimeout(work, ms = 0, ...args) {
   const { id } = step
   const fire = durable.keepingLane(() => work(...args))
   pending.set(id, { label: "timer", started_at_ms: Date.now(), resolve: fire, reject: () => {} })
+  noticeWaiting()
   if (!step.done) {
     timers.set(
       id,
@@ -691,10 +718,162 @@ function clearDurableTimeout(id) {
   timers.delete(id)
   pending.delete(id)
   durable.forget(id)
+  noticeWaiting()
 }
 
 function noInterval() {
   throw new Error("setInterval is not available in a durable workflow: use setTimeout")
+}
+
+// ── Waiting for a person or a time ─────────────────────────────────
+
+const DEFAULT_ASK_SECONDS = 24 * 60 * 60
+const MAX_WAIT_SECONDS = 10 * 365 * 24 * 60 * 60
+const LAST_TIME = Date.UTC(9999, 0)
+const MAX_TITLE_CHARS = 500
+const MAX_BODY_CHARS = 256 * 1024
+const MAX_OPTIONS = 6
+const MAX_OPTION_CHARS = 100
+
+/** `options` as an object with no key but `known`; one of `later` is not there yet. */
+function checkedOptions(what, options, known, later) {
+  if (options === null || typeof options !== "object") throw new TypeError(`${what} takes an object`)
+  for (const name of Object.keys(options)) {
+    if (later.includes(name)) throw new Error(`${what}: '${name}' is not available in this version of igni`)
+    if (!known.includes(name)) throw new TypeError(`${what}: there is no option '${name}'`)
+  }
+  return options
+}
+
+function checkedText(what, name, value, max, { empty = false } = {}) {
+  if (typeof value !== "string" || (!empty && value.trim() === "")) {
+    throw new TypeError(`${what}: ${name} must be text`)
+  }
+  if (value.length > max) throw new RangeError(`${what}: ${name} is longer than ${max} characters`)
+  return value
+}
+
+function checkedSeconds(what, value) {
+  if (typeof value !== "number" || !(value > 0) || value > MAX_WAIT_SECONDS) {
+    throw new RangeError(`${what}: timeoutSeconds must be more than 0 and at most ${MAX_WAIT_SECONDS}`)
+  }
+  return value
+}
+
+/** The author decides what silence means: there is no default. */
+function checkedExpiry(what, value) {
+  if (value !== "return" && value !== "fail") {
+    throw new TypeError(`${what}: onExpire must be 'return' or 'fail': say what happens when nothing comes in time`)
+  }
+  return value
+}
+
+/** An instant in Unix milliseconds, from a Date or an ISO time that names its offset. */
+function checkedTime(what, value) {
+  const text = typeof value?.toISOString === "function" ? value.toISOString() : value
+  const at = typeof text === "string" && /T.*(Z|[+-]\d\d:?\d\d)$/i.test(text) ? Date.parse(text) : NaN
+  if (!(at < LAST_TIME)) {
+    throw new TypeError(`${what}: until must be an ISO time with an offset, such as 2027-01-31T09:00:00+01:00`)
+  }
+  return at
+}
+
+/** Wait, as step `key`, for what `request` says: igni keeps it, also while no process runs. */
+function waitStep(what, key, request) {
+  if (key === undefined || key === null) throw new TypeError(`${what}: key is required`)
+  const { name } = durable.claim(what, key)
+  const step = durable.step(name, request.kind, request, { label: request.title || name, onInterrupted: "rerun" })
+  if (step === null) return never()
+  const { id } = step
+  const promise = new Promise((resolve, reject) => {
+    const settled = (payload) =>
+      emitOnce("workflow_wait_resolved", id, { id, key: name, kind: request.kind, ...payload })
+    pending.set(id, {
+      label: name,
+      waits: true,
+      started_at_ms: Date.now(),
+      resolve: (result) => {
+        pending.delete(id)
+        settled({ ...result, ...(result.comment ? { comment: result.comment.slice(0, RESULT_PREVIEW_CHARS) } : {}) })
+        resolve(result)
+      },
+      reject: (err) => {
+        pending.delete(id)
+        durable.failed(name, err)
+        settled({ status: err.timedOut ? "expired" : "cancelled" })
+        reject(err)
+      },
+    })
+    noticeWaiting()
+    if (!step.done) emit("wait_request", { id, step: step.record, request })
+  })
+  promise.catch(() => {})
+  return promise
+}
+
+/** Put a question to a person and wait for the answer, for days if need be. */
+function ask(options = {}) {
+  if (!durable) throw new Error("ask() needs meta.durable: true")
+  const {
+    key,
+    title,
+    body = "",
+    options: answers = ["approve", "reject"],
+    timeoutSeconds = DEFAULT_ASK_SECONDS,
+    onExpire,
+  } = checkedOptions(
+    "ask()",
+    options,
+    ["key", "title", "body", "options", "timeoutSeconds", "onExpire"],
+    ["to", "about", "remindAfterSeconds"],
+  )
+  if (!Array.isArray(answers) || answers.length < 1 || answers.length > MAX_OPTIONS) {
+    throw new TypeError(`ask(): options must be 1 to ${MAX_OPTIONS} answers`)
+  }
+  for (const answer of answers) checkedText("ask()", "each of options", answer, MAX_OPTION_CHARS)
+  if (new Set(answers).size !== answers.length) throw new TypeError("ask(): options must differ")
+  return waitStep("ask()", key, {
+    kind: "ask",
+    title: checkedText("ask()", "title", title, MAX_TITLE_CHARS),
+    body: checkedText("ask()", "body", body, MAX_BODY_CHARS, { empty: true }),
+    options: [...answers],
+    timeout_seconds: checkedSeconds("ask()", timeoutSeconds),
+    on_expire: checkedExpiry("ask()", onExpire),
+  })
+}
+
+/** Wait until the first of `any` is true; `until` alone is short for one condition. */
+function waitFor(options = {}) {
+  if (!durable) throw new Error("waitFor() needs meta.durable: true")
+  const { key, any, until, timeoutSeconds, onExpire } = checkedOptions(
+    "waitFor()",
+    options,
+    ["key", "any", "until", "timeoutSeconds", "onExpire"],
+    ["document", "state", "event", "match"],
+  )
+  if ((any === undefined) === (until === undefined)) throw new TypeError("waitFor() takes either any or until")
+  const conditions = any === undefined ? [{ until }] : any
+  if (!Array.isArray(conditions) || conditions.length === 0) {
+    throw new TypeError("waitFor(): any must be a list of conditions")
+  }
+  const times = conditions.map((condition) =>
+    checkedTime(
+      "waitFor()",
+      checkedOptions("waitFor()", condition, ["until"], ["document", "state", "event", "match"]).until,
+    ),
+  )
+  const first = Math.min(...times)
+  return waitStep("waitFor()", key, {
+    kind: "wait",
+    until: first,
+    until_index: times.indexOf(first),
+    ...(timeoutSeconds === undefined && onExpire === undefined
+      ? {}
+      : {
+          timeout_seconds: checkedSeconds("waitFor()", timeoutSeconds),
+          on_expire: checkedExpiry("waitFor()", onExpire),
+        }),
+  })
 }
 
 // ── Load + execute the workflow file ───────────────────────────────
@@ -736,6 +915,8 @@ const ctx = createContext({
   phase,
   agent,
   tool,
+  ask,
+  waitFor,
   parallel,
   pipeline,
   log,

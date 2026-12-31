@@ -164,7 +164,8 @@ export class DurableRun {
       return null
     }
     const done = saved?.outcome ?? null
-    const attempt = saved ? saved.attempt + (done ? 0 : 1) : 1
+    // A wait still open is the same try: nothing was being done.
+    const attempt = saved ? saved.attempt + (done || saved.waiting ? 0 : 1) : 1
     const id = attempt === 1 ? name : `${name}#${attempt}`
     if (done) this.arrived({ ...done, id })
     return {
@@ -181,6 +182,11 @@ export class DurableRun {
   arrived(outcome) {
     this._ready.set(outcome.id, outcome)
     this._schedule()
+  }
+
+  /** Whether an outcome is on its way to the script. */
+  get hasOutcomes() {
+    return this._ready.size > 0
   }
 
   /** The call `id` no longer waits: its outcome, if there is one, reaches nobody. */

@@ -471,8 +471,8 @@ rules are EXTENSIBILITY §6, *A page and its own service*.
 | A scheduled task's run mode (`set_scheduled_task_mode`) | Auto runs a task without asking, which is the person's decision, made in igni's own window: an extension that could set it could let tasks run unasked. |
 | The person's time zone (`set_time_zone`) | The person's own app reports it; an extension that set it would move when every new task fires. |
 | A scheduled task's runs (`get_scheduled_task_runs`) | Not modelled yet: each run is a session of the project, which an extension reaches through `host.sessions`; the list itself is the Scheduled tasks page's. |
-| Reading a workflow run back (`get_workflow_run`, `list_workflow_runs`, `list_workflow_events`) | Not modelled yet: an extension that starts a run hears each of its events as `workflows.changed`; reading one back is for igni's windows and programs. |
-| Continuing a durable workflow run (`resume_workflow_run`) | It says whether a step that may have happened is worked again, which is the person's decision, made in igni's own window or by a program they let approve. |
+| Reading a workflow run back (`get_workflow_run`, `list_workflow_runs`, `list_workflow_events`), and what they wait for (`list_workflow_waits`) | Not modelled yet: an extension that starts a run hears each of its events as `workflows.changed`; reading one back is for igni's windows and programs. |
+| Continuing a durable workflow run and answering its questions (`resume_workflow_run`, `answer_workflow_ask`) | Whether a step that may have happened is worked again, and what a question is answered with, are the person's decisions, made in igni's own window or by a program they let approve. |
 | The window's own spans (`telemetry_export`) | A window's timings of what a person waits for, for the organisation's collector; an extension's process exports its own, to the same collector (`OTEL_*`). |
 
 Anything else missing from this table is a bug in it.

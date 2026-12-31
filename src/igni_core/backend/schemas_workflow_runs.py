@@ -14,7 +14,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from igni_core.backend.schemas_workflow_events import WorkflowEventRecord, WorkflowUncertainStep
+from igni_core.backend.schemas_workflow_events import (
+    WorkflowEventRecord,
+    WorkflowOpenWait,
+    WorkflowUncertainStep,
+)
 from igni_core.core.sandbox_approvals.enums import ApprovalsMode
 from igni_core.protocol.json_value import WireJson
 
@@ -22,6 +26,7 @@ from igni_core.protocol.json_value import WireJson
 WorkflowRunState = Literal[
     "running",
     "cancelling",
+    "waiting",
     "needs_attention",
     "completed",
     "failed",
@@ -189,7 +194,9 @@ class WorkflowRunSummary(BaseModel):
     name: str = Field(description="Name of the workflow.")
     state: WorkflowRunState = Field(
         description=(
-            "Where the run stands: `running`; `cancelling` once asked to stop; `completed`, "
+            "Where the run stands: `running`; `cancelling` once asked to stop; `waiting` while "
+            "a durable run is put away until a question it asked is answered or a time comes "
+            "(`list_workflow_waits`); `completed`, "
             "`failed` or `cancelled` once it ended; `interrupted` when igni stopped (a "
             "restart, a VM put away) before the run reported an end. A durable run is not "
             "interrupted: igni continues it, or it is `needs_attention` until a person "
@@ -246,6 +253,11 @@ class WorkflowRunDetail(WorkflowRunSummary):
         default_factory=list,
         description="The steps a run that needs attention was stopped during: each may or may "
         "not have happened, and `resume_workflow_run` takes a decision about it.",
+    )
+    waits: list[WorkflowOpenWait] = Field(
+        default_factory=list,
+        description="The questions and times it waits for now; `list_workflow_waits` has each "
+        "question's whole text, and `answer_workflow_ask` answers one.",
     )
     duration_ms: int | None = Field(
         default=None, description="How long it ran, in milliseconds; null until it ended."

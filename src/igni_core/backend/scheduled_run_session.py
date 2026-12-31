@@ -22,6 +22,7 @@ from typing import Any
 from agno.run.base import RunStatus
 
 from igni_core.backend.activity import ActivityState
+from igni_core.backend.schemas_workflow_runs import WorkflowRunState
 from igni_core.backend.schemas_workflows import WorkflowRunRequest
 from igni_core.backend.session_orchestrator import SessionOrchestrator
 from igni_core.backend.session_pool import SessionRuntime
@@ -47,6 +48,11 @@ from igni_core.protocol import messages as msg
 from igni_core.protocol.schemas.push_payloads import SessionNamedPayload
 
 logger = logging.getLogger(__name__)
+
+#: The states in which a workflow run has work of its own to do.
+_WORKING: frozenset[str | None] = frozenset({"running", "cancelling"})
+#: The states in which one is put away, until something comes or a person decides.
+_PUT_AWAY: frozenset[str | None] = frozenset({"waiting", "needs_attention"})
 
 
 class ScheduledRunSession(ScheduledRunHandle):
@@ -76,6 +82,8 @@ class ScheduledRunSession(ScheduledRunHandle):
         self._on_settled = on_settled
         self._look_every = look_every
         self._turn: asyncio.Task[None] | None = None
+        #: igni is stopping, and the next start goes on with the run.
+        self._set_aside = False
         self._holder = f"scheduled-run:{run.run_id}"
         self._asked: frozenset[str] | None = None
 
@@ -178,30 +186,59 @@ class ScheduledRunSession(ScheduledRunHandle):
         )
 
     async def _workflow_ends(self, workflow_run_id: str) -> None:
-        """Wait while the run's workflow goes on."""
-        while self._workflow_goes_on(self._orchestrator.pool.find(self._run.session_id)):
+        """Wait while the run's workflow works; it may only have been put away, to wait."""
+        while self._workflow_state() in _WORKING:
             await asyncio.sleep(self._look_every)
 
-    def _workflow_goes_on(self, runtime: SessionRuntime | None) -> bool:
-        """Whether the run's workflow has not ended: a durable one goes on after a restart."""
+    def _workflow_state(self) -> WorkflowRunState | None:
+        """Where the run's workflow stands; ``None`` when it has none, or it cannot be read."""
+        runtime = self._orchestrator.pool.find(self._run.session_id)
         workflows = runtime.workflows if runtime is not None else None
         if runtime is None or workflows is None or not self._run.workflow_run_id:
-            return False
-        return workflows.goes_on(
+            return None
+        return workflows.state_of(
             session=runtime.backend.session, workflow_run_id=self._run.workflow_run_id
         )
+
+    async def workflow_goes_on(self) -> bool:
+        """Whether the run's workflow outlived the igni that started it: a durable one does."""
+        if not self._run.workflow_run_id:
+            return False
+        runtime = await self._runtime()
+        goes_on = self._workflow_outlives(runtime)
+        if not goes_on:
+            runtime.release(self._holder)
+        return goes_on
+
+    def _workflow_outlives(self, runtime: SessionRuntime) -> bool:
+        return (
+            bool(self._run.workflow_run_id)
+            and runtime.workflows is not None
+            and runtime.workflows.outlives_igni(
+                session=runtime.backend.session, workflow_run_id=self._run.workflow_run_id
+            )
+        )
+
+    async def set_aside(self) -> bool:
+        runtime = self._orchestrator.pool.find(self._run.session_id)
+        self._set_aside = runtime is not None and self._workflow_outlives(runtime)
+        return self._set_aside
 
     # ── Waiting on it ────────────────────────────────────────────
 
     async def first_stop(self) -> ScheduledRun:
         if self._run.outcome.is_final:
             return self._run
-        while True:
+        while not self._set_aside:
             if self._turn is None or self._turn.done():
-                return await self._settle_or_wait()
+                run = await self._settle_or_wait()
+                if run.outcome is not RunOutcome.RUNNING:
+                    return run
+                # Its workflow was put away and has gone on already.
             if (await self._state()) is ActivityState.WAITING:
                 return await self._waiting()
             await asyncio.sleep(min(self._look_every, 0.05))
+        return self._run
 
     async def settled(self) -> ScheduledRun:
         # A run picked up after a restart: its wake was the old process's.
@@ -210,10 +247,8 @@ class ScheduledRunSession(ScheduledRunHandle):
             state = await self._state()
             turn_over = self._turn is None or self._turn.done()
             if state is ActivityState.IDLE and turn_over:
-                if self._workflow_goes_on(self._orchestrator.pool.find(self._run.session_id)):
-                    await asyncio.sleep(self._look_every)
-                    continue
-                await self._finish(await self._from_history())
+                if not await self._follow_workflow():
+                    await self._finish(await self._from_history())
             elif state is ActivityState.WAITING:
                 if self._run.outcome is not RunOutcome.WAITING or self._asks_anew():
                     await self._waiting()
@@ -241,8 +276,25 @@ class ScheduledRunSession(ScheduledRunHandle):
         """The turn's stream ended: it paused on the person, or it is over."""
         if (await self._state()) is ActivityState.WAITING:
             return await self._waiting()
-        await self._finish(await self._from_history())
+        if not await self._follow_workflow():
+            await self._finish(await self._from_history())
         return self._run
+
+    async def _follow_workflow(self) -> bool:
+        """Say whether the run's workflow works or waits; ``False`` once it is over.
+
+        One that was put away has its own times to give up, or waits for a
+        person's decision for as long as it takes: this run sets none.
+        """
+        state = self._workflow_state()
+        if state not in _WORKING | _PUT_AWAY:
+            return False
+        outcome = RunOutcome.WAITING if state in _PUT_AWAY else RunOutcome.RUNNING
+        if (self._run.outcome, self._run.give_up_at) != (outcome, None):
+            await self._record(
+                self._run.model_copy(update={"outcome": outcome, "give_up_at": None})
+            )
+        return True
 
     def _waiting_on(self) -> frozenset[str]:
         """The approvals the run's session waits on now."""
@@ -301,7 +353,7 @@ class ScheduledRunSession(ScheduledRunHandle):
         """Stop the run's workflow, when it started one that is still live."""
         workflows = runtime.workflows
         if self._run.workflow_run_id and workflows is not None:
-            await workflows.cancel(self._run.workflow_run_id)
+            await workflows.cancel(self._run.workflow_run_id, session=runtime.backend.session)
 
     async def _record(self, run: ScheduledRun) -> None:
         self._run = run
