@@ -9,6 +9,7 @@ from igni_core.core.auth.schemas import JwtClaims
 from igni_core.core.config.group_policy.cache import GroupPolicyCache
 from igni_core.core.config.group_policy.layout import GroupPolicyLayout
 from igni_core.core.config.group_policy.trust import PackTrust
+from igni_core.core.config.live_group_settings import LiveGroupSettings
 from igni_core.core.config.managed_policy import ManagedPolicySource
 from igni_core.core.config.organisation_tiers import OrganisationTiers
 from igni_core.core.sandbox_approvals.in_effect import ApprovalsInEffect
@@ -28,16 +29,23 @@ class OrganisationPolicy:
     """Puts in effect what the managed file and the stored pack say now, verified for whoever is signed in now.
 
     A read of disk only: no network, and nothing derived from the pack is
-    rebuilt. A pack that does not verify (nobody signed in yet, another
-    person's, edited) is no pack, so the VM asks until one does. A read
-    that fails keeps the policy read last, as an unreachable server keeps
-    the cached group.
+    rebuilt. The pack's settings (its rules, limits and safety lists) go in
+    effect in every live session first, and only then the mode: a mode that
+    lets calls run must not hold a moment before the rules that deny some.
+    A pack that is gone or does not verify (nobody signed in yet, another
+    person's, edited) is no pack, so the VM asks until one does; the rules
+    read last stay until igni server signs others, or that there are none.
+    A read that fails keeps the policy read last, as an unreachable server
+    keeps the cached group.
     """
 
     @classmethod
     def refresh(cls, settings: Settings) -> None:
         """Read the organisation's tiers now and publish them; never raises."""
         try:
+            read = cls._stored_read(settings)
+            if read.status in ("applied", "absent"):
+                LiveGroupSettings.put_in_effect(read.pack, settings)
             organisation = OrganisationTiers(
                 managed_path_provider=ManagedPolicySource.platform_path,
                 group_policy_fetcher=lambda: cls._verified_pack(settings),
@@ -48,6 +56,7 @@ class OrganisationPolicy:
                 organisation.mode_policy(expects_pack=expects_pack),
                 etag=organisation.pack_etag(),
             )
+            LiveGroupSettings.settle_modes()
             UserModes.set(organisation.user_modes())
             WorkspaceAccessInEffect.grant(cls._workspace_access(settings))
         except Exception as exc:  # noqa: BLE001 — a read that failed keeps what was read last

@@ -633,7 +633,22 @@ another group or out of one, their group deleted, or its mode changed). A
 pack that failed to load is loaded again at every later poll or new chat
 until it succeeds. igni caches it under
 `<storage.data_dir>/group-policy/`, and applies its `settings` above CLI flags
-and below the managed-settings file at the next start.
+and below the managed-settings file.
+
+**What a pack that arrives later changes.** In sessions that are already open,
+the blocks that decide what an agent may do and what a turn may spend hold at
+once: `permissions`, `safety`, `limits`, `guardrails`, `orchestration` and
+`network`. They are merged again as at a start, so a rule the pack no longer
+has is gone. The group's agents, skills and hooks follow with the next turn.
+Everything else the pack sets, its MCP servers, rules, output styles and
+plugins included, is read at the next start. A pack that is gone or no longer
+verifies leaves the rules read last in place until igni server signs another,
+or signs that there is none.
+
+**Your own stricter rules stay.** The group's `permissions.deny` and
+`permissions.ask` are added to yours, never put in their place. What you denied
+on the command line, and what you answered in an approval dialog, stays too.
+
 In a cloud VM that has never had its pack, a step waits for it, up to
 `group_policy.first_pack_wait_seconds` (default `120`; `0` does not wait),
 so its first calls are decided in the group's mode and not in Ask.

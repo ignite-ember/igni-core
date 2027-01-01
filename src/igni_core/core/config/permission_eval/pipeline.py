@@ -133,6 +133,10 @@ class PermissionEvaluator:
     #: ``--read-only`` (:attr:`PermissionsConfig.read_only`). Checked before
     #: the mode, so ``/plan off`` or ``/bypass`` does not reopen it.
     read_only: bool = False
+    #: The rules the person chose while the session ran; a VM reads no file that holds them.
+    _remembered: list[tuple[Literal["allow", "ask", "deny"], PermissionRule]] = field(
+        default_factory=list
+    )
 
     @property
     def mode(self) -> PermissionMode:
@@ -234,6 +238,22 @@ class PermissionEvaluator:
             if self._mode.value == previous_default and fresh._mode.value != previous_default:
                 self._mode = fresh._mode
 
+    def replace_rules(self, fresh: PermissionEvaluator) -> None:
+        """Take the rules of ``fresh``, merged again from everything the session started with.
+
+        Unlike :meth:`adopt`, what ``fresh`` no longer has is gone, a
+        ``read_only`` the organisation withdrew included, and the rules the
+        person chose while the session ran stay. The mode is not touched. No
+        call is decided on half of it: the lock every decision takes is held.
+        """
+        with self._mode_lock:
+            self.deny[:] = fresh.deny
+            self.ask[:] = fresh.ask
+            self.allow[:] = fresh.allow
+            self.read_only = fresh.read_only
+            for level, rule in self._remembered:
+                self._add(rule, level)
+
     def remember(self, rule: PermissionRule, *, deny: bool) -> None:
         """Add a rule the person has just chosen in an approval dialog.
 
@@ -247,6 +267,11 @@ class PermissionEvaluator:
         """Add a rule saved at ``level`` — an approval dialog's choice, or a
         rule saved through ``save_permission_rule``. Appended in place, once;
         takes effect on the very next tool call."""
+        if (level, rule) not in self._remembered:
+            self._remembered.append((level, rule))
+        self._add(rule, level)
+
+    def _add(self, rule: PermissionRule, level: Literal["allow", "ask", "deny"]) -> None:
         target = {"allow": self.allow, "ask": self.ask, "deny": self.deny}[level]
         if rule not in target:
             target.append(rule)

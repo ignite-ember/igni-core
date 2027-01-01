@@ -325,23 +325,28 @@ async def test_a_trust_change_reloads_the_settings_for_the_folder_and_rebuilds_t
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fresh = SimpleNamespace(models=SimpleNamespace(max_run_timeout=5))
-    asked: list[Path] = []
+    asked: list[tuple[Path, object]] = []
     applied: list[object] = []
+    flags = object()
 
-    def reload(project_dir: Path) -> object:
-        asked.append(project_dir)
+    def reload(project_dir: Path, cli_overrides: object) -> object:
+        asked.append((project_dir, cli_overrides))
         return fresh
 
     async def apply(settings: object) -> None:
         applied.append(settings)
 
     monkeypatch.setattr(server_module, "reload_settings", reload)
-    session = SimpleNamespace(project_dir=Path("/proj"), apply_workspace_trust=apply)
+    session = SimpleNamespace(
+        project_dir=Path("/proj"),
+        apply_workspace_trust=apply,
+        settings=SimpleNamespace(source=SimpleNamespace(cli_overrides=flags)),
+    )
     server = _server(session=session)
 
     await server.apply_workspace_trust()
 
-    assert asked == [Path("/proj")]
+    assert asked == [(Path("/proj"), flags)]
     assert applied == [fresh]
     assert server.settings is fresh
     assert server.run_timeout == 5

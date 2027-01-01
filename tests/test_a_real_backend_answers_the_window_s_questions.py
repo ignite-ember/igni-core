@@ -385,7 +385,7 @@ async def test_after_a_workspace_trust_change_the_status_names_the_model_switche
     backend.settings.models.registry["chosen"] = ModelRegistryEntry(model_id="chosen")
     await backend.switch_model("served-first")
     reloaded = backend.settings.model_copy(deep=True)
-    monkeypatch.setattr("igni_core.backend.server.reload_settings", lambda _dir: reloaded)
+    monkeypatch.setattr("igni_core.backend.server.reload_settings", lambda _dir, _flags: reloaded)
     await backend.apply_workspace_trust()
 
     await backend.switch_model("chosen")

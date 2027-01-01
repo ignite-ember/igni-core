@@ -6,6 +6,7 @@ import logging
 from collections.abc import Iterable
 from pathlib import Path
 
+from igni_core.core.config.group_policy.layout import GroupPolicyLayout
 from igni_core.core.config.settings import Settings
 from igni_core.core.hooks.executor import HookExecutor
 from igni_core.core.hooks.group_hook_gate import AskAboutGroupHook, GroupHookGate
@@ -50,6 +51,8 @@ class SessionHooks:
         self._disabled: set[str] = set()
         self._loader: HookLoader | None = None
         self._registry = HookRegistry.from_empty()
+        #: The group's hooks file as the last build read it.
+        self._group_read: bytes | None = None
         self._executor = self._build_executor()
 
     @property
@@ -81,9 +84,20 @@ class SessionHooks:
         """Re-read the settings files, keeping the last load's plugins."""
         return self._build("hook reload warning")
 
+    def group_changed(self) -> bool:
+        """Whether the group ships other hooks than the ones loaded: its pack landed since."""
+        return self._loader is not None and self._group_file() != self._group_read
+
+    def _group_file(self) -> bytes | None:
+        try:
+            return (self._group_hooks_dir / GroupPolicyLayout.HOOKS_FILE).read_bytes()
+        except OSError:
+            return None
+
     def _build(self, warning_prefix: str) -> int:
         if self._loader is None:
             return 0
+        self._group_read = self._group_file()
         load_result = self._loader.load()
         self._registry = load_result.registry
         warnings = list(load_result.warnings)

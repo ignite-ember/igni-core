@@ -59,6 +59,7 @@ from igni_core.core.agents.roster_revision import RosterRevision
 from igni_core.core.auth.credentials import CloudCredentials
 from igni_core.core.broadcast_schema import BroadcastEvent, BroadcastSink
 from igni_core.core.config.group_policy.revalidation import PolicyRevalidation
+from igni_core.core.config.live_group_settings import LiveGroupSettings
 from igni_core.core.config.permission_eval import PermissionEvaluator, PermissionMode
 from igni_core.core.config.settings import Settings
 from igni_core.core.hooks.events import HookEvent
@@ -157,6 +158,16 @@ class Session(SessionSurface):
         self.mode.follow(self.live_policy)
         self.live_policy.start()
         ApprovalsInEffect.watch(self.live_policy)
+        # And its group's settings: the rules, limits and safety lists of a
+        # pack that lands after the session started hold in it at once.
+        #: The agents were built before the group's settings last changed.
+        self._agents_outdated = False
+        self.live_group_settings = LiveGroupSettings(
+            lambda: self.settings,
+            on_change=self._take_group_settings,
+            on_mode=self.live_policy.settle,
+        )
+        LiveGroupSettings.watch(self.live_group_settings)
         #: What the agent roots held when the session started; a step compares against it.
         self._roster_revision = self._roster_now()
 
@@ -168,14 +179,32 @@ class Session(SessionSurface):
             self.settings, self.project_dir, self.group_policy.shipped_dir("agents")
         )
 
+    def _take_group_settings(self) -> None:
+        """Decide calls by the settings as the group's pack just changed them.
+
+        The agents are built again by the next step, or by the sync that
+        fetched the pack; until then the live rules hold for the ones there are.
+        """
+        self._agents_outdated = True
+        self.guardrail_runner.use(self.settings)
+        self.tool_hook_factory.permission_evaluator.replace_rules(
+            PermissionEvaluator.from_permissions(self.settings.permissions)
+        )
+        AgentsBuilder(self).replace_tool_event_hook(self.tool_event_hook())
+
+    def _rebuild_if_the_group_changed(self) -> None:
+        if (
+            self._roster_now() == self._roster_revision
+            and not self._agents_outdated
+            and not self.hooks.group_changed()
+        ):
+            return
+        if self.reload_group_agents():
+            logger.info("what the group ships or sets changed; reloaded for this step")
+
     async def refresh_group_for_step(self) -> None:
         """Refresh the group before an agentic step — one agent run, not a tool call; never raises."""
-        revision = self._roster_now()
-        if revision != self._roster_revision and self.reload_group_agents():
-            # Only a rebuild that worked is recorded: one that failed is
-            # tried again by the next step.
-            self._roster_revision = revision
-            logger.info("the agents on disk changed; reloaded for the next step")
+        self._rebuild_if_the_group_changed()
         revalidate = self.on_agentic_step
         if revalidate is None:
             return
@@ -186,6 +215,8 @@ class Session(SessionSurface):
             return
         if outcome.error is not None:
             logger.debug("the group stands as cached (%s)", outcome.error)
+        # A pack another session fetched, or one that verifies only now, was no news to the ask.
+        self._rebuild_if_the_group_changed()
 
     # ── Rebuilds ───────────────────────────────────────────────
 
@@ -197,9 +228,18 @@ class Session(SessionSurface):
         the session that is running matters more than the update.
         """
         try:
+            revision = self._roster_now()
+            if self.hooks.group_changed():
+                # Before the team, which is built with their executor.
+                self.hooks.reload()
+                PluginBuilder(self).mirror_hooks()
             AgentsBuilder(self).build_pools()
             self.cloud_catalog.choose_default()
             self.rebuild_main_team()
+            # Only a rebuild that worked is recorded: one that failed is
+            # tried again by the next step.
+            self._agents_outdated = False
+            self._roster_revision = revision
             return True
         except Exception as exc:  # noqa: BLE001 — a live session outranks an update
             logger.warning("Could not reload what the group ships: %s", exc)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from igni_core.core.config.accumulator import SettingsAccumulator
 from igni_core.core.config.tiers.base import Tier
@@ -47,6 +47,10 @@ class GroupPolicyTier(Tier):
     Everything else a group sets still wins over the CLI. This is a
     ratchet on ``permissions`` denies specifically, not a general
     reversal of precedence.
+
+    The ``deny`` and ``ask`` lists follow the same rule: a list replaces the
+    one below it, so a group that denied one command lifted every deny the
+    person had written. The group's are added to the person's.
 
     ## Where the fetcher comes from
 
@@ -130,4 +134,19 @@ class GroupPolicyTier(Tier):
                 ),
             )
 
-        return accumulator.merge(payload)
+        return accumulator.merge(self._with_lower_rules(payload, accumulator))
+
+    @staticmethod
+    def _with_lower_rules(
+        payload: dict[str, Any], accumulator: SettingsAccumulator
+    ) -> dict[str, Any]:
+        """``payload`` with the deny and ask rules of the tiers below kept beside the group's."""
+        group, lower = payload.get("permissions"), accumulator.payload.get("permissions")
+        if not isinstance(group, dict) or not isinstance(lower, dict):
+            return payload
+        kept = {
+            level: [*lower[level], *(rule for rule in group[level] if rule not in lower[level])]
+            for level in ("deny", "ask")
+            if isinstance(group.get(level), list) and isinstance(lower.get(level), list)
+        }
+        return {**payload, "permissions": {**group, **kept}}
