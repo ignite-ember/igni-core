@@ -36,11 +36,21 @@ wheelhouse — or of the source directory it is built from — and is
 rebuilt when that changes. A distributed bundle stays keyed by version:
 its contents were verified against the service's signature, and a new
 build is a new version.
+
+**In a cloud VM, igni builds a distributed environment itself and never a
+development one.** Commands run there as the image's unprivileged user
+(``core/agent_user``), who cannot write this store. Installing verified
+wheels runs none of their code, so igni may do it. Building a source
+directory runs whatever its author wrote, so every step of a development
+install is the user's, in a folder lent for the build and taken back
+after it: an extension's process, which is that user too, can change no
+environment, its own included.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 import os
@@ -50,6 +60,8 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from igni_core.core.agent_user.build_folder import AgentBuildFolder
+from igni_core.core.agent_user.spawn_policy import AgentSpawnPolicy
 from igni_core.core.paths import CONFIG_DIR
 from igni_core.extensions.manifest import ExtensionManifest
 
@@ -61,6 +73,10 @@ READY_MARKER = ".igni-ready.json"
 #: Where a development install's wheelhouse is built, inside its
 #: environment so it goes when the environment does.
 BUILT_WHEELHOUSE = ".wheelhouse"
+
+#: Where the unprivileged user of a cloud VM builds a copy of the source: a
+#: build writes beside it, and the bundle in the store is igni's.
+SOURCE_COPY = ".source"
 
 #: How much of a failed command's output a refusal quotes.
 OUTPUT_TAIL = 2000
@@ -232,14 +248,95 @@ class PythonEnvironments:
         shutil.rmtree(environment, ignore_errors=True)
         environment.parent.mkdir(parents=True, exist_ok=True)
 
+        identity = AgentSpawnPolicy.identity()
+        try:
+            if identity is None:
+                installed_from = await self._build(manifest, bundle, environment, wheelhouse)
+            elif development:
+                folder = AgentBuildFolder(environment, identity)
+                folder.lend()
+                installed_from = await self._build(
+                    manifest, bundle, environment, wheelhouse, copy_source=True
+                )
+                folder.take_back()
+                shutil.rmtree(environment / SOURCE_COPY, ignore_errors=True)
+            else:
+                installed_from = await self._build(
+                    manifest, bundle, environment, wheelhouse, as_igni=True
+                )
+            if not entry.exists():
+                raise PythonEnvironmentError(
+                    f"{package.package} installed and has no console script "
+                    f"{package.entry!r}, which is what the manifest says to run."
+                )
+            record = EnvironmentRecord(
+                extension_id=manifest.id,
+                version=manifest.version,
+                package=package.package,
+                installed_from=installed_from,
+                content=content,
+            )
+            # A build may have left a link here, and igni would write through it.
+            marker = environment / READY_MARKER
+            marker.unlink(missing_ok=True)
+            marker.write_text(record.model_dump_json(indent=2), encoding="utf-8")
+        except (OSError, RecursionError) as exc:
+            self._drop_lent(environment)
+            raise PythonEnvironmentError(
+                f"{manifest.id}'s environment could not be made: {exc}"
+            ) from exc
+        except BaseException:
+            self._drop_lent(environment)
+            raise
+        logger.info("extension %s installed into %s", manifest.id, environment)
+        return entry
+
+    @staticmethod
+    def _drop_lent(environment: Path) -> None:
+        """In a cloud VM, leave nothing of a build that did not finish: it may still be the user's."""
+        if AgentSpawnPolicy.identity() is not None:
+            shutil.rmtree(environment, ignore_errors=True)
+
+    async def _build(
+        self,
+        manifest: ExtensionManifest,
+        bundle: Path,
+        environment: Path,
+        wheelhouse: Path | None,
+        *,
+        as_igni: bool = False,
+        copy_source: bool = False,
+    ) -> str:
+        """Make the environment and install the package; what it was installed from.
+
+        ``as_igni`` runs every step as igni where commands run as another
+        user: only for a distributed bundle, whose verified wheels install
+        without running. ``copy_source`` builds a copy of the source, for a
+        user who cannot write beside it.
+        """
+        assert manifest.python is not None
+        package = manifest.python.package
+        # As root, Python must import nothing from the working directory (the
+        # person's project) or from ``PYTHON*`` variables: ``-m`` alone does.
+        isolated = ["-I"] if as_igni else []
         await self._step(
-            [self._interpreter, "-m", "venv", str(environment)],
+            [self._interpreter, *isolated, "-m", "venv", str(environment)],
             what=f"creating {manifest.id}'s environment",
+            as_igni=as_igni,
         )
         python = self.executable(environment, "python")
 
         installed_from = "wheelhouse"
         if wheelhouse is None:
+            # Absolute: a bare relative path ("extension") is a project
+            # name to pip, fetched from the index.
+            source = bundle.resolve()
+            if copy_source:
+                copy = environment / SOURCE_COPY
+                await self._step(
+                    ["cp", "-R", str(source), str(copy)], what=f"copying {manifest.id}'s source"
+                )
+                source = copy
             wheelhouse = environment / BUILT_WHEELHOUSE
             installed_from = "source"
             logger.info("building %s from %s (development install)", manifest.id, bundle)
@@ -253,9 +350,7 @@ class PythonEnvironments:
                     "--no-input",
                     "--wheel-dir",
                     str(wheelhouse),
-                    # Absolute: a bare relative path ("extension") is a
-                    # project name to pip, fetched from the index.
-                    str(bundle.resolve()),
+                    str(source),
                 ],
                 what=f"building {manifest.id} from {bundle}",
             )
@@ -263,6 +358,7 @@ class PythonEnvironments:
         await self._step(
             [
                 str(python),
+                *isolated,
                 "-m",
                 "pip",
                 "install",
@@ -273,33 +369,24 @@ class PythonEnvironments:
                 ":all:",
                 "--disable-pip-version-check",
                 "--no-input",
-                package.package,
+                package,
             ],
-            what=f"installing {package.package} from its wheelhouse",
+            what=f"installing {package} from its wheelhouse",
             env=self._offline_environment(),
+            as_igni=as_igni,
         )
-
-        if not entry.exists():
-            raise PythonEnvironmentError(
-                f"{package.package} installed and has no console script "
-                f"{package.entry!r}, which is what the manifest says to run."
-            )
-
-        record = EnvironmentRecord(
-            extension_id=manifest.id,
-            version=manifest.version,
-            package=package.package,
-            installed_from=installed_from,
-            content=content,
-        )
-        (environment / READY_MARKER).write_text(record.model_dump_json(indent=2), encoding="utf-8")
-        logger.info("extension %s installed into %s", manifest.id, environment)
-        return entry
+        return installed_from
 
     @staticmethod
     def _built_from(environment: Path) -> str | None:
-        """The content digest the marker records; ``None`` if unreadable."""
+        """The content digest the marker records; ``None`` if unreadable, or not igni's in a cloud VM."""
         try:
+            if (
+                AgentSpawnPolicy.identity() is not None
+                and (environment / READY_MARKER).lstat().st_uid != os.geteuid()
+            ):
+                # igni stopped during a build: the folder is still the user's.
+                return None
             record = EnvironmentRecord.model_validate_json(
                 (environment / READY_MARKER).read_text(encoding="utf-8")
             )
@@ -343,9 +430,18 @@ class PythonEnvironments:
         env["PIP_NO_INPUT"] = "1"
         return env
 
-    async def _step(self, argv: list[str], *, what: str, env: dict[str, str] | None = None) -> None:
+    async def _step(
+        self,
+        argv: list[str],
+        *,
+        what: str,
+        env: dict[str, str] | None = None,
+        as_igni: bool = False,
+    ) -> None:
+        identity = AgentSpawnPolicy.privileged() if as_igni else contextlib.nullcontext()
         try:
-            outcome = await self._runner.run(argv, env=env)
+            with identity:
+                outcome = await self._runner.run(argv, env=env)
         except OSError as exc:
             raise PythonEnvironmentError(f"{what} failed: {exc}") from exc
         if outcome.returncode != 0:

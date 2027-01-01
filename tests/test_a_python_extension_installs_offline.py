@@ -71,8 +71,8 @@ class Pretending(CommandRunner):
 
     async def run(self, argv, *, env=None, cwd=None) -> CommandOutcome:
         self.calls.append((list(argv), env))
-        if argv[1:3] == ["-m", "venv"]:
-            environment = Path(argv[3])
+        if "venv" in argv:
+            environment = Path(argv[argv.index("venv") + 1])
             PythonEnvironments.executable(environment, "python").parent.mkdir(parents=True)
         if "install" in argv:
             python = Path(argv[0])

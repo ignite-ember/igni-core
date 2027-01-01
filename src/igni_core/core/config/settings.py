@@ -8,9 +8,9 @@ in :mod:`igni_core.core.config.settings_loader`; the sub-config schemas live in
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from igni_core.core.air_gap import AIR_GAPPED_ENV, air_gapped_by_environment
 from igni_core.core.config.schemas import (
@@ -39,6 +39,9 @@ from igni_core.core.config.schemas import (
     TelemetryConfig,
     WorkspaceTrustConfig,
 )
+
+if TYPE_CHECKING:
+    from igni_core.core.config.settings_source import SettingsSource
 
 
 class Settings(BaseModel):
@@ -101,6 +104,16 @@ class Settings(BaseModel):
     #: OpenTelemetry to the customer's own collector; no default endpoint.
     #: Managed-only (``TelemetryTier``).
     telemetry: TelemetryConfig = Field(default_factory=TelemetryConfig)
+
+    #: What ``SettingsLoader.load`` merged these from; ``None`` when no load made them.
+    _source: SettingsSource | None = PrivateAttr(default=None)
+
+    @property
+    def source(self) -> SettingsSource | None:
+        return self._source
+
+    def set_source(self, source: SettingsSource | None) -> None:
+        self._source = source
 
     @model_validator(mode="after")
     def _carry_confirm_commands_into_permissions(self) -> Settings:

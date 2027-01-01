@@ -23,6 +23,10 @@ class GuardrailRunner:
     """
 
     def __init__(self, settings: Settings) -> None:
+        self.use(settings)
+
+    def use(self, settings: Settings) -> None:
+        """Run the guardrails ``settings`` turn on from now on."""
         cfg = settings.guardrails
         self._guardrails: list[Guardrail] = list(Guardrail.iter_enabled(cfg))
         if not self._guardrails and self._any_flag_enabled(cfg):

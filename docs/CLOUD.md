@@ -909,7 +909,10 @@ files igni reads and writes on its own (instructions, rules, settings, starter f
 own places and take the user's anywhere else.
 
 That covers asyncio's, agno's and the MCP SDK's children too. Only igni's own services stay root, marked
-`AgentSpawnPolicy.privileged()`: the decisions model server. So a command a person approves cannot change igni's
+`AgentSpawnPolicy.privileged()`: the decisions model server, and the making of a distributed Python extension's
+environment from its verified wheels, which runs none of their code. A development install runs its package's build
+code, so all of it runs as the user, in a folder igni lends for the build and takes back before the extension starts
+(`agent_user/build_folder.py`). Every extension's own process runs as the user and can change no environment. So a command a person approves cannot change igni's
 settings, credentials, token or policy, all of which stay root's.
 
 Without the variable (a person's own computer), or when the image has no such user or igni is not root, nothing

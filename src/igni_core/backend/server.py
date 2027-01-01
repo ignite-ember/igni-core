@@ -36,6 +36,7 @@ from igni_core.backend.session_database import SessionDatabase
 from igni_core.backend.workspace_trust_controller import WorkspaceTrustController, reload_settings
 from igni_core.core.broadcast_schema import BroadcastSink
 from igni_core.core.config.group_policy.gate import RunGate
+from igni_core.core.config.live_group_settings import LiveGroupSettings
 from igni_core.core.mcp.hints import ToolHintsRegistry
 from igni_core.core.prompts.contributions import PromptContributions
 from igni_core.core.prompts.loader import PromptLoader
@@ -308,6 +309,7 @@ class BackendServer:
     async def shutdown(self) -> None:
         # A session shut down follows no policy: a publish must not release its approvals.
         ApprovalsInEffect.unwatch(self._session.live_policy)
+        LiveGroupSettings.unwatch(self._session.live_group_settings)
         await self.controllers.lifecycle.shutdown()
 
     async def close_database(self, writing: Iterable[asyncio.Task[Any]] = ()) -> bool:
@@ -530,7 +532,9 @@ class BackendServer:
         """Rebuild this runtime's session after the folder's trust changed:
         settings reload with or without the folder's config, then everything
         the folder contributes (:meth:`Session.apply_workspace_trust`)."""
-        settings = reload_settings(self.project_dir)
+        source = self._session.settings.source
+        # With the command line's flags: what ``--strict`` or ``--no-web`` tightened stays.
+        settings = reload_settings(self.project_dir, source.cli_overrides if source else None)
         self._settings = settings
         await self._session.apply_workspace_trust(settings)
         self.controllers.context.use_settings(settings)
